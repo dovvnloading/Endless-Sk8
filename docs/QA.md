@@ -57,3 +57,7 @@ CI run 46869158565: the 32 canonical tests and Vite build passed. Chromium insta
 An unmerged-primitive audit exposed detached solar-panel mounts and grid lines, roof-access stairwell caps, chalkboard faces/lettering, and lamp pennants. The parts now overlap their intended supports instead of hanging in the air. The geometry sample interface reuses the exact city builders, allowing the regression to inspect 72 building configurations (12 variants, three seeds, two street sides) and 20 prop configurations. The bounding-box connectivity check is conservative: it detects separated assemblies, not all possible triangle intersections.
 
 All 34 test bodies passed against Three.js r180 in the adapted runtime. The six-block city now uses 259,308 triangles and 518,616 vertices, including the newly added solar-panel supports.
+
+## Browser smoke-test follow-up
+
+Run 46869923889 passed all 34 canonical tests, the production build, and all seven deterministic geometry captures. It timed out on the desktop distance HUD. The FPS meter previously reset the very same frame counter used for HUD updates, which starves the display below five frames per reporting window. The independent wall-clock FrameMeter now refreshes telemetry even on very slow software-WebGL frames. New tests cover sub-5-FPS starvation, normal 60 FPS cadence, simulation distance under slow frames, and reset behavior. Both desktop and mobile smoke tests require actual displayed movement; failures now preserve the UI state, browser errors and a screenshot. Canonical CI verification remains required.

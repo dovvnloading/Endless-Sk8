@@ -2,6 +2,7 @@ import './style.css';
 import { SkateGame } from './game.js';
 import { SkateScene } from './scene.js';
 import { GameAudio } from './audio.js';
+import { FrameMeter } from './frame-meter.js';
 
 const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
@@ -13,7 +14,8 @@ const storedBest=read('endless-sk8-best',{});
 let best={distance:Math.max(0,Number(storedBest.distance)||0),score:Math.max(0,Number(storedBest.score)||0)};
 let scene,game,audio;
 let keys=new Set(),touch={left:false,right:false,jump:false,brake:false};
-let lastTime=0,frameTime=0,frameCount=0,toastTimer,endTimer,runRecorded=false;
+let lastTime=0,toastTimer,endTimer,runRecorded=false;
+const frameMeter=new FrameMeter();
 let modalKind='',resumeOnClose=false,previousFocus=null,gamepadJump=false;
 const perf=document.createElement('div');perf.id='performance-meter';perf.style.cssText='position:absolute;left:20px;top:105px;z-index:9;background:#173c38c9;color:#f8f5e9;padding:7px 10px;border-radius:6px;font:11px monospace;pointer-events:none';$('app').appendChild(perf);
 const debug=import.meta.env.DEV&&new URLSearchParams(location.search).has('debug');
@@ -33,8 +35,8 @@ function syncPhase(){
   $('player-tag').style.opacity=phase==='ready'||(phase==='playing'&&game.state.distance<55)?'1':'0';audio?.setPlaying(phase==='playing');
 }
 function recordRun(){if(runRecorded)return false;runRecorded=true;const s=game.state,isBest=s.distance>best.distance;best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,s.score)};save('endless-sk8-best',best);syncPreferences();return isBest;}
-function startRun(){clearTimeout(endTimer);if(game.state.phase!=='ready')recordRun();closeModal(false);clearInputs();game.reset();scene.reset();game.start();runRecorded=false;audio.unlock();audio.setPlaying(true);syncPhase();toast('FIND YOUR FLOW','Follow the gold. Let the hill do the rest.',2300);$('play-button').blur();}
-function returnHome(){clearTimeout(endTimer);closeModal(false);recordRun();game.reset();scene.reset();clearInputs();$('trick-toast').classList.remove('show');$('combo').hidden=true;syncPhase();}
+function startRun(){clearTimeout(endTimer);if(game.state.phase!=='ready')recordRun();closeModal(false);clearInputs();game.reset();scene.reset();game.start();runRecorded=false;audio.unlock();audio.setPlaying(true);syncPhase();updateHud();toast('FIND YOUR FLOW','Follow the gold. Let the hill do the rest.',2300);$('play-button').blur();}
+function returnHome(){clearTimeout(endTimer);closeModal(false);recordRun();game.reset();scene.reset();clearInputs();$('trick-toast').classList.remove('show');$('combo').hidden=true;syncPhase();updateHud();}
 function openModal(kind,html){previousFocus=document.activeElement;resumeOnClose=game.state.phase==='playing'||(game.state.phase==='paused'&&resumeOnClose);if(game.state.phase==='playing')game.pause();clearInputs();modalKind=kind;$('modal-content').innerHTML=html;$('modal-content').querySelector('h2')?.setAttribute('id','modal-title');$('modal-backdrop').hidden=false;syncPhase();$('modal').focus();}
 function closeModal(resume=true){$('modal-backdrop').hidden=true;modalKind='';if(resume&&resumeOnClose&&game.state.phase==='paused'){audio.unlock();game.resume();}resumeOnClose=false;clearInputs();syncPhase();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}
 function pauseRun(){
@@ -85,8 +87,20 @@ function updateHud(){
   $('district-label').textContent=['SUNSHINE HILLS','CLOVER QUARTER','OCEAN AVENUE','GOLDEN GARDENS'][Math.floor(s.distance/600)%4];if(s.distance>55)$('player-tag').style.opacity='0';
 }
 function frame(now){
-  const realDt=(now-lastTime)/1000||1/60;const dt=Math.min(realDt,.075);lastTime=now;
-  if(!document.hidden){const input=inputState();game.update(dt,input);scene.update(dt,game.state,input);audio.update(dt,game.state.speed,game.state.grounded);const p=scene.playerScreen(game.state);$('player-tag').style.left=`${p.x}px`;$('player-tag').style.top=`${p.y}px`;frameTime+=realDt;frameCount++;if(frameCount%5===0)updateHud();if(frameTime>=1){perf.textContent=`${Math.round(frameCount/frameTime)} FPS · ${settings.quality==='high'?'CINEMATIC':settings.quality.toUpperCase()}`;frameTime=0;frameCount=0;}}
+  const realDt=Math.max(0,(now-lastTime)/1000);const dt=Math.min(realDt,.075);lastTime=now;
+  if(!document.hidden){
+    const input=inputState();
+    game.update(dt,input);
+    // Refresh gameplay telemetry independently of rendering cost and FPS resets.
+    const {refreshHud,fps}=frameMeter.record(realDt);
+    if(refreshHud)updateHud();
+    if(fps!==null)perf.textContent=`${fps} FPS · ${settings.quality==='high'?'CINEMATIC':settings.quality.toUpperCase()}`;
+    scene.update(dt,game.state,input);
+    audio.update(dt,game.state.speed,game.state.grounded);
+    const p=scene.playerScreen(game.state);
+    $('player-tag').style.left=`${p.x}px`;
+    $('player-tag').style.top=`${p.y}px`;
+  }
   requestAnimationFrame(frame);
 }
 async function init(){
@@ -107,7 +121,7 @@ async function init(){
     if(e.code==='Space'&&['ready','crashed'].includes(game.state.phase)){startRun();return;}if(e.code==='KeyP'||e.code==='Escape'){pauseRun();return;}if(e.code==='KeyR'&&game.state.phase==='playing'){startRun();return;}keys.add(e.code);
   });
   addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{clearInputs();if(game.state.phase==='playing')pauseRun();});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInputs();if(game.state.phase==='playing')pauseRun();}lastTime=performance.now();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInputs();if(game.state.phase==='playing')pauseRun();}lastTime=performance.now();frameMeter.reset();});
   addEventListener('resize',()=>{scene.resize();syncPhase();});
   scene.renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();if(game.state.phase==='playing')pauseRun();$('error-message').textContent='The graphics connection was interrupted. Reload to get back to Sunshine Hills.';$('error-panel').hidden=false;});
   syncPreferences();syncPhase();scene.update(0,game.state,{});updateHud();$('loading').classList.add('loaded');setTimeout(()=>$('loading').hidden=true,700);lastTime=performance.now();requestAnimationFrame(frame);
