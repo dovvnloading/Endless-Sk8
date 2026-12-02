@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
 // meshes, so little roof tiles, flowers and window frames do not cost draw calls.
-export const groundHeight = (z) => -z * 0.075;
+export { groundHeight };
 const BLOCK = 36;
 const C = {
   road: '#73828b', roadDark: '#687983', roadLight: '#80909a',
@@ -39,6 +40,7 @@ const scratch = new THREE.Vector3();
 class Batch {
   constructor(zOrigin) {
     this.origin = zOrigin;
+    this.levelZ = null;
     this.solid = [];
     this.flat = [];
   }
@@ -53,7 +55,7 @@ class Batch {
       const xx = p.getX(i) * w, zz = p.getZ(i) * d;
       const px = xx * cs + zz * sn + x;
       const pz = zz * cs - xx * sn + z;
-      p.setXYZ(i, px, p.getY(i) * h + y + groundHeight(options.slope ? this.origin + pz : this.origin + z), pz);
+      p.setXYZ(i, px, p.getY(i) * h + y + groundHeight(options.slope ? this.origin + pz : this.origin + (this.levelZ ?? z)), pz);
       // Discrete voxel faces retain the warm, hand-built palette under sunlight.
       const face = Math.floor(i / 4);
       const f = face === 2 ? 1 : face === 3 ? 0.83 : face === 0 ? 0.94 : 0.89;
@@ -273,8 +275,15 @@ function building(b, x, z, r, side, variant = 0) {
   const yy = 0.24;
   const shop = variant % 3 === 0;
   b.box(x, 0.11, z, w + 1.9, 0.2, d + 1.7, '#c9c5ac', {slope: true, flat: true});
+  // Keep the upright building and all its architectural details on one
+  // elevation. The pad follows the street, while the level plinth extends
+  // below the lowest ground point so no downhill foundation is suspended.
+  const previousLevelZ = b.levelZ;
+  b.levelZ = z;
   b.box(x, yy + h / 2, z, w, h, d, wall);
-  b.box(x, yy + 0.25, z, w + 0.14, 0.48, d + 0.14, '#dad2b7');
+  const plinthBottom = -ROAD_GRADE * (d + 0.14) / 2 - 0.1;
+  const plinthTop = yy + 0.49;
+  b.box(x, (plinthTop + plinthBottom) / 2, z, w + 0.14, plinthTop - plinthBottom, d + 0.14, '#dad2b7');
   b.box(x, yy + h - 0.14, z, w + 0.18, 0.18, d + 0.18, '#f4e1c2');
   if (floors === 2) b.box(x, yy + 2.55, z, w + 0.13, 0.14, d + 0.13, '#ead9be');
   for (let k = 0; k < 3; k++) {
@@ -315,7 +324,7 @@ function building(b, x, z, r, side, variant = 0) {
         }
       }
     }
-    b.box(x, yy + h + 1.35, z,
+    b.box(x, yy + h + 1.25, z,
       crossGable ? w + 0.75 : w * 0.13, 0.18,
       crossGable ? d * 0.13 : d + 0.75, tileLight);
     b.box(x + w * 0.28, yy + h + 0.85, z + d * 0.27, 0.65, 1.25, 0.7, '#d3b8a0');
@@ -363,6 +372,7 @@ function building(b, x, z, r, side, variant = 0) {
     for (const dz of [-d * 0.27, d * 0.27]) windowOnX(b, front, yy + 1.3, z + dz, -side, 1.7, 1.55);
     b.box(front - side * 0.16, yy + 2.97, z, 0.15, 0.45, d * 0.68, '#6a8c7c');
     for (let k = 0; k < 7; k++) b.box(front - side * 0.25, yy + 2.97, z - d * 0.24 + k * d * 0.08, 0.04, 0.19, d * 0.035, '#f5dfb4');
+    b.levelZ = previousLevelZ; // Free-standing props follow the local ground.
     planter(b, front - side * 1.2, z - d * 0.44, r, 0.6);
     planter(b, front - side * 1.2, z + d * 0.44, r, 0.6);
     // Café sandwich board.
@@ -371,14 +381,17 @@ function building(b, x, z, r, side, variant = 0) {
     b.box(front - side * 1.75, 0.82, z + 2.3, 0.02, 0.045, 0.34, '#e9e2bb');
     b.box(front - side * 1.75, 0.66, z + 2.3, 0.02, 0.035, 0.26, '#e9e2bb');
   } else {
+    b.levelZ = previousLevelZ;
     planter(b, front - side * 0.7, z - 1.15, r, 0.68);
     planter(b, front - side * 0.7, z + 1.15, r, 0.68);
+    b.levelZ = z;
     if (floors === 2 && r() < 0.5) {
       b.box(front - side * 0.5, yy + 2.75, z, 1.1, 0.15, 2.8, '#e7d6b7');
       for (let k = 0; k < 7; k++) b.box(front - side * 0.95, yy + 3.15, z - 1.2 + k * 0.4, 0.06, 0.72, 0.06, '#7c9786');
       b.box(front - side * 0.95, yy + 3.52, z, 0.08, 0.07, 2.8, '#7c9786');
     }
   }
+  b.levelZ = previousLevelZ;
   return {w, d, h, front};
 }
 
@@ -387,17 +400,19 @@ function makeBlock(index, material, flatMaterial) {
   const b = new Batch(index * BLOCK);
   // Broad ground slab and subtle mosaic lawn. The sloping geometry meets
   // exactly across chunk seams; architecture remains individually upright.
-  b.box(0, -0.46, 18, 138, 0.85, BLOCK, C.grass, {slope: true, flat: true});
+  // Stop the land at the seawall (X=41.5). A full-width slab would cover
+  // the lower beach and ocean, regardless of their materials or lighting.
+  b.box(-13.75, -0.46, 18, 110.5, 0.85, BLOCK, C.grass, {slope: true, flat: true});
   for (const side of [-1, 1]) {
     b.box(side * 21, 0.035, 18, 23.3, 0.07, BLOCK, '#b4c28d', {slope: true, flat: true});
-    b.box(side * 7.85, 0.15, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
+    b.box(side * 7.85, SIDEWALK_SURFACE_HEIGHT - 0.125, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
     b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
     // Fine paving joints, not a large checkerboard texture.
     for (let z = 0; z < BLOCK; z += 1.2) b.box(side * 7.9, 0.283, z, 2.5, 0.012, 0.024, '#babda7', {slope: true, flat: true});
     b.box(side * 7.82, 0.284, 18, 0.023, 0.013, BLOCK, '#bebea8', {slope: true, flat: true});
   }
-  b.box(0, -0.01, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
+  b.box(0, ROAD_SURFACE_HEIGHT - 0.08, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
   // Narrow gutters anchor the street in the miniature world.
   for (const side of [-1, 1]) {
     b.box(side * 6.2, 0.077, 18, 0.32, 0.015, BLOCK, C.roadDark, {slope: true, flat: true});
@@ -472,7 +487,7 @@ function makeBlock(index, material, flatMaterial) {
       for (let i = 0; i < 5; i++) flower(b, side * between(r, 19.8, 22.5), z + between(r, -4, 4), r);
     }
     // Service lane and ornamental roadside hedges.
-    b.box(side * 33.7, 0.045, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
+    b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
     for (let z = 1; z < BLOCK; z += 4) b.box(side * 33.7, 0.11, z, 0.08, 0.015, 1.15, '#d6d8bb', {slope: true, flat: true});
     b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
   }
@@ -482,7 +497,7 @@ function makeBlock(index, material, flatMaterial) {
   b.box(43.7, -0.4, 18, 1.8, 0.45, BLOCK, '#e2c99e', {slope: true, flat: true});
   b.box(56.8, -0.68, 18, 25.5, 0.15, BLOCK, '#80b6b2', {slope: true, flat: true});
   b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#a2c7bc', {slope: true, flat: true});
-  b.box(46.6, -0.66, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
+  b.box(46.6, -0.623, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
   for (let i = 0; i < 35; i++) b.box(between(r, 45.5, 68), -0.578, between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.015, 0.09, i % 3 ? '#abd1c6' : '#c9dfca', {slope: true, flat: true});
   for (let z = 4; z < BLOCK; z += 10) {
     palm(b, 40.3, z, r, 0.95);

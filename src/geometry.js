@@ -1,0 +1,32 @@
+// Shared world-space geometry contract. Simulation Y is measured above the
+// asphalt at the rider's current Z; Z increases downhill.
+export const ROAD_GRADE = 0.075;
+export const ROAD_ANGLE = Math.atan(ROAD_GRADE);
+export const ROAD_SURFACE_HEIGHT = 0.07;
+export const SIDEWALK_SURFACE_HEIGHT = 0.275;
+export const SERVICE_LANE_SURFACE_HEIGHT = 0.095;
+export const groundHeight = (z) => -z * ROAD_GRADE;
+
+export const SKATER_SCALE = 1.1;
+export const SKATER_WHEEL_BOTTOM = 0.01;
+export const CAR_WHEEL_BOTTOM = 0.06;
+
+// Ramp coordinates are horizontal world metres, not distances along a tilted
+// object. The wooden slats sit about 0.055 m above the wedge.
+export const RAMP = Object.freeze({
+  halfWidth: 1.4,
+  halfLength: 2,
+  rise: 1.08,
+  deckOffset: 0.055,
+});
+export const RAMP_SURFACE_ANGLE = Math.atan(ROAD_GRADE - RAMP.rise / (2 * RAMP.halfLength));
+export function rampDeckHeight(localZ) {
+  const fraction = Math.max(0, Math.min(1, (localZ + RAMP.halfLength) / (2 * RAMP.halfLength)));
+  return fraction * RAMP.rise + RAMP.deckOffset;
+}
+
+// The horizontal collision boxes remain forgiving arcade hitboxes. Heights
+// conservatively include the roof accessories and the slight road pitch.
+const CAR_CLEARANCE_HEIGHTS = [1.49, 1.71, 1.69];
+export const carClearanceHeight = (variant = 0) => CAR_CLEARANCE_HEIGHTS[Math.abs(Math.trunc(variant)) % 3];
+export const CONE_CLEARANCE_HEIGHT = 0.83;

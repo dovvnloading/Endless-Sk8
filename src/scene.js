@@ -5,7 +5,8 @@ import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CityWorld, groundHeight } from './world.js';
+import { CityWorld } from './world.js';
+import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, SKATER_WHEEL_BOTTOM } from './geometry.js';
 import { createSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 const filmShader = {
@@ -52,19 +53,20 @@ export class SkateScene {
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
     const base = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshStandardMaterial({ color: '#a8bd81', roughness: 1 }));
-    base.rotation.x = -Math.PI / 2 + Math.atan(.075);
+    base.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     base.position.y = -.9;
     base.receiveShadow = true;
     this.scene.add(base);
+    this.base = base;
     this.world = new CityWorld(this.scene);
     this.skater = createSkater(settings.color);
-    this.skater.scale.setScalar(1.1);
+    this.skater.scale.setScalar(SKATER_SCALE);
     this.scene.add(this.skater);
     this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
-    this.halo.rotation.x = -Math.PI / 2 + Math.atan(.075);
+    this.halo.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.halo);
     this.contactShadow = new THREE.Mesh(new THREE.CircleGeometry(.68, 16), new THREE.MeshBasicMaterial({ color: '#173c38', opacity: .18, transparent: true, depthWrite: false }));
-    this.contactShadow.rotation.x = -Math.PI / 2 + Math.atan(.075);
+    this.contactShadow.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.contactShadow);
     this.particles = new ParticleSystem(this.scene, 450);
     this.objects = new Map();
@@ -141,7 +143,7 @@ export class SkateScene {
     this.settings.color=color;
     this.scene.remove(this.skater);
     this.skater.traverse(o=>o.geometry?.dispose());
-    this.skater=createSkater(color);this.skater.scale.setScalar(1.1);this.scene.add(this.skater);
+    this.skater=createSkater(color);this.skater.scale.setScalar(SKATER_SCALE);this.scene.add(this.skater);
   }
 
   reset() {
@@ -168,9 +170,13 @@ export class SkateScene {
     const moving=state.phase==='playing';
     const animdt=state.phase==='paused'?0:dt;
     this.world.update(state.z,dt);
-    this.skater.position.set(state.x,groundHeight(state.z)+state.y+.1,state.z);
+    // The fallback terrain follows the endless course rather than ending at
+    // the fixed plane's original far edge after a sufficiently long run.
+    this.base.position.set(0,groundHeight(state.z)-.9,state.z);
+    const pitch=state.surfacePitch ?? ROAD_ANGLE;
+    this.skater.position.set(state.x,groundHeight(state.z)+ROAD_SURFACE_HEIGHT+state.y-SKATER_WHEEL_BOTTOM*SKATER_SCALE/Math.cos(pitch),state.z);
     const lean=state.velocityX/12;
-    this.skater.rotation.set(Math.atan(.075),lean*.36,-lean*.13);
+    this.skater.rotation.set(pitch,lean*.36,-lean*.13);
     this.skater.userData.body.rotation.z=-lean*.3;
     this.skater.userData.body.position.y=.31-(input.tuck ? .10 : 0)-(input.brake ? .07 : 0)-this.landing*.2;
     this.skater.userData.body.rotation.x=(input.tuck ? .22 : 0)+(state.grounded?0:-.1);
@@ -195,11 +201,11 @@ export class SkateScene {
         mesh=this.templates.get(key)?.clone(true);if(!mesh)continue;
         this.objects.set(obj.id,mesh);this.scene.add(mesh);
       }
-      mesh.position.set(obj.x,groundHeight(obj.z)+.11,obj.z);
+      mesh.position.set(obj.x,groundHeight(obj.z)+ROAD_SURFACE_HEIGHT,obj.z);
       if(obj.type==='coin'){
         mesh.position.y+=obj.y??.85;mesh.position.y+=Math.sin(this.time*3.4+obj.id*.42)*.13;
         mesh.rotation.y=this.time*.7+obj.id;
-      }else {mesh.rotation.x=Math.atan(.075);mesh.rotation.y=obj.type==='car'&&obj.direction<0?Math.PI:0;}
+      }else {mesh.rotation.x=obj.type==='ramp'?0:ROAD_ANGLE;mesh.rotation.y=obj.type==='car'&&obj.direction<0?Math.PI:0;}
     }
     for(const [id,mesh] of this.objects){if(!active.has(id)){this.scene.remove(mesh);this.objects.delete(id);}}
     if(moving&&state.grounded&&this.settings.motion){
@@ -212,13 +218,13 @@ export class SkateScene {
     for(let i=0;i<this.neighbors.length;i++){
       const neighbor=this.neighbors[i],side=neighbor.userData.side;
       const nz=wrapZ(neighbor.userData.walkOffset+lifeTime*.55*side);
-      neighbor.position.set(side*7.35,groundHeight(nz)+.22+Math.abs(Math.sin(lifeTime*4+i))*.025,nz);
-      neighbor.rotation.set(Math.atan(.075),side<0?Math.PI:0,Math.sin(lifeTime*4+i)*.025);
+      neighbor.position.set(side*7.35,groundHeight(nz)+SIDEWALK_SURFACE_HEIGHT+Math.abs(Math.sin(lifeTime*4+i))*.025,nz);
+      neighbor.rotation.set(ROAD_ANGLE,side<0?Math.PI:0,Math.sin(lifeTime*4+i)*.025);
     }
     const dogOwner=this.neighbors[2];
-    this.dog.position.set(dogOwner.position.x-.58,groundHeight(dogOwner.position.z+1.4)+.23,dogOwner.position.z+1.4);
-    this.dog.rotation.y=Math.PI;
-    for(const car of this.parkedCars){const nz=wrapZ(car.userData.parkOffset);car.position.set(car.userData.side*33.7,groundHeight(nz)+.11,nz);car.rotation.x=Math.atan(.075);}
+    this.dog.position.set(dogOwner.position.x-.58,groundHeight(dogOwner.position.z+1.4)+SIDEWALK_SURFACE_HEIGHT,dogOwner.position.z+1.4);
+    this.dog.rotation.set(ROAD_ANGLE,Math.PI,0);
+    for(const car of this.parkedCars){const nz=wrapZ(car.userData.parkOffset);car.position.set(car.userData.side*33.7,groundHeight(nz)+SERVICE_LANE_SURFACE_HEIGHT,nz);car.rotation.x=ROAD_ANGLE;}
     for(let i=0;i<this.birds.length;i++){
       const bird=this.birds[i],p=bird.userData.phase,t=this.settings.motion?this.time:0;
       bird.position.set(28+Math.sin(t*.075+p)*26,groundHeight(state.z)+12+Math.sin(p)*2,state.z+Math.cos(t*.07+p)*52);

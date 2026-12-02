@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR_WHEEL_BOTTOM, RAMP, ROAD_GRADE } from './geometry.js';
 
 // The little sculptures are built from individually coloured voxels, then
 // batched. A car, including every hubcap and headlamp, is a single draw call.
@@ -223,9 +224,14 @@ export function createCar(colour = '#ebbd65', variant = 0) {
       b.box(-0.26, 1.538, -0.23, 0.035, 0.01, 0.68, '#9abbb3');
     }
   }
-  root.add(b.finish());
-  root.userData.halfWidth = 1.05;
-  root.userData.halfLength = 1.83;
+  const mesh = b.finish();
+  // Zero the tire contact plane so the scene can place the car on the road.
+  mesh.geometry.translate(0, -CAR_WHEEL_BOTTOM, 0);
+  mesh.geometry.computeBoundingBox();
+  const { min, max } = mesh.geometry.boundingBox;
+  root.add(mesh);
+  root.userData.halfWidth = Math.max(-min.x, max.x);
+  root.userData.halfLength = Math.max(-min.z, max.z);
   return root;
 }
 
@@ -256,10 +262,11 @@ export function createRamp() {
   const root = new THREE.Group();
   root.name = 'Hand-built neighborhood kicker';
   const b = builder();
-  const angle = -Math.atan(1.08 / 4);
-  b.geometry(wedgeGeometry(2.65, 4, 1.08), '#b27e4d');
-  b.geometry(wedgeGeometry(0.1, 4, 1.11, -1.35), '#398d8a');
-  b.geometry(wedgeGeometry(0.1, 4, 1.11, 1.35), '#398d8a');
+  const length = RAMP.halfLength * 2;
+  const angle = -Math.atan(RAMP.rise / length);
+  b.geometry(wedgeGeometry(2.65, length, RAMP.rise), '#b27e4d');
+  b.geometry(wedgeGeometry(0.1, length, RAMP.rise + 0.03, -RAMP.halfWidth + 0.05), '#398d8a');
+  b.geometry(wedgeGeometry(0.1, length, RAMP.rise + 0.03, RAMP.halfWidth - 0.05), '#398d8a');
   for (let i = 0; i < 16; i++) {
     const z = -1.88 + i * 0.25;
     const y = (z + 2) * 0.27 + 0.028;
@@ -280,8 +287,17 @@ export function createRamp() {
     b.box(side * 1.405, 0.36, 0.7, 0.025, 0.17, 1.36, '#64b7a6', -0.35);
     b.box(side * 1.405, 0.67, 1.36, 0.025, 0.18, 0.5, '#f1d487');
   }
-  root.add(b.finish());
-  root.userData = { halfWidth: 1.4, halfLength: 2, launchHeight: 1.08 };
+  const mesh = b.finish();
+  // Shear the ramp to the road grade instead of pitching it: pitching moves
+  // the elevated lip forward, invalidating the simulation's horizontal Z.
+  mesh.geometry.applyMatrix4(new THREE.Matrix4().set(
+    1, 0, 0, 0,
+    0, 1, -ROAD_GRADE, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ));
+  root.add(mesh);
+  root.userData = { halfWidth: RAMP.halfWidth, halfLength: RAMP.halfLength, launchHeight: RAMP.rise + RAMP.deckOffset };
   return root;
 }
 
