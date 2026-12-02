@@ -145,7 +145,8 @@ const surfaceColour = /* glsl */`
     if (surfaceWorldSpace > .5) {
       float acrossStreet = abs(vSurfacePosition.x);
       float mainRoad = 1.0 - smoothstep(6.25, 6.65, acrossStreet);
-      float trafficWear = exp(-pow((acrossStreet - 3.15) * .85, 2.0)) * mainRoad;
+      float laneOffset = (acrossStreet - 3.15) * .85;
+      float trafficWear = exp(-laneOffset * laneOffset) * mainRoad;
       float gutterDirt = smoothstep(5.2, 6.45, acrossStreet) * mainRoad;
       diffuseColor.rgb *= 1.0 + trafficWear * .045 - gutterDirt * (.07 + weather.g * .07);
       surfaceRoughnessShift -= trafficWear * .07;
