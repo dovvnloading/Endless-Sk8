@@ -49,3 +49,5 @@ GitHub Actions run 46868403652 passed the third-pass canonical test and producti
 The six initial blocks now contain 258,876 triangles and 517,752 vertices in 12 batches, down 7.1% in triangles from the third pass. All 32 test bodies passed in the adapted r180 runtime; budget and decal winding/raycast checks were added.
 
 The workflow also includes a software-WebGL Chromium capture job. The dev-only `tests/geometry-preview.html` fixtures capture the overview, ramp deck, kickflip, roof, waterfront, street and recycled distant world; the same script exercises the desktop and mobile game UI. A nonblank image/color-contrast check catches failed rendering but does not replace a human review of the screenshot artifact. Browser results are pending until GitHub Actions reports a completed run.
+
+CI run 46869158565: the 32 canonical tests and Vite build passed. Chromium installation failed on the then-current Ubuntu 26.04 default runner, before the browser script executed. The capture job now explicitly targets Ubuntu 24.04, supported by Playwright 1.56.1.
