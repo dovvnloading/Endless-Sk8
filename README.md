@@ -1,5 +1,8 @@
 # Endless Sk8
 
+
+![Endless Sk8 — the extra-wide overhead view of Sunshine Hills](docs/sunshine-hills.jpg)
+
 **Good days roll downhill.**
 
 An endless downhill skating game set in Sunshine Hills, a sunlit miniature neighborhood built from procedural voxel geometry. A distant, high overhead orthographic camera keeps the route and surrounding city in view: pastel homes, tiled roofs, balconies, storefront awnings, flower boxes, trees, bicycles, pocket parks, and a seaside promenade.
