@@ -212,7 +212,7 @@ function lamp(b, x, z, side) {
   b.box(x - side * 1.03, 3.86, z, 0.45, 0.21, 0.48, '#f0e1b6');
   b.box(x - side * 1.03, 4.0, z, 0.51, 0.1, 0.54, C.iron);
   // A little hanging pennant makes the neighbourhood feel inhabited.
-  b.box(x + side * 0.35, 2.85, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
+  b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
   b.box(x + side * 0.35, 3.32, z, 0.65, 0.08, 0.08, C.iron);
 }
 function fence(b, x, z, length, alongX = false, tone = '#e8d7b8') {
@@ -404,8 +404,11 @@ function building(b, x, z, r, side, variant = 0) {
     airConditioner(b, x + w * 0.26, yy + h + 0.21, z + d * 0.12);
     if (variant % 8 === 1) {
       for (let i = 0; i < 2; i++) {
-        b.box(x - w * 0.21, yy + h + 0.35, z - d * 0.2 + i * 1.45, 1.85, 0.11, 1.15, '#507e8b');
-        for (let k = 0; k < 4; k++) b.box(x - w * 0.21 - 0.7 + k * 0.46, yy + h + 0.42, z - d * 0.2 + i * 1.45, 0.035, 0.02, 1.1, '#abc0b7');
+
+        const panelX = x - w * 0.21, panelZ = z - d * 0.2 + i * 1.45;
+        for (const dz of [-0.4, 0.4]) b.box(panelX, yy + h + 0.25, panelZ + dz, 1.65, 0.1, 0.1, C.iron);
+        b.box(panelX, yy + h + 0.34, panelZ, 1.85, 0.11, 1.15, '#507e8b');
+        for (let k = 0; k < 4; k++) b.box(panelX - 0.7 + k * 0.46, yy + h + 0.402, panelZ, 0.035, 0.02, 1.1, '#abc0b7');
       }
     } else {
       // Slatted pergola, striped deck chairs, and plants on a tiny roof terrace.
@@ -424,8 +427,8 @@ function building(b, x, z, r, side, variant = 0) {
     }
     planter(b, x - w * 0.35, z + d * 0.32, r, 0.65, yy + h + 0.23);
     // Roof access stairwell.
-    b.box(x + w * 0.26, yy + h + 0.73, z - d * 0.25, 1.4, 1.0, 1.7, wall);
-    b.box(x + w * 0.26, yy + h + 1.27, z - d * 0.25, 1.6, 0.12, 1.9, '#ede0c6');
+    b.box(x + w * 0.26, yy + h + 0.70, z - d * 0.25, 1.4, 1.0, 1.7, wall);
+    b.box(x + w * 0.26, yy + h + 1.24, z - d * 0.25, 1.6, 0.12, 1.9, '#ede0c6');
   }
   if (shop) {
     // Striped cloth awnings and big glazed storefronts.
@@ -441,10 +444,10 @@ function building(b, x, z, r, side, variant = 0) {
     planter(b, front - side * 1.2, z - d * 0.44, r, 0.6);
     planter(b, front - side * 1.2, z + d * 0.44, r, 0.6);
     // Café sandwich board.
-    b.box(front - side * 1.6, 0.65, z + 2.3, 0.19, 1.0, 0.72, '#b99572');
-    b.box(front - side * 1.72, 0.68, z + 2.3, 0.03, 0.75, 0.51, '#52716a');
-    b.box(front - side * 1.75, 0.82, z + 2.3, 0.02, 0.045, 0.34, '#e9e2bb');
-    b.box(front - side * 1.75, 0.66, z + 2.3, 0.02, 0.035, 0.26, '#e9e2bb');
+    b.box(front - side * 1.6, 0.585, z + 2.3, 0.19, 1.13, 0.72, '#b99572');
+    b.box(front - side * 1.70, 0.68, z + 2.3, 0.03, 0.75, 0.51, '#52716a');
+    b.box(front - side * 1.72, 0.82, z + 2.3, 0.02, 0.045, 0.34, '#e9e2bb');
+    b.box(front - side * 1.72, 0.66, z + 2.3, 0.02, 0.035, 0.26, '#e9e2bb');
   } else {
     b.levelZ = previousLevelZ;
     planter(b, front - side * 0.7, z - 1.15, r, 0.68);
@@ -458,6 +461,28 @@ function building(b, x, z, r, side, variant = 0) {
   }
   b.levelZ = previousLevelZ;
   return {w, d, h, front};
+}
+
+// QA/modeling interface: return the unmerged primitives for the same
+// assemblies used by the city. Callers own and must dispose these geometries.
+export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1} = {}) {
+  const b = new Batch(0), r = rng(seed);
+  let surfaceHeight = 0.07;
+  switch (kind) {
+    case 'building': building(b,side*15,18,r,side,variant); break;
+    case 'palm': surfaceHeight=0.195; palm(b,40.3,18,r,0.95); break;
+    case 'bench': surfaceHeight=0.195; bench(b,38.2,18,0,surfaceHeight); break;
+    case 'bicycle': bicycle(b,side*10.2,18,side,surfaceHeight); break;
+    case 'market': marketStall(b,side*11.1,18,r,side); break;
+    case 'table': surfaceHeight=0.17; table(b,side*17,18,r,true,surfaceHeight); break;
+    case 'tree': surfaceHeight=0.455; tree(b,side*STREET_TREE_X,18,r,STREET_TREE_SCALE,false,surfaceHeight); break;
+    case 'planter': planter(b,side*10.3,18,r,0.45); break;
+    case 'lamp': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; lamp(b,side*STREET_FURNITURE_X,18,side); break;
+    case 'trash': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; trashBin(b,side*8.7,18); break;
+    case 'hydrant': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; hydrant(b,side*STREET_FURNITURE_X,18); break;
+    default: throw new Error('Unknown city geometry sample: '+kind);
+  }
+  return {parts:[...b.solid,...b.flat],surfaceHeight};
 }
 
 function makeBlock(index, material, flatMaterial) {

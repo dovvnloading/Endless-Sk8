@@ -51,3 +51,9 @@ The six initial blocks now contain 258,876 triangles and 517,752 vertices in 12 
 The workflow also includes a software-WebGL Chromium capture job. The dev-only `tests/geometry-preview.html` fixtures capture the overview, ramp deck, kickflip, roof, waterfront, street and recycled distant world; the same script exercises the desktop and mobile game UI. A nonblank image/color-contrast check catches failed rendering but does not replace a human review of the screenshot artifact. Browser results are pending until GitHub Actions reports a completed run.
 
 CI run 46869158565: the 32 canonical tests and Vite build passed. Chromium installation failed on the then-current Ubuntu 26.04 default runner, before the browser script executed. The capture job now explicitly targets Ubuntu 24.04, supported by Playwright 1.56.1.
+
+## Assembly connectivity QA
+
+An unmerged-primitive audit exposed detached solar-panel mounts and grid lines, roof-access stairwell caps, chalkboard faces/lettering, and lamp pennants. The parts now overlap their intended supports instead of hanging in the air. The geometry sample interface reuses the exact city builders, allowing the regression to inspect 72 building configurations (12 variants, three seeds, two street sides) and 20 prop configurations. The bounding-box connectivity check is conservative: it detects separated assemblies, not all possible triangle intersections.
+
+All 34 test bodies passed against Three.js r180 in the adapted runtime. The six-block city now uses 259,308 triangles and 518,616 vertices, including the newly added solar-panel supports.

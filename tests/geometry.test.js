@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
-import { CityWorld } from '../src/world.js';
+import { CityWorld, createCityGeometrySample } from '../src/world.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from '../src/mesh.js';
 import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X, ROAD_ANGLE, RAMP_SURFACE_ANGLE, SKATER_SCALE, SKATER_DECK_PIVOT, skaterContactOffset } from '../src/geometry.js';
 
@@ -271,4 +271,48 @@ test('initial city geometry stays within the triangle, vertex and batch budgets'
     assert.ok(triangles<265000,`city triangle budget exceeded: ${triangles}`);
     assert.ok(vertices<530000,`city vertex budget exceeded: ${vertices}`);
   } finally { world.dispose(); }
+});
+
+function assertGroundedComponents(kind, options) {
+  const {parts,surfaceHeight} = createCityGeometrySample(kind,options);
+  const bounds = parts.map(part=>{
+    part.computeBoundingBox();
+    return part.boundingBox.clone().expandByScalar(0.0005);
+  });
+  // AABB overlap is deliberately a conservative connectivity test: an
+  // isolated bounding box proves a gap, while an overlapping box is only
+  // a potential contact. It is not a full triangle/solid intersection test.
+  const parent=parts.map((_,i)=>i);
+  function find(i) {
+    while(parent[i]!==i) {parent[i]=parent[parent[i]];i=parent[i];}
+    return i;
+  }
+  try {
+    for(let i=0;i<parts.length;i++) for(let j=i+1;j<parts.length;j++) {
+      if(bounds[i].intersectsBox(bounds[j])) parent[find(i)]=find(j);
+    }
+    const components=new Map();
+    for(let i=0;i<parts.length;i++) {
+      const key=find(i), p=parts[i].attributes.position;
+      let min=components.get(key) ?? Infinity;
+      for(let j=0;j<p.count;j++) min=Math.min(min,p.getY(j)+ROAD_GRADE*p.getZ(j));
+      components.set(key,min);
+    }
+    for(const height of components.values()) {
+      assert.ok(height<=surfaceHeight+0.02,
+        `${kind} variant ${options.variant}, seed ${options.seed}, side ${options.side}: isolated component ${(height-surfaceHeight).toFixed(3)}m above support`);
+    }
+  } finally { for(const part of parts) part.dispose(); }
+}
+
+test('building variants have no isolated elevated primitive assemblies', () => {
+  for(const seed of [42,431,8242026]) for(let variant=0;variant<12;variant++) for(const side of [-1,1]) {
+    assertGroundedComponents('building',{seed,variant,side});
+  }
+});
+
+test('scenery parts form grounded assemblies on either roadside', () => {
+  for(const kind of ['palm','bench','bicycle','market','table','tree','planter','lamp','trash','hydrant']) {
+    for(const side of [-1,1]) assertGroundedComponents(kind,{seed:42,variant:0,side});
+  }
 });
