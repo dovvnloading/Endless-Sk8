@@ -11,6 +11,8 @@ The world is rendered in real time with Three.js. The skater, vehicles, ramps, s
 
 ## Play
 
+**[Play Endless Sk8 on GitHub Pages](https://dovvnloading.github.io/Endless-Sk8/)**
+
 Press **Space** or select **Let’s roll** to begin. Gravity moves the board downhill automatically. Find a line through traffic, collect sun coins, ride wooden ramps, and land tricks to build your score.
 
 | Action | Keyboard |
@@ -54,6 +56,8 @@ npm test
 The application uses vanilla JavaScript modules, **Three.js 0.180.0**, and **Vite 6.3.5**. There is no application server, database, account system, or build-time asset download.
 
 ## Deploy
+
+GitHub Pages is the project's public launch target: **https://dovvnloading.github.io/Endless-Sk8/**. The [Deploy to GitHub Pages workflow](.github/workflows/pages.yml) tests and builds the game, publishes the compiled `dist/` directory on every push to `main`, and verifies the deployed HTML and assets. It can also be run manually from the Actions tab. In repository Settings → Pages, set the publishing source to **GitHub Actions**.
 
 `npm run build` creates a static application in **`dist/`**. Upload the complete contents of that directory to a static web host, preserving its asset paths. `vite.config.js` sets `base: './'`, so the build supports hosting beneath a directory as well as at a domain root.
 

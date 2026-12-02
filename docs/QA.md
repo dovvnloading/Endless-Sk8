@@ -61,3 +61,7 @@ All 34 test bodies passed against Three.js r180 in the adapted runtime. The six-
 ## Browser smoke-test follow-up
 
 Run 46869923889 passed all 34 canonical tests, the production build, and all seven deterministic geometry captures. It timed out on the desktop distance HUD. The FPS meter previously reset the very same frame counter used for HUD updates, which starves the display below five frames per reporting window. The independent wall-clock FrameMeter now refreshes telemetry even on very slow software-WebGL frames. New tests cover sub-5-FPS starvation, normal 60 FPS cadence, simulation distance under slow frames, and reset behavior. Both desktop and mobile smoke tests require actual displayed movement; failures now preserve the UI state, browser errors and a screenshot. Canonical CI verification remains required.
+
+## GitHub Pages deployment
+
+The public game is published from the Vite production build, not the source tree. The Pages workflow verifies the built entry point and all linked assets at the deployed project URL, including relative asset URLs and JavaScript/CSS content types. It runs on pushes to main and supports manual redeployment. A successful deployment and live smoke check are required to claim the public site is working.
