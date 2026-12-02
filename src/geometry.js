@@ -16,6 +16,16 @@ export const groundHeight = (z) => -z * ROAD_GRADE;
 
 export const SKATER_SCALE = 1.1;
 export const SKATER_WHEEL_BOTTOM = 0.01;
+export const SKATER_WHEEL_HALF_WIDTH = 0.36;
+export const SKATER_DECK_PIVOT = 0.22;
+export const SKATER_SHOE_DATUM = 0.30;
+
+// With Euler XYZ, the road pitch is applied after yaw and roll. The minimum
+// signed height of the wheel contact corners gives the exact support offset.
+export function skaterContactOffset(pitch, roll) {
+  return -SKATER_SCALE * (SKATER_WHEEL_BOTTOM * Math.cos(roll) -
+    SKATER_WHEEL_HALF_WIDTH * Math.abs(Math.sin(roll))) / Math.cos(pitch);
+}
 export const CAR_WHEEL_BOTTOM = 0.06;
 
 // Ramp coordinates are horizontal world metres, not distances along a tilted

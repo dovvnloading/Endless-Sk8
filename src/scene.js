@@ -6,8 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld } from './world.js';
-import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, SKATER_WHEEL_BOTTOM, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
-import { createSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
+import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
+import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 const filmShader = {
   uniforms: { tDiffuse: { value: null }, time: { value: 0 }, strength: { value: 1 } },
@@ -174,17 +174,14 @@ export class SkateScene {
     // the fixed plane's original far edge after a sufficiently long run.
     this.base.position.set(0,groundHeight(state.z)-.9,state.z);
     const pitch=state.surfacePitch ?? ROAD_ANGLE;
-    this.skater.position.set(state.x,groundHeight(state.z)+ROAD_SURFACE_HEIGHT+state.y-SKATER_WHEEL_BOTTOM*SKATER_SCALE/Math.cos(pitch),state.z);
     const lean=state.velocityX/12;
-    this.skater.rotation.set(pitch,lean*.36,-lean*.13);
-    this.skater.userData.body.rotation.z=-lean*.3;
-    this.skater.userData.body.position.y=.31-(input.tuck ? .10 : 0)-(input.brake ? .07 : 0)-this.landing*.2;
-    this.skater.userData.body.rotation.x=(input.tuck ? .22 : 0)+(state.grounded?0:-.1);
+    this.flipTime=state.grounded?0:Math.max(0,this.flipTime-animdt);
+    const flipProgress=this.flipTime>0?1-this.flipTime/.6:0;
+    poseSkater(this.skater,{pitch,lean,tuck:input.tuck,brake:input.brake,landing:this.landing,flipProgress});
+    this.skater.position.set(state.x,groundHeight(state.z)+ROAD_SURFACE_HEIGHT+state.y+skaterContactOffset(pitch,this.skater.rotation.z),state.z);
     this.skater.userData.leftArm.rotation.z=Math.sin(this.time*3)*.035+Math.abs(lean)*.4;
     this.skater.userData.rightArm.rotation.z=-Math.sin(this.time*3)*.035-Math.abs(lean)*.4;
     this.skater.visible=state.invincible<=0||Math.sin(this.time*22)>-.4;
-    if(this.flipTime>0){this.flipTime=Math.max(0,this.flipTime-animdt);this.skater.userData.board.rotation.z=(1-this.flipTime/.6)*Math.PI*2;}
-    else this.skater.userData.board.rotation.z=0;
     this.landing=Math.max(0,this.landing-animdt);
     this.contactShadow.position.set(state.x,groundHeight(state.z)+.095,state.z);
     this.contactShadow.scale.setScalar(1+state.y*.1);

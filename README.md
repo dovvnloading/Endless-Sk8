@@ -91,6 +91,7 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 | `src/geometry.js` | Shared geometry dimensions, road grade, actor ground heights, ramp deck and clearance contracts |
 | `src/world.js` | Recycled voxel neighborhood chunks, buildings, vegetation, street furniture, parks, and waterfront |
 | `src/actors.js` | Skater, vehicle variants, wooden ramps, sun coins, and instanced particles |
+| `src/mesh.js` | Connected beams and exposed-face voxel column mesh construction |
 | `src/scene.js` | Three.js scene, overhead camera, lighting, postprocessing, model animation, and quality presets |
 | `src/audio.js` | Gesture-unlocked procedural music, ambience, event sounds, and audio lifecycle |
 | `src/main.js` | Input, gamepad and touch support, UI state, modals, settings, and local records |
@@ -113,6 +114,7 @@ Automated simulation and mesh tests cover:
 - Steering boundaries, braking, tuck speed limits, and invalid or stalled frame times.
 - Long-run generation over several kilometres, bounded object counts, and available routes through traffic.
 - Ramp side-entry and landing continuity, actor grounding, road and ocean raycasts, unobstructed walking corridors, and deterministic block recycling.
+- Mesh face winding and degeneracy, canopy hidden-face culling, connected beams, deck-centered flips, and wheel contact under lean.
 
 The Geometry QA workflow runs the tests and production build on pull requests.
 

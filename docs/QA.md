@@ -33,3 +33,11 @@ Executed the original 20 test bodies using the exact Three.js r180 core and Buff
 The second pass prevents riders from stepping through the side of an elevated ramp, clears street furniture and tree crowns away from the driving and walking corridors, seats tree trunks on planter soil, separates the dog from its owner, and stores all city meshes in block-local coordinates. Pool slots are assigned deterministically so skipping blocks and restarting restore the same neighborhoods.
 
 All 25 test bodies (19 simulation, 6 mesh) passed in the same runtime using Three.js r180, including the new sidewalk-corridor and multi-block-seek regressions. The Geometry QA workflow runs the canonical Node test runner and Vite build on pull requests. A live WebGL screenshot and browser playthrough remain unverified; do not equate headless mesh checks with a rendered visual pass.
+
+## Third geometry QA pass: mesh construction
+
+GitHub Actions run 46866254125 passed the second-pass canonical `npm ci`, `npm test` and Vite build. This pass fixes connected palm beams and trunk caps, unsupported pergola slats, roof-mounted skylights, storefront overlaps, bicycle steering stems, cart wheel placement, and floating or misaligned street props. Tree crowns now emit only exposed column faces instead of overlapping boxes. The rider's shoe and deck pivots are independent; crouching keeps the soles planted and wheel contact is corrected for steering lean. Kickflips use a deck-centered pivot and lift the feet above the rotating board.
+
+Measured using identical six-block initial world seeds and actual Three.js r180 geometry: 283,176 to 278,516 triangles (1.6% reduction), 566,352 to 557,032 vertices, with 12 world batches. New tests check exterior face counts, raycast crossing, beam joint overlap, skater wheel support, crouch and flip transforms, and winding/degeneracy of generated city and actor triangles.
+
+All 30 test bodies passed against Three.js r180 in the adapted runtime. Canonical CI for this commit and rendered WebGL screenshots must still be checked; mesh checks do not prove visual appearance.

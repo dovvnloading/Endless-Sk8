@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
+import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
 import { CityWorld } from '../src/world.js';
-import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X } from '../src/geometry.js';
+import { createBeamGeometry, createColumnCanopyGeometry } from '../src/mesh.js';
+import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X, ROAD_ANGLE, RAMP_SURFACE_ANGLE, SKATER_SCALE, SKATER_DECK_PIVOT, skaterContactOffset } from '../src/geometry.js';
 
 function rayHeight(root, x, z) {
   root.updateMatrixWorld(true);
@@ -130,5 +131,116 @@ test('multi-block seeks and reset preserve deterministic pooled geometry', () =>
     assert.ok(Math.abs(rayHeight(scene, 2.7, 18) - groundHeight(18) - ROAD_SURFACE_HEIGHT) < 0.02);
   } finally {
     world.dispose();
+  }
+});
+
+function checkTriangles(geometry, name) {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const indices = geometry.getIndex();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const cross = new THREE.Vector3(), edge = new THREE.Vector3(), n = new THREE.Vector3();
+  const count = indices ? indices.count : position.count;
+  assert.equal(count % 3, 0, name);
+  for (let i = 0; i < count; i += 3) {
+    const ia = indices ? indices.getX(i) : i;
+    const ib = indices ? indices.getX(i+1) : i+1;
+    const ic = indices ? indices.getX(i+2) : i+2;
+    a.fromBufferAttribute(position, ia);
+    b.fromBufferAttribute(position, ib);
+    c.fromBufferAttribute(position, ic);
+    cross.subVectors(b,a).cross(edge.subVectors(c,a));
+    assert.ok(cross.lengthSq() > 1e-16, `${name}: degenerate triangle ${i/3}`);
+    n.fromBufferAttribute(normal, ia);
+    assert.ok(cross.dot(n) > 0, `${name}: reversed face or invalid normal ${i/3}`);
+  }
+}
+
+test('canopy columns omit internal faces, preserve steps and have outward winding', () => {
+  const a = {x:0,z:0,bottom:0,top:2,tone:'#76a67b'};
+  const b = {x:1,z:0,bottom:0,top:2,tone:'#528d69'};
+  const equal = createColumnCanopyGeometry([a,b],1);
+  assert.equal(equal.index.count / 3, 20, 'two adjacent boxes need 10 exterior quads, not 12');
+  checkTriangles(equal,'equal canopy');
+  const stepped = createColumnCanopyGeometry([a,{...b,bottom:0.5,top:3}],1);
+  assert.equal(stepped.index.count / 3,24);
+  checkTriangles(stepped,'stepped canopy');
+  const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  const mesh = new THREE.Mesh(equal, material);
+  const hits = new THREE.Raycaster(new THREE.Vector3(-2,1,0.1),new THREE.Vector3(1,0,0)).intersectObject(mesh);
+  assert.equal(hits.length,2,'ray should cross only the two external sides');
+  equal.dispose(); stepped.dispose(); material.dispose();
+});
+
+test('connected sloped beams contain their shared endpoint with correct normals', () => {
+  const joint = new THREE.Vector3(0.65,0.58,0.15);
+  const beams = [createBeamGeometry(new THREE.Vector3(0,0.32,0),joint,0.72,0.22,0.065),
+    createBeamGeometry(joint,new THREE.Vector3(1.3,0.43,0.3),0.67,0.22,0.065)];
+  const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  for (const beam of beams) {
+    checkTriangles(beam,'frond beam');
+    const mesh = new THREE.Mesh(beam,material);
+    for (const direction of [new THREE.Vector3(0,1,0),new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,1)]) {
+      const hits = new THREE.Raycaster(joint,direction).intersectObject(mesh);
+      assert.ok(hits.length > 0 && hits[0].distance > 0.01,'joint must be inside both adjacent beams');
+    }
+    beam.dispose();
+  }
+  material.dispose();
+});
+
+test('skater wheel contact stays on the road or ramp while steering', () => {
+  const skater = createSkater();
+  skater.scale.setScalar(SKATER_SCALE);
+  const vertex = new THREE.Vector3();
+  for (const pitch of [ROAD_ANGLE,RAMP_SURFACE_ANGLE]) for (const lean of [-0.75,0,0.75]) {
+    poseSkater(skater,{pitch,lean,tuck:true,brake:true,landing:0.2});
+    skater.position.y = skaterContactOffset(pitch,skater.rotation.z);
+    skater.updateMatrixWorld(true);
+    let min = Infinity;
+    const mesh = skater.userData.board.children[0];
+    const p = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      vertex.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);
+      min = Math.min(min,vertex.y + Math.tan(pitch)*vertex.z);
+    }
+    assert.ok(Math.abs(min) < 1e-6,`wheel plane mismatch: ${min}`);
+  }
+  skater.traverse((mesh) => mesh.geometry?.dispose());
+});
+
+test('crouching keeps shoes planted and kickflip rotates about deck without hitting shoes', () => {
+  const skater = createSkater();
+  const {board,body,feet} = skater.userData;
+  poseSkater(skater);
+  const shoeY = new THREE.Box3().setFromObject(feet,true).min.y;
+  poseSkater(skater,{tuck:true,brake:true,landing:0.25});
+  assert.ok(body.scale.y < 1);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(feet,true).min.y - shoeY) < 1e-7);
+  for (const progress of [0.125,0.25,0.375,0.5,0.625,0.75,0.875]) {
+    poseSkater(skater,{flipProgress:progress});
+    assert.equal(board.position.y,SKATER_DECK_PIVOT);
+    const deckTop = new THREE.Box3().setFromObject(board,true).max.y;
+    const shoeBottom = new THREE.Box3().setFromObject(feet,true).min.y;
+    assert.ok(shoeBottom > deckTop - 0.01,`flip clipping at ${progress}: shoe ${shoeBottom}, board ${deckTop}`);
+  }
+  poseSkater(skater);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(feet,true).min.y-shoeY)<1e-7);
+  skater.traverse((mesh) => mesh.geometry?.dispose());
+});
+
+test('city and actor primitives have no degenerate or reversed triangles', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene);
+  const actors = [createSkater(),createRamp(),createCoin(),createDog(),
+    ...Array.from({length:4},(_,i)=>createPedestrian(i)),
+    ...Array.from({length:3},(_,i)=>createCar('#e9b95e',i))];
+  try {
+    for (const actor of [...world.blocks.values(),...actors]) actor.traverse((mesh) => {
+      if (mesh.isMesh) checkTriangles(mesh.geometry,actor.name);
+    });
+  } finally {
+    world.dispose();
+    for (const actor of actors) actor.traverse((mesh) => mesh.geometry?.dispose());
   }
 });
