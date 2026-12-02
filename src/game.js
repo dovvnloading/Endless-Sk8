@@ -1,0 +1,392 @@
+/**
+ * The simulation has no renderer or browser dependencies. Distances are metres,
+ * time is seconds, and +z is downhill. Rendering can sample `state` every frame.
+ */
+export const GAME_CONFIG = Object.freeze({
+  roadHalfWidth: 6.5,
+  riderLimit: 5.65,
+  gravity: 17.5,
+  maxSpeed: 24,
+  maxFrameTime: 0.12,
+  physicsStep: 1 / 90,
+  horizon: 132,
+  invincibility: 2.6,
+});
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const mix = (a, b, t) => a + (b - a) * t;
+
+function randomGenerator(seed) {
+  let n = seed >>> 0;
+  return () => {
+    n += 0x6d2b79f5;
+    let t = n;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Swept relative motion against an expanded object box. Returning the complete
+// contact interval also lets a jumping rider clear a car without tunnelling.
+function segmentBox(x0, z0, x1, z1, halfWidth, halfLength) {
+  let enter = 0;
+  let exit = 1;
+  for (const [origin, delta, halfSize] of [
+    [x0, x1 - x0, halfWidth],
+    [z0, z1 - z0, halfLength],
+  ]) {
+    if (Math.abs(delta) < 1e-8) {
+      if (Math.abs(origin) > halfSize) return null;
+      continue;
+    }
+    let a = (-halfSize - origin) / delta;
+    let b = (halfSize - origin) / delta;
+    if (a > b) [a, b] = [b, a];
+    enter = Math.max(enter, a);
+    exit = Math.min(exit, b);
+    if (enter > exit) return null;
+  }
+  return { enter, exit };
+}
+
+export class SkateGame {
+  constructor({ onEvent = () => {}, seed = 8242026 } = {}) {
+    this.onEvent = onEvent;
+    this.seed = seed >>> 0;
+    this.reset();
+  }
+
+  get state() {
+    return this._state;
+  }
+
+  reset() {
+    this.random = randomGenerator(this.seed);
+    this.nextId = 1;
+    this.nextRow = 111;
+    this.row = 0;
+    this.bonusScore = 0;
+    this.chain = 0;
+    this.chainTimer = 0;
+    this.jumpHeld = false;
+    this.suppressJumpUntilRelease = false;
+    this.hasFlipped = false;
+    this.airOrigin = '';
+    this.impactSlowdown = 0;
+    this._state = {
+      phase: 'ready',
+      x: 0,
+      z: 0,
+      y: 0,
+      vy: 0,
+      velocityX: 0,
+      speed: 0,
+      distance: 0,
+      score: 0,
+      coins: 0,
+      combo: 1,
+      bestCombo: 1,
+      airTime: 0,
+      totalAirTime: 0,
+      lives: 3,
+      invincible: 0,
+      trick: '',
+      grounded: true,
+      nearMisses: 0,
+      ramps: 0,
+      flips: 0,
+      elapsed: 0,
+      objects: [],
+    };
+    this._openingRun();
+    this._populate();
+    return this._state;
+  }
+
+  start() {
+    if (this._state.phase === 'playing') return;
+    if (this._state.phase === 'paused') return this.resume();
+    if (this._state.phase === 'crashed') this.reset();
+    this._state.phase = 'playing';
+    this._state.speed = 10;
+    this.jumpHeld = false;
+  }
+
+  pause() {
+    if (this._state.phase !== 'playing') return;
+    this._state.phase = 'paused';
+    this.suppressJumpUntilRelease = true;
+  }
+
+  resume() {
+    if (this._state.phase !== 'paused') return;
+    this._state.phase = 'playing';
+    this.suppressJumpUntilRelease = true;
+  }
+
+  update(dt, input = {}) {
+    if (this._state.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
+    const elapsed = Math.min(dt, GAME_CONFIG.maxFrameTime);
+    const jump = Boolean(input.jump);
+    if (!jump) this.suppressJumpUntilRelease = false;
+    if (jump && !this.jumpHeld && !this.suppressJumpUntilRelease) this._jump();
+    this.jumpHeld = jump;
+    const steer = Number.isFinite(input.steer) ? clamp(input.steer, -1, 1) : 0;
+    const controls = { steer, brake: Boolean(input.brake), tuck: Boolean(input.tuck) };
+    const steps = Math.ceil(elapsed / GAME_CONFIG.physicsStep);
+    const step = elapsed / steps;
+    for (let i = 0; i < steps && this._state.phase === 'playing'; i++) {
+      this._step(step, controls);
+    }
+    this._populate();
+  }
+
+  _emit(type, details = {}) {
+    const s = this._state;
+    this.onEvent({ type, x: s.x, z: s.z, y: s.y, ...details });
+  }
+
+  _add(type, x, z, details = {}) {
+    const object = { id: this.nextId++, type, x, z, variant: 0, ...details };
+    this._state.objects.push(object);
+    return object;
+  }
+
+  _coins(x, from, count = 4, spacing = 3.4, height = 0.85) {
+    for (let i = 0; i < count; i++) {
+      this._add('coin', x, from + i * spacing, { y: height });
+    }
+  }
+
+  _openingRun() {
+    this._coins(0, 10, 5, 3.6);
+    this._add('ramp', 0, 29);
+    this._add('coin', 0, 33.4, { y: 2.0 });
+    this._add('coin', 0, 37.0, { y: 4.0 });
+    this._add('coin', 0, 40.6, { y: 4.1 });
+    this._add('coin', 0, 44.2, { y: 2.4 });
+    this._add('car', 3.3, 48, { speed: 2.5, direction: 1, color: '#e9b95e', variant: 1 });
+    this._add('car', -3.3, 73, { speed: -2.2, direction: -1, color: '#ef8d79', variant: 0 });
+    this._coins(2.8, 63, 4, 3.5);
+    this._add('ramp', 3.0, 88);
+    this._coins(3.0, 91, 4, 3.5, 2.9);
+    this._add('cone', -5.0, 59, { variant: 0 });
+    this._add('cone', -5.0, 62.5, { variant: 0 });
+  }
+
+  _populate() {
+    const s = this._state;
+    while (this.nextRow < s.z + GAME_CONFIG.horizon) {
+      const z = this.nextRow;
+      const difficulty = Math.min(1, z / 1700);
+      const occupiedSide = this.random() < 0.5 ? -1 : 1;
+      const centreLane = this.row > 1 && this.random() < 0.26;
+      const lane = centreLane ? 0 : occupiedSide * 3.25;
+      const colors = ['#eeb461', '#e38b79', '#7eaeb3', '#c0b1d2', '#f1e7cd', '#80b7a3'];
+      const speed = occupiedSide < 0 && !centreLane ? -(2.0 + this.random() * 2.4) : 2.8 + this.random() * 2.1;
+      this._add('car', lane, z, {
+        speed,
+        direction: Math.sign(speed),
+        color: colors[Math.floor(this.random() * colors.length)],
+        variant: Math.floor(this.random() * 4),
+      });
+
+      // One traffic lane per row always leaves room to carve around it. Coins
+      // lead into the open lane; ramps never share a row with a blocking car.
+      const safeLane = -occupiedSide * 3.05;
+      if (this.row % 3 === 1) {
+        this._add('ramp', safeLane, z + 3.5);
+        this._coins(safeLane, z - 6, 3, 2.8);
+        this._coins(safeLane, z + 8.5, 4, 3.5, 2.9);
+      } else {
+        const coinLane = this.row % 4 === 0 && !centreLane ? 0 : safeLane;
+        this._coins(coinLane, z - 4, 4, 3.4);
+      }
+      if (this.row % 4 === 2) {
+        this._add('cone', occupiedSide * 5.25, z + 5);
+        this._add('cone', occupiedSide * 5.25, z + 8);
+      }
+      this.nextRow += 23 - difficulty * 6 + this.random() * 8;
+      this.row++;
+    }
+    s.objects = s.objects.filter((o) => o.z > s.z - 23 && o.z < s.z + 215);
+  }
+
+  _jump() {
+    const s = this._state;
+    if (s.grounded) {
+      s.grounded = false;
+      s.vy = 8.6;
+      s.airTime = 0;
+      s.trick = 'OLLIE';
+      this.hasFlipped = false;
+      this.airOrigin = 'ollie';
+      this._emit('jump', { label: 'OLLIE' });
+    } else if (!this.hasFlipped && s.y > 0.3 && s.vy > -5.5) {
+      this.hasFlipped = true;
+      s.flips++;
+      s.trick = 'KICKFLIP';
+      this._emit('trick', { label: 'KICKFLIP', points: 0 });
+    }
+  }
+
+  _launchRamp(ramp) {
+    const s = this._state;
+    ramp.passed = true;
+    s.grounded = false;
+    s.y = Math.max(s.y, 1.0);
+    s.vy = 11.8 + s.speed * 0.035;
+    s.airTime = 0;
+    s.ramps++;
+    s.trick = 'BIG AIR';
+    this.hasFlipped = false;
+    this.airOrigin = 'ramp';
+    this._emit('ramp', { label: 'BIG AIR', objectId: ramp.id });
+  }
+
+  _land() {
+    const s = this._state;
+    s.y = 0;
+    s.vy = 0;
+    s.grounded = true;
+    const label = this.hasFlipped ? 'KICKFLIP LANDED' : this.airOrigin === 'ramp' ? 'SWEET LANDING' : 'CLEAN OLLIE';
+    const base = this.hasFlipped ? 300 : this.airOrigin === 'ramp' ? 150 : 35;
+    const points = this._reward(base, this.hasFlipped ? 4 : 2);
+    this._emit('land', { label, points, airTime: s.airTime, kickflip: this.hasFlipped });
+    s.airTime = 0;
+    s.trick = '';
+    this.hasFlipped = false;
+    this.airOrigin = '';
+  }
+
+  _reward(base, chainGain = 1) {
+    const s = this._state;
+    const points = base * s.combo;
+    this.bonusScore += points;
+    this.chain += chainGain;
+    this.chainTimer = 7;
+    s.combo = Math.min(8, 1 + Math.floor(this.chain / 5));
+    s.bestCombo = Math.max(s.bestCombo, s.combo);
+    s.score = Math.floor(s.distance * 2 + this.bonusScore);
+    return points;
+  }
+
+  _hit(object) {
+    const s = this._state;
+    object.hit = true;
+    s.lives--;
+    s.invincible = GAME_CONFIG.invincibility;
+    s.speed = Math.max(3.5, s.speed * 0.4);
+    s.velocityX *= -0.3;
+    this.impactSlowdown = 0.9;
+    s.combo = 1;
+    this.chain = 0;
+    this.chainTimer = 0;
+    this._emit('hit', { label: s.lives ? 'SHAKE IT OFF' : 'WHAT A RIDE', objectId: object.id, lives: s.lives });
+    if (s.lives <= 0) {
+      s.phase = 'crashed';
+      s.speed = 0;
+      this._emit('gameover', { label: 'WHAT A RIDE', score: s.score, distance: s.distance, coins: s.coins });
+    }
+  }
+
+  _step(dt, input) {
+    const s = this._state;
+    const previous = { x: s.x, z: s.z, y: s.y };
+    s.elapsed += dt;
+    s.invincible = Math.max(0, s.invincible - dt);
+    this.impactSlowdown = Math.max(0, this.impactSlowdown - dt);
+    this.chainTimer = Math.max(0, this.chainTimer - dt);
+    if (this.chainTimer === 0 && s.grounded) {
+      this.chain = 0;
+      s.combo = 1;
+    }
+
+    let targetSpeed = Math.min(21, 10 + s.distance / 95);
+    if (input.tuck && !input.brake) targetSpeed += 3;
+    if (input.brake) targetSpeed = 5.8;
+    if (this.impactSlowdown > 0) targetSpeed = 6;
+    targetSpeed = Math.min(GAME_CONFIG.maxSpeed, targetSpeed);
+    s.speed += (targetSpeed - s.speed) * (1 - Math.exp(-dt * (input.brake ? 5 : 1.5)));
+
+    const steeringSpeed = (input.brake ? 7.1 : 8.6) * (s.grounded ? 1 : 0.83);
+    const targetX = input.steer * steeringSpeed;
+    s.velocityX += (targetX - s.velocityX) * (1 - Math.exp(-dt * 10));
+    s.x += s.velocityX * dt;
+    if (Math.abs(s.x) > GAME_CONFIG.riderLimit) {
+      s.x = Math.sign(s.x) * GAME_CONFIG.riderLimit;
+      s.velocityX = 0;
+    }
+    s.z += s.speed * dt;
+    s.distance = s.z;
+    s.score = Math.floor(s.distance * 2 + this.bonusScore);
+
+    if (!s.grounded) {
+      s.y += s.vy * dt - 0.5 * GAME_CONFIG.gravity * dt * dt;
+      s.vy -= GAME_CONFIG.gravity * dt;
+      s.airTime += dt;
+      s.totalAirTime += dt;
+      if (s.y <= 0) this._land();
+    } else {
+      s.y = 0;
+    }
+
+    for (const object of s.objects) {
+      object.previousZ = object.z;
+      if (object.type === 'car') object.z += (object.speed || 0) * dt;
+    }
+
+    // Sample a ramp's deck, then launch from its lip. This avoids skating
+    // through the visible wooden wedge before an abrupt mid-ramp jump.
+    if (s.grounded) {
+      for (const ramp of s.objects) {
+        if (ramp.type !== 'ramp' || ramp.passed || Math.abs(s.x - ramp.x) > 1.42) continue;
+        const r0 = previous.z - ramp.z;
+        const r1 = s.z - ramp.z;
+        if (r1 >= -2 && r1 <= 1.4) s.y = clamp((r1 + 2) / 3.4, 0, 1) * 1.1;
+        if (r0 <= 1.4 && r1 >= 1.4) this._launchRamp(ramp);
+      }
+    }
+
+    for (const object of s.objects) {
+      if (object.collected || object.type === 'ramp') continue;
+      const x0 = previous.x - object.x;
+      const x1 = s.x - object.x;
+      const z0 = previous.z - object.previousZ;
+      const z1 = s.z - object.z;
+      if (Math.min(Math.abs(z0), Math.abs(z1)) > 5 && z0 * z1 > 0) continue;
+
+      if (object.type === 'coin') {
+        const contact = segmentBox(x0, z0, x1, z1, 0.88, 0.85);
+        if (!contact) continue;
+        const riderY = mix(previous.y, s.y, (contact.enter + contact.exit) / 2) + 0.75;
+        if (Math.abs(riderY - (object.y ?? 0.85)) > 1.5) continue;
+        object.collected = true;
+        s.coins++;
+        const points = this._reward(25);
+        this._emit('coin', { x: object.x, z: object.z, y: object.y ?? 0.85, points, objectId: object.id });
+        continue;
+      }
+
+      const isCar = object.type === 'car';
+      const contact = segmentBox(x0, z0, x1, z1, isCar ? 1.3 : 0.63, isCar ? 2.12 : 0.63);
+      if (contact && !object.hit && s.invincible <= 0) {
+        const lowest = Math.min(mix(previous.y, s.y, contact.enter), mix(previous.y, s.y, contact.exit));
+        if (lowest < (isCar ? 1.65 : 0.52)) this._hit(object);
+      }
+
+      if (isCar && z0 < 0 && z1 >= 0 && !object.passed) {
+        object.passed = true;
+        const t = clamp(-z0 / (z1 - z0 || 1), 0, 1);
+        const clearance = Math.abs(mix(x0, x1, t));
+        if (!object.hit && s.invincible <= 0 && clearance > 1.3 && clearance < 2.25 && s.y < 1.2) {
+          s.nearMisses++;
+          const points = this._reward(75, 2);
+          this._emit('near-miss', { label: 'CLOSE CALL', points, objectId: object.id });
+        }
+      }
+      if (s.phase === 'crashed') break;
+    }
+  }
+}

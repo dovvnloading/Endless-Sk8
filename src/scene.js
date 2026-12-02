@@ -1,0 +1,224 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { CityWorld, groundHeight } from './world.js';
+import { createSkater, createCar, createRamp, createCoin, ParticleSystem } from './actors.js';
+
+const filmShader = {
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, strength: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float strength; varying vec2 vUv;
+    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
+    vec2 p=vUv-.5;float vignette=smoothstep(.25,.83,length(p*vec2(.86,1.)));
+    c*=1.-vignette*.17;float sunlight=pow(max(0.,1.-length((vUv-vec2(.83,1.12))*vec2(.8,1.))),3.);
+    c+=vec3(.06,.036,.008)*sunlight*strength;
+    float n=fract(sin(dot(vUv+fract(time)*.01,vec2(12.9898,78.233)))*43758.5453)-.5;
+    c+=n*.006*strength;gl_FragColor=vec4(c,1.);}`,
+};
+
+export class SkateScene {
+  constructor(container, settings) {
+    this.settings = settings;
+    this.time = 0;
+    this.frame = 0;
+    this.cameraZ = 0;
+    this.flipTime = 0;
+    this.landing = 0;
+    this.shake = 0;
+    this.trailTime = 0;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#c7d8b0');
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.07;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.setAttribute('aria-hidden', 'true');
+    container.appendChild(this.renderer.domElement);
+    this.camera = new THREE.OrthographicCamera(-60, 60, 36, -36, .1, 500);
+    this.camera.up.set(0, 1, 0);
+    this.scene.add(new THREE.HemisphereLight('#d9eced', '#9caa79', 1.65));
+    this.sun = new THREE.DirectionalLight('#fff1d1', 3.1);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -72, right: 72, top: 80, bottom: -80, near: 1, far: 220 });
+    this.sun.shadow.bias = -.00016;
+    this.sun.shadow.normalBias = .12;
+    this.sun.shadow.radius = 3;
+    this.scene.add(this.sun, this.sun.target);
+    const base = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshStandardMaterial({ color: '#a8bd81', roughness: 1 }));
+    base.rotation.x = -Math.PI / 2 + Math.atan(.075);
+    base.position.y = -.9;
+    base.receiveShadow = true;
+    this.scene.add(base);
+    this.world = new CityWorld(this.scene);
+    this.skater = createSkater(settings.color);
+    this.scene.add(this.skater);
+    this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+    this.halo.rotation.x = -Math.PI / 2 + Math.atan(.075);
+    this.scene.add(this.halo);
+    this.contactShadow = new THREE.Mesh(new THREE.CircleGeometry(.68, 16), new THREE.MeshBasicMaterial({ color: '#173c38', opacity: .18, transparent: true, depthWrite: false }));
+    this.contactShadow.rotation.x = -Math.PI / 2 + Math.atan(.075);
+    this.scene.add(this.contactShadow);
+    this.particles = new ParticleSystem(this.scene, 450);
+    this.objects = new Map();
+    this.templates = new Map();
+    this.templates.set('ramp', createRamp());
+    this.templates.set('coin', createCoin());
+    const cone = new THREE.Group();
+    const coneParts = [[0,.07,0,.72,.14,.72,'#334d50'],[0,.25,0,.46,.27,.46,'#ed9874'],[0,.48,0,.31,.2,.31,'#fff2d7'],[0,.7,0,.2,.25,.2,'#ed9874']];
+    for (const [x,y,z,w,h,d,c] of coneParts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.8}));m.position.set(x,y,z);m.castShadow=true;cone.add(m); }
+    this.templates.set('cone',cone);
+    this.birds = [];
+    const birdMaterial = new THREE.MeshStandardMaterial({ color:'#fff1d5',roughness:.7 });
+    for(let i=0;i<6;i++) {
+      const bird=new THREE.Group();
+      const body=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.5),birdMaterial);bird.add(body);
+      const wings=[];
+      for(const side of [-1,1]){const pivot=new THREE.Group();const wing=new THREE.Mesh(new THREE.BoxGeometry(.66,.08,.27),birdMaterial);wing.position.x=side*.35;pivot.add(wing);wings.push(pivot);bird.add(pivot);}
+      bird.userData.wings=wings;bird.userData.phase=i*2.35;this.scene.add(bird);this.birds.push(bird);
+    }
+    const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});target.samples=4;
+    this.composer = new EffectComposer(this.renderer,target);
+    this.composer.addPass(new RenderPass(this.scene,this.camera));
+    this.ao = new SSAOPass(this.scene,this.camera,1,1,16);
+    this.ao.kernelRadius=2.1;this.ao.minDistance=.001;this.ao.maxDistance=.065;
+    this.composer.addPass(this.ao);
+    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.18,.55,.93);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.film=new ShaderPass(filmShader);this.composer.addPass(this.film);
+    this.projected = new THREE.Vector3();
+    this.position = new THREE.Vector3();
+    this.setQuality(settings.quality);
+    this.resize();
+  }
+
+  setQuality(quality) {
+    this.settings.quality=quality;
+    this.ao.enabled=quality==='high';
+    this.bloom.enabled=quality!=='performance';
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,quality==='high'?1.75:quality==='balanced'?1.3:1));
+    this.renderer.shadowMap.enabled=true;
+    const size=quality==='high'?2048:quality==='balanced'?1536:1024;
+    if(this.sun.shadow.mapSize.x!==size){this.sun.shadow.mapSize.set(size,size);this.sun.shadow.map?.dispose();this.sun.shadow.map=null;}
+    if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.resize();}
+  }
+
+  resize() {
+    this.width=window.innerWidth;this.height=window.innerHeight;
+    const aspect=this.width/this.height;
+    this.viewHeight=this.settings.zoom==='extra'?76:61;
+    if(aspect<.8)this.viewHeight*=1.06;
+    this.camera.left=-this.viewHeight*aspect/2;this.camera.right=this.viewHeight*aspect/2;
+    this.camera.top=this.viewHeight/2;this.camera.bottom=-this.viewHeight/2;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(this.width,this.height);
+    this.composer.setSize(this.width,this.height);
+  }
+
+  setColor(color) {
+    this.settings.color=color;
+    this.scene.remove(this.skater);
+    this.skater.traverse(o=>o.geometry?.dispose());
+    this.skater=createSkater(color);this.scene.add(this.skater);
+  }
+
+  reset() {
+    this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
+    for(const mesh of this.objects.values())this.scene.remove(mesh);
+    this.objects.clear();
+    for(const particle of this.particles.particles){particle.age=particle.life;}
+    this.particles.update(.001);
+  }
+
+  event(event) {
+    if(this.settings.motion===false)return;
+    const p=this.position.set(event.x,groundHeight(event.z)+(event.y||.3)+.2,event.z);
+    if(event.type==='coin')this.particles.burst(p,'#ffe2a1',9,1.7);
+    if(event.type==='ramp'){this.particles.burst(p,'#e4f2cc',25,3);this.landing=.15;}
+    if(event.type==='land'){this.particles.burst(p,event.kickflip?'#d1f3bb':'#e4d8bc',event.kickflip?30:16,2.4);this.landing=.25;}
+    if(event.type==='near-miss')this.particles.burst(p,'#fff0b0',15,3);
+    if(event.type==='trick')this.flipTime=.6;
+    if(event.type==='hit'){this.particles.burst(p,'#f2af8d',28,4.1);this.shake=.35;}
+  }
+
+  update(dt,state,input) {
+    this.time+=dt;this.frame++;
+    const moving=state.phase==='playing';
+    const animdt=state.phase==='paused'?0:dt;
+    this.world.update(state.z,dt);
+    this.skater.position.set(state.x,groundHeight(state.z)+state.y+.1,state.z);
+    const lean=state.velocityX/12;
+    this.skater.rotation.set(Math.atan(.075),lean*.36,-lean*.13);
+    this.skater.userData.body.rotation.z=-lean*.3;
+    this.skater.userData.body.position.y=.31-(input.tuck ? .10 : 0)-(input.brake ? .07 : 0)-this.landing*.2;
+    this.skater.userData.body.rotation.x=(input.tuck ? .22 : 0)+(state.grounded?0:-.1);
+    this.skater.userData.leftArm.rotation.z=Math.sin(this.time*3)*.035+Math.abs(lean)*.4;
+    this.skater.userData.rightArm.rotation.z=-Math.sin(this.time*3)*.035-Math.abs(lean)*.4;
+    this.skater.visible=state.invincible<=0||Math.sin(this.time*22)>-.4;
+    if(this.flipTime>0){this.flipTime=Math.max(0,this.flipTime-animdt);this.skater.userData.board.rotation.z=(1-this.flipTime/.6)*Math.PI*2;}
+    else this.skater.userData.board.rotation.z=0;
+    this.landing=Math.max(0,this.landing-animdt);
+    this.contactShadow.position.set(state.x,groundHeight(state.z)+.095,state.z);
+    this.contactShadow.scale.setScalar(1+state.y*.1);
+    this.contactShadow.material.opacity=Math.max(.04,.2-state.y*.025);
+    this.halo.position.set(state.x,groundHeight(state.z)+.105,state.z);
+    this.halo.material.opacity=moving?.46:.7;
+    this.halo.scale.setScalar(1+Math.sin(this.time*2)*.035);
+    const active=new Set();
+    for(const obj of state.objects){
+      if(obj.collected||obj.z<state.z-55||obj.z>state.z+100)continue;
+      active.add(obj.id);let mesh=this.objects.get(obj.id);
+      if(!mesh){let key=obj.type;
+        if(obj.type==='car'){key=`car-${obj.color}-${obj.variant}`;if(!this.templates.has(key))this.templates.set(key,createCar(obj.color,obj.variant));}
+        mesh=this.templates.get(key)?.clone(true);if(!mesh)continue;
+        this.objects.set(obj.id,mesh);this.scene.add(mesh);
+      }
+      mesh.position.set(obj.x,groundHeight(obj.z)+.11,obj.z);
+      if(obj.type==='coin'){
+        mesh.position.y+=obj.y??.85;mesh.position.y+=Math.sin(this.time*3.4+obj.id*.42)*.13;
+        mesh.rotation.y=this.time*.7+obj.id;
+      }else {mesh.rotation.x=Math.atan(.075);mesh.rotation.y=obj.type==='car'&&obj.direction<0?Math.PI:0;}
+    }
+    for(const [id,mesh] of this.objects){if(!active.has(id)){this.scene.remove(mesh);this.objects.delete(id);}}
+    if(moving&&state.grounded&&this.settings.motion){
+      this.trailTime+=dt;
+      if(this.trailTime>.034){this.trailTime=0;this.particles.trail(this.position.set(state.x,groundHeight(state.z)+.18,state.z-.75),input.brake?'#f9dfae':'#d9d4bf',input.brake?4:1);}
+    }
+    this.particles.update(animdt);
+    for(let i=0;i<this.birds.length;i++){
+      const bird=this.birds[i],p=bird.userData.phase,t=this.settings.motion?this.time:0;
+      bird.position.set(28+Math.sin(t*.075+p)*26,groundHeight(state.z)+12+Math.sin(p)*2,state.z+Math.cos(t*.07+p)*52);
+      bird.rotation.y=t*.075+p;
+      bird.userData.wings[0].rotation.z=Math.sin(t*4.3+p)*.32;
+      bird.userData.wings[1].rotation.z=-Math.sin(t*4.3+p)*.32;
+    }
+    this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-dt*10));
+    const drift=!moving&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
+    const z=this.cameraZ+12;
+    const y=groundHeight(z);
+    this.shake=Math.max(0,this.shake-dt);
+    const shake=this.settings.motion?Math.sin(this.time*100)*this.shake*.22:0;
+    this.camera.position.set(19+drift+shake,y+94,z+28);
+    this.camera.lookAt(state.x*.1+drift,y+.1,z);
+    this.camera.updateMatrixWorld();
+    this.sun.position.set(-33,y+65,z+28);this.sun.target.position.set(0,y,z);
+    this.sun.target.updateMatrixWorld();
+    this.film.uniforms.time.value=this.time;
+    this.film.uniforms.strength.value=this.settings.motion?1:0;
+    this.composer.render();
+  }
+
+  playerScreen(state) {
+    this.projected.set(state.x,groundHeight(state.z)+state.y+2.6,state.z).project(this.camera);
+    return {x:(this.projected.x*.5+.5)*this.width,y:(-.5*this.projected.y+.5)*this.height};
+  }
+  stats(){return {calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries};}
+  dispose(){this.world.dispose();this.particles.dispose();this.composer.dispose();this.renderer.dispose();}
+}

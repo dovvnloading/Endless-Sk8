@@ -1,0 +1,509 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Everything is built as real geometry. Each city block is merged into two
+// meshes, so little roof tiles, flowers and window frames do not cost draw calls.
+export const groundHeight = (z) => -z * 0.075;
+const BLOCK = 36;
+const C = {
+  road: '#73828b', roadDark: '#687983', roadLight: '#80909a',
+  grass: '#a9bd7e', grassLight: '#b7ca88', grassDark: '#96b273',
+  curb: '#e8dfc7', pavement: '#d6d0b7', tile: '#e2d9c3',
+  bark: '#7e6853', wood: '#b98b66', woodLight: '#d9af7f',
+  leaves: ['#528d69', '#6a9e71', '#76a67b', '#8bb984', '#9cc58d'],
+  leafDark: '#40775b', window: '#668e98', windowLight: '#a9cccb',
+  iron: '#486268', white: '#fff0d7', pink: '#eea498',
+  roof: ['#cf8a74', '#c67e69', '#d99c80', '#8b9fa1', '#6f8c8f'],
+  walls: ['#efbf9e', '#cfb9cf', '#9dc8bc', '#e9c77f', '#e4b2a5', '#b4c9d0', '#e6dcc0'],
+};
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a += 0x6D2B79F5;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t ^= t + Math.imul(t ^ t >>> 7, 61 | t);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function between(r, a, b) { return a + r() * (b - a); }
+function pick(r, list) { return list[Math.floor(r() * list.length)]; }
+const colorCache = new Map();
+function color(value) {
+  if (!colorCache.has(value)) colorCache.set(value, new THREE.Color(value));
+  return colorCache.get(value);
+}
+const boxTemplate = new THREE.BoxGeometry(1, 1, 1);
+const scratch = new THREE.Vector3();
+
+class Batch {
+  constructor(zOrigin) {
+    this.origin = zOrigin;
+    this.solid = [];
+    this.flat = [];
+  }
+  box(x, y, z, w, h, d, tone, options = {}) {
+    const geo = boxTemplate.clone();
+    const p = geo.attributes.position;
+    const cols = new Float32Array(p.count * 3);
+    const co = color(tone);
+    const rotation = options.rotation || 0;
+    const cs = Math.cos(rotation), sn = Math.sin(rotation);
+    for (let i = 0; i < p.count; i++) {
+      const xx = p.getX(i) * w, zz = p.getZ(i) * d;
+      const px = xx * cs + zz * sn + x;
+      const pz = zz * cs - xx * sn + z;
+      p.setXYZ(i, px, p.getY(i) * h + y + groundHeight(options.slope ? this.origin + pz : this.origin + z), pz);
+      // Discrete voxel faces retain the warm, hand-built palette under sunlight.
+      const face = Math.floor(i / 4);
+      const f = face === 2 ? 1 : face === 3 ? 0.83 : face === 0 ? 0.94 : 0.89;
+      cols[i * 3] = co.r * f;
+      cols[i * 3 + 1] = co.g * f;
+      cols[i * 3 + 2] = co.b * f;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    (options.flat ? this.flat : this.solid).push(geo);
+  }
+  line(ax, ay, az, bx, by, bz, thickness, tone) {
+    const geo = new THREE.BoxGeometry(thickness, thickness, 1);
+    const p = geo.attributes.position;
+    const start = new THREE.Vector3(ax, ay + groundHeight(this.origin + az), az);
+    const end = new THREE.Vector3(bx, by + groundHeight(this.origin + bz), bz);
+    const length = start.distanceTo(end);
+    const matrix = new THREE.Matrix4().lookAt(start, end, new THREE.Vector3(0, 1, 0));
+    const mid = start.clone().add(end).multiplyScalar(0.5);
+    matrix.setPosition(mid);
+    geo.scale(1, 1, length).applyMatrix4(matrix);
+    const c = color(tone), cols = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) cols.set([c.r, c.g, c.b], i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    this.solid.push(geo);
+  }
+  build(material, flatMaterial) {
+    const group = new THREE.Group();
+    group.position.z = this.origin;
+    for (const [parts, mat, casts] of [[this.solid, material, true], [this.flat, flatMaterial, false]]) {
+      if (!parts.length) continue;
+      const geometry = mergeGeometries(parts, false);
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.castShadow = casts;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = true;
+      group.add(mesh);
+      for (const part of parts) part.dispose();
+    }
+    return group;
+  }
+}
+
+function flower(b, x, z, r, y = 0.3) {
+  const tone = pick(r, ['#ed9e97', '#edbe67', '#e7a6b9', '#f5dec0', '#bbabd1']);
+  b.box(x, y + 0.17, z, 0.06, 0.34, 0.06, '#72946a');
+  b.box(x, y + 0.32, z, 0.25, 0.12, 0.25, tone);
+  b.box(x, y + 0.4, z, 0.11, 0.07, 0.11, '#f2d683');
+}
+function planter(b, x, z, r, size = 0.75, y = 0.1) {
+  b.box(x, y + 0.25, z, size, 0.5, size, '#bb8674');
+  b.box(x, y + 0.52, z, size + 0.1, 0.15, size + 0.1, '#dba083');
+  b.box(x, y + 0.6, z, size - 0.1, 0.06, size - 0.1, '#746b51');
+  b.box(x - 0.12, y + 0.76, z, size * 0.5, 0.33, size * 0.75, '#749b68');
+  for (let i = 0; i < 3; i++) flower(b, x + between(r, -0.22, 0.22), z + between(r, -0.22, 0.22), r, y + 0.55);
+}
+function shrub(b, x, z, r, size = 1, y = 0.18) {
+  b.box(x, y + size * 0.4, z, size * 1.7, size * 0.75, size * 1.1, pick(r, C.leaves));
+  b.box(x + size * 0.2, y + size * 0.85, z, size * 1.15, size * 0.45, size * 0.9, pick(r, C.leaves.slice(2)));
+}
+function tree(b, x, z, r, scale = 1, flowering = false) {
+  const h = between(r, 3.9, 5.7) * scale;
+  const s = between(r, 1.35, 1.9) * scale;
+  b.box(x, 0.16, z, s * 1.3, 0.22, s * 1.3, '#929b70');
+  b.box(x, h * 0.38, z, 0.38 * scale, h * 0.76, 0.38 * scale, C.bark);
+  b.box(x + 0.45 * scale, h * 0.58, z, scale, 0.26 * scale, 0.29 * scale, C.bark);
+  const palette = flowering ? ['#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb'] : C.leaves;
+  // Broad, stepped, asymmetrical crowns, with small inset gaps between clusters.
+  const levels = [
+    [0, h * 0.72, 0, 2.4, 0.75, 2.1],
+    [-0.65, h * 0.85, 0.05, 1.7, 0.8, 1.8],
+    [0.63, h * 0.87, -0.25, 1.9, 0.8, 1.6],
+    [0.1, h * 1.02, 0.2, 1.8, 0.8, 1.7],
+    [-0.25, h * 1.11, -0.1, 1.05, 0.52, 1.1],
+    [-1.02, h * 0.73, -0.15, 0.8, 0.6, 1.2],
+    [0.92, h * 0.75, 0.4, 0.75, 0.7, 1.1],
+  ];
+  levels.forEach((v, i) => b.box(x + v[0] * s, v[1], z + v[2] * s, v[3] * s, v[4] * scale, v[5] * s, palette[Math.min(palette.length - 1, Math.floor(i * 0.55))]));
+  for (let i = 0; i < 5; i++) {
+    const xx = x + between(r, -1.15, 1.15) * s;
+    const zz = z + between(r, -1, 1) * s;
+    b.box(xx, h * 0.89 + between(r, 0, 0.55), zz, s * 0.5, 0.38 * scale, s * 0.5, pick(r, palette));
+  }
+  if (flowering) for (let i = 0; i < 7; i++) b.box(x + between(r, -2.5, 2.5), 0.16, z + between(r, -2.4, 2.4), 0.1, 0.03, 0.14, '#efc1c3', {flat: true});
+}
+function palm(b, x, z, r, scale = 1) {
+  const h = between(r, 4.8, 6.5) * scale;
+  b.box(x, h / 2, z, 0.34 * scale, h, 0.34 * scale, '#b7976d');
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2 + 0.15;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    for (let j = 0; j < 4; j++) {
+      b.box(x + dx * (0.4 + j * 0.6) * scale, h + 0.5 - j * j * 0.13, z + dz * (0.4 + j * 0.6) * scale, (j < 2 ? 0.72 : 0.5) * scale, 0.27 * scale, 1.0 * scale, j < 2 ? '#83ad78' : '#5e966d', {rotation: -a + Math.PI / 2});
+    }
+  }
+  b.box(x, h + 0.55, z, 0.8 * scale, 0.4 * scale, 0.8 * scale, '#90b77d');
+}
+function bench(b, x, z, rotation = 0) {
+  const put = (dx, y, dz, w, h, d, tone) => {
+    const cs = Math.cos(rotation), sn = Math.sin(rotation);
+    b.box(x + dx * cs + dz * sn, y, z + dz * cs - dx * sn, w, h, d, tone, {rotation});
+  };
+  for (let i = 0; i < 3; i++) put(-0.3 + i * 0.3, 0.65, 0, 0.22, 0.12, 1.8, C.woodLight);
+  for (let i = 0; i < 2; i++) put(-0.43, 0.95 + i * 0.25, 0, 0.12, 0.18, 1.8, C.wood);
+  for (const z1 of [-0.65, 0.65]) {
+    put(0, 0.38, z1, 0.72, 0.45, 0.12, C.iron);
+    put(-0.43, 0.77, z1, 0.12, 0.9, 0.12, C.iron);
+  }
+}
+function lamp(b, x, z, side) {
+  b.box(x, 0.31, z, 0.42, 0.35, 0.42, C.iron);
+  b.box(x, 2.1, z, 0.14, 3.8, 0.14, C.iron);
+  b.box(x - side * 0.55, 3.98, z, 1.1, 0.14, 0.14, C.iron);
+  b.box(x - side * 1.03, 3.86, z, 0.45, 0.21, 0.48, '#f0e1b6');
+  b.box(x - side * 1.03, 4.0, z, 0.51, 0.1, 0.54, C.iron);
+  // A little hanging pennant makes the neighbourhood feel inhabited.
+  b.box(x + side * 0.35, 2.85, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
+  b.box(x + side * 0.35, 3.32, z, 0.65, 0.08, 0.08, C.iron);
+}
+function fence(b, x, z, length, alongX = false, tone = '#e8d7b8') {
+  for (let p = -length / 2; p <= length / 2 + 0.02; p += 0.62) {
+    b.box(x + (alongX ? p : 0), 0.7, z + (alongX ? 0 : p), 0.13, 1.12, 0.14, tone);
+    b.box(x + (alongX ? p : 0), 1.29, z + (alongX ? 0 : p), 0.16, 0.12, 0.17, '#f2e3c8');
+  }
+  for (const y of [0.48, 0.98]) b.box(x, y, z, alongX ? length : 0.11, 0.12, alongX ? 0.11 : length, tone, {slope: true});
+}
+function hydrant(b, x, z) {
+  b.box(x, 0.49, z, 0.32, 0.65, 0.32, '#d78e69');
+  b.box(x, 0.84, z, 0.4, 0.12, 0.4, '#e3b17c');
+  b.box(x, 0.56, z, 0.65, 0.17, 0.22, '#d78e69');
+  b.box(x, 0.95, z, 0.19, 0.12, 0.19, '#d78e69');
+}
+function trashBin(b, x, z) {
+  b.box(x, 0.56, z, 0.56, 0.9, 0.58, '#648c81');
+  b.box(x, 1.04, z, 0.65, 0.12, 0.66, '#54796e');
+  b.box(x, 0.94, z + 0.3, 0.33, 0.14, 0.04, '#345b56');
+  b.box(x, 0.7, z + 0.31, 0.2, 0.24, 0.04, '#cee0ba');
+}
+function bicycle(b, x, z, side = 1) {
+  // Square wheels are an intentional little voxel flourish.
+  for (const zz of [-0.55, 0.55]) {
+    b.box(x, 0.46, z + zz, 0.13, 0.66, 0.66, '#405b61');
+    b.box(x + side * 0.07, 0.46, z + zz, 0.04, 0.45, 0.45, '#b8c0ac');
+  }
+  b.line(x, 0.45, z - 0.55, x, 0.95, z - 0.2, 0.1, '#d99770');
+  b.line(x, 0.45, z + 0.55, x, 0.9, z + 0.22, 0.1, '#d99770');
+  b.line(x, 0.9, z - 0.2, x, 0.9, z + 0.22, 0.1, '#d99770');
+  b.line(x, 0.45, z - 0.55, x, 0.5, z, 0.09, '#d99770');
+  b.line(x, 0.5, z, x, 0.9, z + 0.22, 0.09, '#d99770');
+  b.box(x, 1.03, z - 0.2, 0.27, 0.1, 0.26, '#586a69');
+  b.box(x, 1.14, z + 0.25, 0.48, 0.08, 0.08, '#536d70');
+}
+function table(b, x, z, r, umbrella = true) {
+  b.box(x, 0.65, z, 0.16, 1.1, 0.16, C.wood);
+  b.box(x, 1.12, z, 1.32, 0.13, 1.32, C.woodLight);
+  for (const d of [-1, 1]) {
+    b.box(x + d * 1.05, 0.55, z, 0.58, 0.12, 0.58, '#cda27b');
+    b.box(x + d * 1.25, 0.85, z, 0.1, 0.67, 0.58, '#cda27b');
+    b.box(x + d * 1.05, 0.3, z, 0.1, 0.5, 0.1, C.iron);
+  }
+  b.box(x + 0.25, 1.26, z + 0.2, 0.16, 0.16, 0.16, '#f8ead7');
+  if (umbrella) {
+    b.box(x, 1.7, z, 0.08, 3.05, 0.08, '#aa9372');
+    const tone = pick(r, ['#e6b381', '#a8c0ad', '#de9a90']);
+    b.box(x, 2.9, z, 2.8, 0.16, 2.8, tone);
+    b.box(x, 3.05, z, 2.12, 0.16, 2.12, '#f2e3bd');
+    b.box(x, 3.2, z, 1.38, 0.17, 1.38, tone);
+    b.box(x, 3.36, z, 0.65, 0.17, 0.65, '#f2e3bd');
+  }
+}
+function windowOnX(b, wallX, y, z, side, wide = 1.06, tall = 1.25) {
+  b.box(wallX + side * 0.07, y, z, 0.13, tall + 0.24, wide + 0.2, '#f0e5ce');
+  b.box(wallX + side * 0.16, y + 0.02, z, 0.055, tall, wide, C.window);
+  b.box(wallX + side * 0.2, y + tall * 0.19, z - wide * 0.24, 0.035, tall * 0.44, wide * 0.39, C.windowLight);
+  b.box(wallX + side * 0.2, y, z, 0.04, 0.065, wide, '#e5dcc7');
+  b.box(wallX + side * 0.2, y, z, 0.04, tall, 0.065, '#e5dcc7');
+  b.box(wallX + side * 0.18, y - tall / 2 - 0.09, z, 0.36, 0.12, wide + 0.27, '#e2cbb0');
+}
+function windowOnZ(b, x, y, wallZ, wide = 1.0, tall = 1.2) {
+  b.box(x, y, wallZ + 0.07, wide + 0.22, tall + 0.2, 0.16, '#f3e4cb');
+  b.box(x, y, wallZ + 0.16, wide, tall, 0.05, C.window);
+  b.box(x - wide * 0.2, y + tall * 0.2, wallZ + 0.19, wide * 0.35, tall * 0.42, 0.04, C.windowLight);
+  b.box(x, y, wallZ + 0.21, 0.06, tall, 0.03, '#e6d9c3');
+}
+function airConditioner(b, x, y, z) {
+  b.box(x, y + 0.3, z, 1.05, 0.6, 0.8, '#c9c7ba');
+  b.box(x, y + 0.63, z, 0.75, 0.08, 0.57, '#899e9b');
+  for (let k = 0; k < 4; k++) b.box(x - 0.33 + k * 0.22, y + 0.68, z, 0.08, 0.045, 0.47, '#becbc0');
+}
+function building(b, x, z, r, side, variant = 0) {
+  const w = between(r, 5.3, 7.6), d = between(r, 6.3, 8.4);
+  const floors = r() < 0.72 ? 2 : 1;
+  const h = floors === 2 ? between(r, 4.5, 5.7) : between(r, 2.7, 3.4);
+  const wall = pick(r, C.walls), roof = pick(r, C.roof);
+  const front = x - side * w / 2;
+  const yy = 0.24;
+  const shop = variant % 3 === 0;
+  b.box(x, 0.11, z, w + 1.9, 0.2, d + 1.7, '#c9c5ac', {slope: true, flat: true});
+  b.box(x, yy + h / 2, z, w, h, d, wall);
+  b.box(x, yy + 0.25, z, w + 0.14, 0.48, d + 0.14, '#dad2b7');
+  b.box(x, yy + h - 0.14, z, w + 0.18, 0.18, d + 0.18, '#f4e1c2');
+  if (floors === 2) b.box(x, yy + 2.55, z, w + 0.13, 0.14, d + 0.13, '#ead9be');
+  for (let k = 0; k < 3; k++) {
+    const wz = z + (k - 1) * d * 0.29;
+    windowOnX(b, front, yy + h - 1.1, wz, -side, 1.06, 1.14);
+    if (!shop && floors === 2 && k !== 1) windowOnX(b, front, yy + 1.35, wz, -side, 0.95, 1.12);
+  }
+  for (const dx of [-w * 0.29, w * 0.29]) {
+    windowOnZ(b, x + dx, yy + h - 1.15, z + d / 2);
+    if (floors === 2) windowOnZ(b, x + dx, yy + 1.4, z + d / 2);
+  }
+  b.box(front - side * 0.1, yy + 1.12, z, 0.2, 2.15, 1.1, shop ? '#456f73' : '#7d9482');
+  b.box(front - side * 0.23, yy + 1.52, z, 0.04, 0.75, 0.75, '#a9c7bb');
+  b.box(front - side * 0.25, yy + 0.95, z + 0.36, 0.06, 0.1, 0.06, '#efd68e');
+  b.box(front - side * 0.4, yy + 0.05, z, 0.8, 0.18, 1.45, '#e5d6ba');
+  b.box(front - side * 0.7, yy - 0.01, z, 0.6, 0.12, 1.8, '#dfcfb1');
+  // Varied silhouettes: tiny stepped tile roofs or lived-in roof terraces.
+  if (variant % 4 !== 1) {
+    const tiers = 5;
+    for (let i = 0; i < tiers; i++) {
+      const rw = w + 0.8 - i * (w / tiers);
+      b.box(x, yy + h + 0.1 + i * 0.24, z, rw, 0.25, d + 0.65, roof);
+      // Small ridge breaks read as hand-laid voxel roof tiles.
+      for (let rz = -d / 2; rz < d / 2 + 0.2; rz += 0.67) {
+        b.box(x - rw / 2 + 0.05, yy + h + 0.245 + i * 0.24, z + rz, 0.18, 0.06, 0.55, '#e0a48b');
+        b.box(x + rw / 2 - 0.05, yy + h + 0.245 + i * 0.24, z + rz, 0.18, 0.06, 0.55, '#bd7f6c');
+      }
+    }
+    b.box(x, yy + h + 1.35, z, w * 0.13, 0.18, d + 0.75, '#e1a089');
+    b.box(x + w * 0.28, yy + h + 0.85, z + d * 0.27, 0.65, 1.25, 0.7, '#d3b8a0');
+    b.box(x + w * 0.28, yy + h + 1.5, z + d * 0.27, 0.85, 0.18, 0.9, '#ecd1b4');
+    b.box(x + w * 0.28, yy + h + 1.6, z + d * 0.27, 0.43, 0.04, 0.48, '#7b7770');
+    // A little blue skylight gives light something to catch.
+    b.box(x - w * 0.25, yy + h + 0.8, z - d * 0.22, 1.1, 0.16, 1.4, '#e0cbb5');
+    b.box(x - w * 0.25, yy + h + 0.9, z - d * 0.22, 0.9, 0.08, 1.2, '#88adaf');
+  } else {
+    b.box(x, yy + h + 0.1, z, w + 0.5, 0.23, d + 0.5, '#d5ccb2');
+    for (const dx of [-w / 2, w / 2]) b.box(x + dx, yy + h + 0.4, z, 0.18, 0.48, d + 0.2, '#f1dfc5');
+    for (const dz of [-d / 2, d / 2]) b.box(x, yy + h + 0.4, z + dz, w, 0.48, 0.18, '#f1dfc5');
+    airConditioner(b, x + w * 0.26, yy + h + 0.23, z + d * 0.29);
+    airConditioner(b, x + w * 0.26, yy + h + 0.23, z + d * 0.12);
+    for (let i = 0; i < 2; i++) {
+      b.box(x - w * 0.21, yy + h + 0.35, z - d * 0.2 + i * 1.45, 1.85, 0.11, 1.15, '#507e8b');
+      for (let k = 0; k < 4; k++) b.box(x - w * 0.21 - 0.7 + k * 0.46, yy + h + 0.42, z - d * 0.2 + i * 1.45, 0.035, 0.02, 1.1, '#abc0b7');
+    }
+    planter(b, x - w * 0.35, z + d * 0.32, r, 0.65, yy + h + 0.23);
+    // Roof access stairwell.
+    b.box(x + w * 0.26, yy + h + 0.73, z - d * 0.25, 1.4, 1.0, 1.7, wall);
+    b.box(x + w * 0.26, yy + h + 1.27, z - d * 0.25, 1.6, 0.12, 1.9, '#ede0c6');
+  }
+  if (shop) {
+    // Striped cloth awnings and big glazed storefronts.
+    const awningColor = variant % 2 ? '#87aa9e' : '#d88e79';
+    for (let k = 0; k < 9; k++) {
+      b.box(front - side * 0.73, yy + 2.53, z - d * 0.38 + k * d * 0.095, 1.5, 0.18, d * 0.095, k % 2 ? '#f3e5c8' : awningColor);
+      b.box(front - side * 1.43, yy + 2.35, z - d * 0.38 + k * d * 0.095, 0.12, 0.26, d * 0.095, k % 2 ? '#f3e5c8' : awningColor);
+    }
+    for (const dz of [-d * 0.27, d * 0.27]) windowOnX(b, front, yy + 1.3, z + dz, -side, 1.7, 1.55);
+    b.box(front - side * 0.16, yy + 2.97, z, 0.15, 0.45, d * 0.68, '#6a8c7c');
+    for (let k = 0; k < 7; k++) b.box(front - side * 0.25, yy + 2.97, z - d * 0.24 + k * d * 0.08, 0.04, 0.19, d * 0.035, '#f5dfb4');
+    planter(b, front - side * 1.2, z - d * 0.44, r, 0.6);
+    planter(b, front - side * 1.2, z + d * 0.44, r, 0.6);
+    // Café sandwich board.
+    b.box(front - side * 1.6, 0.65, z + 2.3, 0.19, 1.0, 0.72, '#b99572');
+    b.box(front - side * 1.72, 0.68, z + 2.3, 0.03, 0.75, 0.51, '#52716a');
+    b.box(front - side * 1.75, 0.82, z + 2.3, 0.02, 0.045, 0.34, '#e9e2bb');
+    b.box(front - side * 1.75, 0.66, z + 2.3, 0.02, 0.035, 0.26, '#e9e2bb');
+  } else {
+    planter(b, front - side * 0.7, z - 1.15, r, 0.68);
+    planter(b, front - side * 0.7, z + 1.15, r, 0.68);
+    if (floors === 2 && r() < 0.5) {
+      b.box(front - side * 0.5, yy + 2.75, z, 1.1, 0.15, 2.8, '#e7d6b7');
+      for (let k = 0; k < 7; k++) b.box(front - side * 0.95, yy + 3.15, z - 1.2 + k * 0.4, 0.06, 0.72, 0.06, '#7c9786');
+      b.box(front - side * 0.95, yy + 3.52, z, 0.08, 0.07, 2.8, '#7c9786');
+    }
+  }
+  return {w, d, h, front};
+}
+
+function makeBlock(index, material, flatMaterial) {
+  const r = rng((index + 9328) * 7919);
+  const b = new Batch(index * BLOCK);
+  // Broad ground slab and subtle mosaic lawn. The sloping geometry meets
+  // exactly across chunk seams; architecture remains individually upright.
+  b.box(0, -0.46, 18, 138, 0.85, BLOCK, C.grass, {slope: true, flat: true});
+  for (const side of [-1, 1]) {
+    b.box(side * 21, 0.035, 18, 23.3, 0.07, BLOCK, '#b4c28d', {slope: true, flat: true});
+    b.box(side * 7.85, 0.15, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
+    b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
+    b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
+    // Fine paving joints, not a large checkerboard texture.
+    for (let z = 0; z < BLOCK; z += 1.2) b.box(side * 7.9, 0.283, z, 2.5, 0.012, 0.024, '#babda7', {slope: true, flat: true});
+    b.box(side * 7.82, 0.284, 18, 0.023, 0.013, BLOCK, '#bebea8', {slope: true, flat: true});
+  }
+  b.box(0, -0.01, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
+  // Narrow gutters anchor the street in the miniature world.
+  for (const side of [-1, 1]) {
+    b.box(side * 6.2, 0.077, 18, 0.32, 0.015, BLOCK, C.roadDark, {slope: true, flat: true});
+    b.box(side * 5.82, 0.085, 18, 0.08, 0.018, BLOCK, '#d7d7c0', {slope: true, flat: true});
+    for (let z = 3; z < BLOCK; z += 15) {
+      b.box(side * 6.15, 0.09, z, 0.42, 0.02, 0.65, '#536b73', {slope: true, flat: true});
+      for (let i = 0; i < 4; i++) b.box(side * 6.15, 0.105, z - 0.23 + i * 0.15, 0.35, 0.012, 0.045, '#95a29b', {slope: true, flat: true});
+    }
+  }
+  for (let z = 0; z < BLOCK; z += 6) {
+    b.box(-0.12, 0.085, z + 1.5, 0.10, 0.025, 2.65, '#e5c991', {slope: true, flat: true});
+    b.box(0.12, 0.085, z + 1.5, 0.10, 0.025, 2.65, '#e5c991', {slope: true, flat: true});
+  }
+  for (let i = 0; i < 135; i++) {
+    const x = between(r, -5.6, 5.6), z = between(r, 0.1, 35.9);
+    b.box(x, 0.082, z, between(r, 0.025, 0.09), 0.008, between(r, 0.04, 0.13), r() > 0.4 ? C.roadLight : C.roadDark, {slope: true, flat: true});
+  }
+  // A regularly spaced, quiet pedestrian crossing.
+  if ((index % 3 + 3) % 3 === 1) {
+    for (let x = -5.2; x < 5.7; x += 1.05) b.box(x, 0.11, 1.8, 0.64, 0.03, 2.4, '#eae4cb', {slope: true, flat: true});
+    for (const side of [-1, 1]) {
+      b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
+      b.box(side * 7.0, 1.35, 4.0, 0.09, 2.5, 0.09, C.iron);
+      b.box(side * 7.0, 2.4, 4.0, 0.13, 0.65, 0.65, '#8caf9b');
+      b.box(side * 7.09, 2.42, 4.0, 0.025, 0.4, 0.4, '#f0e0b4');
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 3; k++) {
+      const z = 6.7 + k * 11.7;
+      const x = side * between(r, 14.2, 15.4);
+      const variation = ((index * 3 + k + (side > 0 ? 2 : 0)) % 12 + 12) % 12;
+      if (variation === 5) {
+        // A leafy pocket park breaks the building rhythm.
+        b.box(side * 14.5, 0.11, z, 9.3, 0.12, 9.8, '#bfd09b', {slope: true, flat: true});
+        b.box(side * 13.1, 0.2, z, 7.7, 0.12, 1.4, '#e3d5b5', {slope: true, flat: true});
+        tree(b, side * 16.4, z - 2.6, r, 1.0, true);
+        tree(b, side * 12.8, z + 3.1, r, 0.82);
+        bench(b, side * 13, z + 1.7, side < 0 ? Math.PI : 0);
+        table(b, side * 17, z + 2.5, r, true);
+        for (let i = 0; i < 12; i++) flower(b, side * between(r, 10.2, 18.4), z + between(r, -4, 4), r, 0.2);
+      } else {
+        const house = building(b, x, z, r, side, variation);
+        if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side);
+        fence(b, side * 19.2, z, 8.8, false);
+      }
+      // Street tree in a tiled planter, deliberately beside rather than over the
+      // racing line. Its canopy becomes a readable repeating rhythm overhead.
+      const tz = z + 4.8;
+      b.box(side * 8.0, 0.31, tz, 1.25, 0.2, 1.35, '#ddd2b3');
+      b.box(side * 8.0, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470');
+      tree(b, side * 8.0, tz, r, 0.73, variation === 6);
+      if (k !== 1) lamp(b, side * 7.0, z - 2.6, side);
+      if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * 6.98, z - 3.0); }
+      // A parallel second row of homes and cottage gardens.
+      const rearX = side * between(r, 25.8, 26.8);
+      if (variation === 2 || variation === 8) {
+        b.box(rearX, 0.13, z, 8, 0.15, 9.8, '#c2cfa0', {slope: true, flat: true});
+        for (let row = 0; row < 3; row++) {
+          b.box(rearX - 2.1 + row * 2.1, 0.24, z, 1.3, 0.3, 6.5, '#997c5c', {slope: true});
+          for (let f = 0; f < 7; f++) shrub(b, rearX - 2.1 + row * 2.1, z - 2.6 + f * 0.85, r, 0.38, 0.3);
+        }
+        fence(b, rearX, z - 4.8, 8, true);
+      } else {
+        building(b, rearX, z, r, side, variation + 5);
+      }
+      tree(b, side * 21.4, z + 4.7, r, between(r, 0.8, 1.02), variation === 7);
+      shrub(b, side * 20.7, z - 3.5, r, 0.65);
+      // Tiny ground details provide depth when the camera catches them.
+      for (let i = 0; i < 5; i++) flower(b, side * between(r, 19.8, 22.5), z + between(r, -4, 4), r);
+    }
+    // Service lane and ornamental roadside hedges.
+    b.box(side * 33.7, 0.045, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
+    for (let z = 1; z < BLOCK; z += 4) b.box(side * 33.7, 0.11, z, 0.08, 0.015, 1.15, '#d6d8bb', {slope: true, flat: true});
+    b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
+  }
+  // On the seaward side, a little promenade and luminous turquoise water.
+  b.box(39.0, 0.12, 18, 5.0, 0.15, BLOCK, '#e7d9b8', {slope: true, flat: true});
+  b.box(42.2, -0.13, 18, 1.4, 0.5, BLOCK, '#d1ba94', {slope: true, flat: true});
+  b.box(43.7, -0.4, 18, 1.8, 0.45, BLOCK, '#e2c99e', {slope: true, flat: true});
+  b.box(56.8, -0.68, 18, 25.5, 0.15, BLOCK, '#80b6b2', {slope: true, flat: true});
+  b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#a2c7bc', {slope: true, flat: true});
+  b.box(46.6, -0.66, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
+  for (let i = 0; i < 35; i++) b.box(between(r, 45.5, 68), -0.578, between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.015, 0.09, i % 3 ? '#abd1c6' : '#c9dfca', {slope: true, flat: true});
+  for (let z = 4; z < BLOCK; z += 10) {
+    palm(b, 40.3, z, r, 0.95);
+    bench(b, 38.2, z + 2.3, 0);
+    b.box(41.4, 0.65, z + 4, 0.14, 1.0, 0.14, '#a9b3a0');
+  }
+  b.box(41.4, 1.13, 18, 0.08, 0.1, BLOCK, '#b5c0aa', {slope: true});
+  // The inland edge is a terraced, tree-filled park, not empty background.
+  b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#a6bb7d', {slope: true, flat: true});
+  b.box(-39.0, 0.13, 18, 2.2, 0.13, BLOCK, '#dbcfae', {slope: true, flat: true});
+  for (let z = 3; z < BLOCK; z += 10) {
+    tree(b, -44.3 + between(r, -2, 2), z, r, between(r, 0.95, 1.3), r() < 0.25);
+    tree(b, -53 + between(r, -2, 2), z + 3, r, between(r, 1.1, 1.45), r() < 0.25);
+    shrub(b, -40.5, z + 2.7, r, 0.9);
+    bench(b, -40.5, z + 5.2, Math.PI);
+    for (let i = 0; i < 6; i++) flower(b, between(r, -50, -42), z + between(r, -3, 3), r, 0.15);
+  }
+  // Garden paths and low retaining walls close the composition on both sides.
+  for (let z = 0; z < BLOCK; z += 18) {
+    b.box(-49, 0.13, z + 8, 16, 0.08, 1.1, '#c9c59a', {slope: true, flat: true});
+    b.box(-58, 0.55, z + 8, 0.4, 0.9, 15, '#b8b995', {slope: true});
+  }
+  const group = b.build(material, flatMaterial);
+  group.name = `Sunnyvale block ${index}`;
+  group.userData.blockIndex = index;
+  group.userData.originalBlockIndex = index;
+  return group;
+}
+
+export class CityWorld {
+  constructor(scene, options = {}) {
+    this.scene = scene;
+    this.blocks = new Map();
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89, metalness: 0.0 });
+    this.flatMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    this.behind = options.behind ?? 2;
+    this.ahead = options.ahead ?? 3;
+    this.lastIndex = null;
+    this.update(0);
+  }
+  update(playerZ, dt = 0) {
+    const current = Math.floor(playerZ / BLOCK);
+    if (current === this.lastIndex) return;
+    this.lastIndex = current;
+    const available = [];
+    for (const [index, group] of this.blocks) {
+      if (index >= current - this.behind && index <= current + this.ahead) continue;
+      available.push(group);
+      this.blocks.delete(index);
+    }
+    for (let index = current - this.behind; index <= current + this.ahead; index++) {
+      if (this.blocks.has(index)) continue;
+      let block = available.pop();
+      if (block) {
+        // Recycle complete neighbourhoods without allocations or gameplay hitches.
+        block.position.z = index * BLOCK;
+        block.position.y = groundHeight((index - block.userData.originalBlockIndex) * BLOCK);
+        block.userData.blockIndex = index;
+      } else {
+        block = makeBlock(index, this.material, this.flatMaterial);
+        this.scene.add(block);
+      }
+      this.blocks.set(index, block);
+    }
+  }
+  dispose() {
+    for (const group of this.blocks.values()) {
+      this.scene.remove(group);
+      group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    }
+    this.blocks.clear();
+    this.material.dispose();
+    this.flatMaterial.dispose();
+  }
+}
