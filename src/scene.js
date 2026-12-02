@@ -48,7 +48,7 @@ export class SkateScene {
     this.camera.up.set(0, 1, 0);
     this.environmentTarget = createDaylightEnvironment(this.renderer);
     this.scene.environment = this.environmentTarget.texture;
-    this.scene.environmentIntensity = .72;
+    this.scene.environmentIntensity = .64;
     // The filtered sky provides most of the ambient light. A small ground
     // bounce keeps shadowed faces readable without flattening the sunlight.
     this.scene.add(new THREE.HemisphereLight('#c4dcf2', '#999575', .22));
@@ -62,7 +62,7 @@ export class SkateScene {
     this.shadowRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
     this.shadowUp = new THREE.Vector3().crossVectors(SUN_DIRECTION, this.shadowRight).normalize();
     this.scene.add(this.sun, this.sun.target);
-    const base = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), createSurfaceMaterial('ground', { color: '#8c9c6d', roughness: 1, worldSpace: true }));
+    const base = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), createSurfaceMaterial('grass', { color: '#7f925f', roughness: 1, worldSpace: true }));
     base.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     base.position.y = -.9;
     base.receiveShadow = true;
@@ -151,6 +151,11 @@ export class SkateScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,preset.pixelRatio));
     this.renderer.shadowMap.enabled=true;
     const size=Math.min(preset.shadows,this.renderer.capabilities.maxTextureSize);
+    // A 1024px map covers larger world-space texels than Cinematic. Bias
+    // must follow that footprint to avoid diagonal self-shadow banding.
+    const shadowScale=preset.shadows/size;
+    this.sun.shadow.bias=preset.shadowBias*shadowScale;
+    this.sun.shadow.normalBias=preset.normalBias*shadowScale;
     if(this.sun.shadow.mapSize.x!==size){this.sun.shadow.mapSize.set(size,size);this.sun.shadow.map?.dispose();this.sun.shadow.map=null;}
     if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.resize();}
   }

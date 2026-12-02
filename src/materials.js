@@ -16,6 +16,7 @@ export const SURFACE_PROFILES = Object.freeze({
   paint:      { roughness: .34, metalness: .12, scale: 1.5,  variation: .055,bump: .0008,roughnessVariation: .06 },
   water:      { roughness: .16, metalness: 0,   scale: .25,  variation: .12, bump: .003, roughnessVariation: .05 },
   ground:     { roughness: .98, metalness: 0,   scale: .7,   variation: .38, bump: .012, roughnessVariation: .06 },
+  grass:      { roughness: .97, metalness: 0,   scale: 1.2,  variation: .43, bump: .014, roughnessVariation: .08 },
 });
 Object.values(SURFACE_PROFILES).forEach(Object.freeze);
 export const SURFACE_TYPES = Object.freeze(Object.fromEntries(Object.keys(SURFACE_PROFILES).map((kind, id) => [kind, id])));
@@ -96,7 +97,7 @@ const fragmentDeclarations = /* glsl */`
   varying vec4 vSurface;
   varying float vSurfaceElevation;
   uniform sampler2D surfaceNoise;
-  uniform vec4 surfaceProfiles[14];
+  uniform vec4 surfaceProfiles[${Object.keys(SURFACE_PROFILES).length}];
   uniform float surfaceTime;
   uniform float surfaceWorldSpace;
   vec4 sampleSurface(vec3 p, vec3 weights) {
@@ -115,7 +116,7 @@ const fragmentDeclarations = /* glsl */`
   }
 `;
 const surfaceColour = /* glsl */`
-  int surfaceId = int(clamp(floor(vSurface.x + .5), 0.0, 13.0));
+  int surfaceId = int(clamp(floor(vSurface.x + .5), 0.0, ${Object.keys(SURFACE_PROFILES).length - 1}.0));
   vec4 profile = surfaceProfiles[surfaceId];
   vec3 surfaceNormal = normalize(vSurfaceNormal);
   vec3 blendWeights = pow(abs(surfaceNormal), vec3(8.0));
@@ -123,37 +124,70 @@ const surfaceColour = /* glsl */`
   vec3 detailPosition = vSurfacePosition;
   if (surfaceId == 4) detailPosition *= vec3(2.8, .22, .34);
   vec4 grain = sampleSurface(detailPosition * profile.x, blendWeights);
-  vec4 weather = sampleSurface(vSurfacePosition * .0625 + vec3(.37, .19, .61), blendWeights);
+  vec3 weatherPosition = vSurfacePosition * .0625;
+  // Rain stains stretch vertically on masonry. Frequencies remain compatible
+  // with the 400m wrapping period, with the same six texture samples.
+  bool masonryWall = (surfaceId == 1 || surfaceId == 2) && abs(surfaceNormal.y) < .5;
+  if (masonryWall) weatherPosition = vSurfacePosition * vec3(.25, .05, .25);
+  vec4 weather = sampleSurface(weatherPosition + vec3(.37, .19, .61), blendWeights);
   float detail = vSurface.w;
   float relief = (grain.r - .5) * .72 + (grain.g - .5) * .28;
-  float mottling = (grain.g - .5) * .48 + (weather.b - .5) * .52;
-  float variation = (relief * .40 + mottling * .60) * profile.y * detail;
+  // Metre-scale wear carries the material at the wide camera; quiet grain
+  // stays in close-ups and is correctly filtered at gameplay distance.
+  float variation = (relief * .2 + (grain.g - .5) * .45 + (weather.b - .5) * 1.6) * profile.y * detail;
   diffuseColor.rgb *= 1.0 + variation;
   float surfaceHeight = relief * profile.z * detail;
+  float surfaceRoughnessShift = 0.0;
   if (surfaceId == 0) {
     float aggregate = smoothstep(.58, .77, grain.r);
     diffuseColor.rgb *= .91 + aggregate * .20 + weather.g * .10;
     surfaceHeight += aggregate * .004 * detail;
+    if (surfaceWorldSpace > .5) {
+      float acrossStreet = abs(vSurfacePosition.x);
+      float mainRoad = 1.0 - smoothstep(6.25, 6.65, acrossStreet);
+      float trafficWear = exp(-pow((acrossStreet - 3.15) * .85, 2.0)) * mainRoad;
+      float gutterDirt = smoothstep(5.2, 6.45, acrossStreet) * mainRoad;
+      diffuseColor.rgb *= 1.0 + trafficWear * .045 - gutterDirt * (.07 + weather.g * .07);
+      surfaceRoughnessShift -= trafficWear * .07;
+    }
+  }
+  if (surfaceId == 1) {
+    diffuseColor.rgb *= mix(vec3(.94, .96, .98), vec3(1.05, 1.04, 1.02), weather.g);
+  }
+  if (masonryWall) {
+    float rainStains = smoothstep(.46, .75, weather.g) * .075;
+    diffuseColor.rgb *= 1.0 - rainStains;
   }
   if (surfaceId == 2 && surfaceWorldSpace > .5) {
     float footWeathering = 1.0 - smoothstep(.2, 1.25, vSurfaceElevation);
     diffuseColor.rgb *= 1.0 - footWeathering * (.045 + weather.g * .065);
   }
-  if (surfaceId == 3) diffuseColor.rgb *= mix(vec3(.94, .955, .97), vec3(1.06, 1.035, 1.01), grain.g);
+  if (surfaceId == 3) {
+    float firing = clamp(grain.g + (weather.b - .5) * .35, 0.0, 1.0);
+    diffuseColor.rgb *= mix(vec3(.88, .94, 1.0), vec3(1.10, 1.025, .90), firing);
+    surfaceRoughnessShift += (firing - .5) * .13;
+  }
   if (surfaceId == 4) {
-    float growth = (grain.g - .5) * .32 + (grain.r - .5) * .14;
+    float growth = (grain.g - .5) * .55 + (grain.r - .5) * .12;
     diffuseColor.rgb *= 1.0 + growth * detail;
     surfaceHeight += growth * .009 * detail;
   }
   // Opaque architectural glazing preserves sorting and shadow behavior; its
   // smooth dielectric response reflects the scene's sky environment.
-  if (surfaceId == 7) diffuseColor.rgb *= .77 + weather.b * .12;
+  if (surfaceId == 7) diffuseColor.rgb *= .88 + weather.b * .08;
   if (surfaceId == 12) {
     vec2 sea = vSurfacePosition.xz;
-    float ripple = sin((sea.x * 108.0 + sea.y * 37.0) * .0157079633 + surfaceTime * .75) * .018
-                 + sin((sea.x * 47.0 - sea.y * 86.0) * .0157079633 + surfaceTime * .48) * .009;
+    float ripple = sin((sea.x * 108.0 + sea.y * 37.0) * .0157079633 + surfaceTime * .75) * .032
+                 + sin((sea.x * 47.0 - sea.y * 86.0) * .0157079633 + surfaceTime * .48) * .016;
     surfaceHeight += ripple;
-    diffuseColor.rgb *= .89 + weather.g * .16;
+    diffuseColor.rgb *= .87 + weather.g * .18;
+    surfaceRoughnessShift += (weather.g - .5) * .12;
+  }
+  if (surfaceId == 14) {
+    float dryGrass = smoothstep(.42, .72, weather.g) * .65;
+    diffuseColor.rgb *= mix(vec3(.90, 1.025, .86), vec3(1.09, 1.025, .79), dryGrass);
+    diffuseColor.rgb *= 1.0 + (grain.g - .5) * .16;
+    surfaceHeight += (grain.r - .5) * .012 * detail;
   }
 `;
 
@@ -198,7 +232,7 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <common>', '#include <common>\n' + fragmentDeclarations)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + surfaceColour)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * vSurface.y + (grain.g - .5) * profile.w * detail, .045, 1.0);
+        roughnessFactor = clamp(roughnessFactor * vSurface.y + (grain.g - .5) * profile.w * detail + surfaceRoughnessShift, .045, 1.0);
       `)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = clamp(metalnessFactor * vSurface.z, 0.0, 1.0);
@@ -206,6 +240,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = surfaceBump(normal, surfaceHeight);');
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v1-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v2-${mixed ? 'mixed' : 'single'}`;
   return material;
 }

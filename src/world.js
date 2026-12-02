@@ -10,13 +10,13 @@ export { groundHeight };
 const BLOCK = CITY_BLOCK_LENGTH;
 const C = {
   road: '#61676a', roadDark: '#535b5d', roadLight: '#7b8283',
-  grass: '#98a975', grassLight: '#adbd82', grassDark: '#81966a',
+  grass: '#7f925f', grassLight: '#95a76a', grassDark: '#6e8355',
   curb: '#d4cdbc', pavement: '#bdbbb0', tile: '#d2cbbd',
   bark: '#7e6853', wood: '#b98b66', woodLight: '#d9af7f',
-  leaves: ['#528d69', '#6a9e71', '#76a67b', '#8bb984', '#9cc58d'],
-  leafDark: '#40775b', window: '#668e98', windowLight: '#a9cccb',
+  leaves: ['#487858', '#5b895e', '#649269', '#78a270', '#8bb17c'],
+  leafDark: '#40775b', window: '#668e98', windowLight: '#769da4',
   iron: '#486268', white: '#fff0d7', pink: '#eea498',
-  roof: ['#cf8a74', '#c67e69', '#d99c80', '#8b9fa1', '#6f8c8f'],
+  roof: ['#b87558', '#a96750', '#c38864', '#8b9fa1', '#6f8c8f'],
   walls: ['#efbf9e', '#cfb9cf', '#9dc8bc', '#e9c77f', '#e4b2a5', '#b4c9d0', '#e6dcc0'],
 };
 
@@ -25,20 +25,28 @@ const C = {
 // primitive overrides below, so appearance never depends on RGB heuristics.
 const surfaceKinds = new Map();
 function registerSurface(kind, tones) { for (const tone of tones) surfaceKinds.set(tone, kind); }
-registerSurface('asphalt', [C.road, C.roadDark, C.roadLight, '#a1aa99']);
-registerSurface('ground', [C.grass, C.grassLight, C.grassDark, '#b4c28d', '#929b70', '#746b51', '#bfd09b', '#c2cfa0', '#8c9470', '#997c5c', '#a6bb7d', '#e2c99e']);
+registerSurface('asphalt', [C.road, C.roadDark, C.roadLight, '#777f81']);
+registerSurface('grass', [C.grass, C.grassLight, C.grassDark, '#91a66f', '#9daf7a', '#a0b17e', '#859e63']);
+registerSurface('ground', ['#929b70', '#746b51', '#8c9470', '#997c5c', '#e2c99e']);
 registerSurface('concrete', [C.curb, C.pavement, C.tile, '#c9c5ac', '#dad2b7', '#e0d7bc', '#babda7', '#bebea8', '#e3d5b5', '#ddd2b3', '#d8d2b6', '#e7d9b8', '#d1ba94', '#dbcfae', '#c9c59a', '#b8b995', '#d5ccb2']);
-registerSurface('terracotta', [...C.roof, '#dda086', '#bb7c68', '#bb8674', '#dba083']);
+registerSurface('terracotta', [...C.roof, '#cb9170', '#a5664f', '#bb8674', '#dba083']);
 registerSurface('concrete', ['#8b9fa1', '#6f8c8f', '#9ab4b3', '#6d898e']);
 registerSurface('wood', [C.bark, C.wood, C.woodLight, '#b7976d', '#e8d7b8', '#f2e3c8', '#cda27b', '#aa9372', '#c59b73', '#e2c69b', '#b09070', '#a58a61', '#b99d78', '#b79571', '#d3b68b', '#b99572']);
 registerSurface('foliage', [...C.leaves, C.leafDark, '#72946a', '#749b68', '#8d9c70', '#90b77d', '#83ad78', '#5e966d', '#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb']);
 registerSurface('metal', [C.iron, '#b8c0ac', '#536d70', '#a4b3a0', '#c9c7ba', '#899e9b', '#becbc0', '#abc0b7', '#7c9786', '#a9b3a0', '#b5c0aa', '#536b73', '#95a29b', '#efd68e']);
-registerSurface('glass', [C.window, C.windowLight, '#a9c7bb', '#88adaf', '#507e8b']);
+registerSurface('glass', [C.window, C.windowLight, '#739497', '#72939b', '#507e8b']);
 registerSurface('rubber', ['#405b61', '#526b65', '#586a69']);
 registerSurface('paint', ['#d78e69', '#e3b17c', '#648c81', '#54796e', '#345b56', '#cee0ba', '#d99770', '#456f73', '#7d9482', '#8caf9b']);
 registerSurface('fabric', ['#dc987f', '#afc0ad', '#e6b381', '#a8c0ad', '#de9a90', '#d48368', '#789d86', '#d4af64', '#87aa9e', '#d88e79', '#d6947e']);
-registerSurface('water', ['#80b6b2', '#a2c7bc', '#91c0b8', '#abd1c6', '#c9dfca']);
+registerSurface('water', ['#477f83', '#83b5ad', '#629e9a', '#96c2ba', '#afcfc4']);
 const surfaceForTone = tone => surfaceKinds.get(tone) || 'plaster';
+
+function tileFiringVariation(x, z) {
+  // Stable per existing tile, without consuming the procedural city's RNG.
+  let n = Math.imul(Math.round(x * 1000), 73856093) ^ Math.imul(Math.round(z * 1000), 19349663);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return 1 + (((n ^ (n >>> 16)) >>> 0) / 4294967295 - .5) * .22;
+}
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -71,6 +79,9 @@ class Batch {
     const p = geo.attributes.position;
     const cols = new Float32Array(p.count * 3);
     const co = color(tone);
+    const surfaceKind = options.surface || surfaceForTone(tone);
+    const firing = surfaceKind === 'terracotta' && h < .15 && Math.max(w, d) < 1
+      ? tileFiringVariation(x, z) : 1;
     const rotation = options.rotation || 0;
     const cs = Math.cos(rotation), sn = Math.sin(rotation);
     for (let i = 0; i < p.count; i++) {
@@ -80,13 +91,13 @@ class Batch {
       p.setXYZ(i, px, p.getY(i) * h + y + this.levelY + groundHeight(options.slope ? pz : (this.levelZ ?? z)), pz);
       // Lighting supplies face contrast; retain only gentle underside tint.
       const face = Math.floor(i / 4);
-      const f = face === 3 ? 0.95 : 1;
+      const f = (face === 3 ? 0.95 : 1) * firing;
       cols[i * 3] = co.r * f;
       cols[i * 3 + 1] = co.g * f;
       cols[i * 3 + 2] = co.b * f;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    applySurfaceAttributes(geo, options.surface || surfaceForTone(tone), options);
+    applySurfaceAttributes(geo, surfaceKind, options);
     geo.computeVertexNormals();
     (options.flat ? this.flat : this.solid).push(geo);
   }
@@ -375,7 +386,7 @@ function building(b, x, z, r, side, variant = 0) {
     if (floors === 2) windowOnZ(b, x + dx, yy + 1.4, z + d / 2);
   }
   b.box(front - side * 0.1, yy + 1.12, z, 0.2, 2.15, 1.1, shop ? '#456f73' : '#7d9482');
-  b.box(front - side * 0.20, yy + 1.52, z, 0.04, 0.75, 0.75, '#a9c7bb');
+  b.box(front - side * 0.20, yy + 1.52, z, 0.04, 0.75, 0.75, '#739497');
   b.box(front - side * 0.22, yy + 0.95, z + 0.36, 0.06, 0.1, 0.06, '#efd68e');
   b.box(front - side * 0.4, yy + 0.05, z, 0.8, 0.18, 1.45, '#e5d6ba');
   b.box(front - side * 0.7, yy - 0.01, z, 0.6, 0.12, 1.8, '#dfcfb1');
@@ -384,8 +395,8 @@ function building(b, x, z, r, side, variant = 0) {
     const tiers = 5;
     const crossGable = variant % 4 === 2;
     const slate = roof === '#8b9fa1' || roof === '#6f8c8f';
-    const tileLight = slate ? '#9ab4b3' : '#dda086';
-    const tileDark = slate ? '#6d898e' : '#bb7c68';
+    const tileLight = slate ? '#9ab4b3' : '#cb9170';
+    const tileDark = slate ? '#6d898e' : '#a5664f';
     for (let i = 0; i < tiers; i++) {
       const rw = w + 0.8 - i * (w / tiers);
       const rd = d + 0.8 - i * (d / tiers);
@@ -420,7 +431,7 @@ function building(b, x, z, r, side, variant = 0) {
     }
     const mountTop = skylightTop + 0.10;
     b.box(x + sx, yy + h + mountTop / 2, z + sz, 1.1, mountTop, 1.4, '#e0cbb5');
-    b.box(x + sx, yy + h + mountTop + 0.035, z + sz, 0.9, 0.08, 1.2, '#88adaf');
+    b.box(x + sx, yy + h + mountTop + 0.035, z + sz, 0.9, 0.08, 1.2, '#72939b');
   } else {
     b.box(x, yy + h + 0.1, z, w + 0.5, 0.23, d + 0.5, '#d5ccb2');
     for (const dx of [-w / 2, w / 2]) b.box(x + dx, yy + h + 0.4, z, 0.18, 0.48, d + 0.2, '#f1dfc5');
@@ -519,7 +530,7 @@ function makeBlock(index, material, flatMaterial) {
   // the lower beach and ocean, regardless of their materials or lighting.
   b.box(-13.75, -0.46, 18, 110.5, 0.85, BLOCK, C.grass, {slope: true, flat: true});
   for (const side of [-1, 1]) {
-    b.box(side * 21, 0.035, 18, 23.3, 0.07, BLOCK, '#b4c28d', {slope: true, flat: true});
+    b.box(side * 21, 0.035, 18, 23.3, 0.07, BLOCK, '#91a66f', {slope: true, flat: true});
     b.box(side * 7.85, SIDEWALK_SURFACE_HEIGHT - 0.125, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
     b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
@@ -564,7 +575,7 @@ function makeBlock(index, material, flatMaterial) {
       const variation = ((index * 3 + k + (side > 0 ? 2 : 0)) % 12 + 12) % 12;
       if (variation === 5) {
         // A leafy pocket park breaks the building rhythm.
-        b.box(side * 14.5, 0.11, z, 9.3, 0.12, 9.8, '#bfd09b', {slope: true, flat: true});
+        b.box(side * 14.5, 0.11, z, 9.3, 0.12, 9.8, '#9daf7a', {slope: true, flat: true});
         b.box(side * 13.1, 0.2, z, 7.7, 0.12, 1.4, '#e3d5b5', {slope: true, flat: true});
         tree(b, side * 16.4, z - 2.6, r, 1.0, true);
         tree(b, side * 12.8, z + 3.1, r, 0.82);
@@ -591,7 +602,7 @@ function makeBlock(index, material, flatMaterial) {
       // A parallel second row of homes and cottage gardens.
       const rearX = side * between(r, 25.8, 26.8);
       if (variation === 2 || variation === 8) {
-        b.box(rearX, 0.13, z, 8, 0.15, 9.8, '#c2cfa0', {slope: true, flat: true});
+        b.box(rearX, 0.13, z, 8, 0.15, 9.8, '#a0b17e', {slope: true, flat: true});
         for (let row = 0; row < 3; row++) {
           b.box(rearX - 2.1 + row * 2.1, 0.24, z, 1.3, 0.3, 6.5, '#997c5c', {slope: true});
           for (let f = 0; f < 7; f++) shrub(b, rearX - 2.1 + row * 2.1, z - 2.6 + f * 0.85, r, 0.38, 0.3);
@@ -606,7 +617,7 @@ function makeBlock(index, material, flatMaterial) {
       for (let i = 0; i < 5; i++) flower(b, side * between(r, 19.8, 22.5), z + between(r, -4, 4), r);
     }
     // Service lane and ornamental roadside hedges.
-    b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
+    b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#777f81', {slope: true, flat: true});
     for (let z = 1; z < BLOCK; z += 4) b.surface(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT + 0.006, z, 0.08, 1.15, '#d6d8bb', {surface: 'paint', roughness: .79, metalness: 0});
     b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
   }
@@ -614,10 +625,10 @@ function makeBlock(index, material, flatMaterial) {
   b.box(39.0, 0.12, 18, 5.0, 0.15, BLOCK, '#e7d9b8', {slope: true, flat: true});
   b.box(42.2, -0.13, 18, 1.4, 0.5, BLOCK, '#d1ba94', {slope: true, flat: true});
   b.box(43.7, -0.4, 18, 1.8, 0.45, BLOCK, '#e2c99e', {slope: true, flat: true});
-  b.box(56.8, -0.68, 18, 25.5, 0.15, BLOCK, '#80b6b2', {slope: true, flat: true});
-  b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#a2c7bc', {slope: true, flat: true});
-  b.box(46.6, -0.623, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
-  for (let i = 0; i < 35; i++) b.surface(between(r, 45.5, 68), -0.588 + (i % 3 ? 0 : 0.003), between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.09, i % 3 ? '#abd1c6' : '#c9dfca');
+  b.box(56.8, -0.68, 18, 25.5, 0.15, BLOCK, '#477f83', {slope: true, flat: true});
+  b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#83b5ad', {slope: true, flat: true});
+  b.box(46.6, -0.623, 18, 1.8, 0.05, BLOCK, '#629e9a', {slope: true, flat: true});
+  for (let i = 0; i < 35; i++) b.surface(between(r, 45.5, 68), -0.588 + (i % 3 ? 0 : 0.003), between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.09, i % 3 ? '#96c2ba' : '#afcfc4');
   for (let z = 4; z < BLOCK; z += 10) {
     palm(b, 40.3, z, r, 0.95);
     bench(b, 38.2, z + 2.3, 0, 0.195);
@@ -625,7 +636,7 @@ function makeBlock(index, material, flatMaterial) {
   for (let z = 3; z < BLOCK; z += 10) b.box(41.4, 0.65, z, 0.14, 1.0, 0.14, '#a9b3a0');
   b.box(41.4, 1.13, 18, 0.08, 0.1, BLOCK, '#b5c0aa', {slope: true});
   // The inland edge is a terraced, tree-filled park, not empty background.
-  b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#a6bb7d', {slope: true, flat: true});
+  b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#859e63', {slope: true, flat: true});
   b.box(-39.0, 0.13, 18, 2.2, 0.13, BLOCK, '#dbcfae', {slope: true, flat: true});
   for (let z = 3; z < BLOCK; z += 10) {
     tree(b, -44.3 + between(r, -2, 2), z, r, between(r, 0.95, 1.3), r() < 0.25);
