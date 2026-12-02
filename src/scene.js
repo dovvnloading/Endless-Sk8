@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld } from './world.js';
+import { createSurfaceMaterial, setSurfaceTime, disposeSurfaceResources } from './materials.js';
+import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture } from './lighting.js';
 import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
 import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
@@ -15,10 +17,9 @@ const filmShader = {
   fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float strength; varying vec2 vUv;
     void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
     vec2 p=vUv-.5;float vignette=smoothstep(.25,.83,length(p*vec2(.86,1.)));
-    c*=1.-vignette*.17;float sunlight=pow(max(0.,1.-length((vUv-vec2(.83,1.12))*vec2(.8,1.))),3.);
-    c+=vec3(.06,.036,.008)*sunlight*strength;
+    c*=1.-vignette*.11;
     float n=fract(sin(dot(vUv+fract(time)*.01,vec2(12.9898,78.233)))*43758.5453)-.5;
-    c+=n*.004*strength;float luminance=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(luminance),c,1.08);c=(c-.5)*1.025+.5;gl_FragColor=vec4(c,1.);}`,
+    c+=n*.0025*strength;float luminance=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(luminance),c,1.015);c=(c-.5)*1.02+.5;gl_FragColor=vec4(max(c,vec3(0.)),1.);}`,
 };
 
 export class SkateScene {
@@ -33,27 +34,35 @@ export class SkateScene {
     this.shake = 0;
     this.trailTime = 0;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#c7d8b0');
+    this.scene.background = new THREE.Color('#b9cbd1');
+    this.scene.fog = new THREE.Fog('#bdcbd0', 105, 255);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = .88;
+    this.renderer.toneMappingExposure = .86;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     container.appendChild(this.renderer.domElement);
     this.camera = new THREE.OrthographicCamera(-60, 60, 36, -36, .1, 500);
     this.camera.up.set(0, 1, 0);
-    this.scene.add(new THREE.HemisphereLight('#d9eced', '#9caa79', 1.15));
-    this.sun = new THREE.DirectionalLight('#fff1d1', 2.8);
+    this.environmentTarget = createDaylightEnvironment(this.renderer);
+    this.scene.environment = this.environmentTarget.texture;
+    this.scene.environmentIntensity = .64;
+    // The filtered sky provides most of the ambient light. A small ground
+    // bounce keeps shadowed faces readable without flattening the sunlight.
+    this.scene.add(new THREE.HemisphereLight('#c4dcf2', '#999575', .22));
+    this.sun = new THREE.DirectionalLight('#fff0d6', 3.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -72, right: 72, top: 80, bottom: -80, near: 1, far: 220 });
-    this.sun.shadow.bias = -.00016;
-    this.sun.shadow.normalBias = .12;
-    this.sun.shadow.radius = 3;
+    Object.assign(this.sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 240 });
+    this.sun.shadow.bias = -.000035;
+    this.sun.shadow.normalBias = .035;
+    this.shadowCenter = new THREE.Vector3();
+    this.shadowRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
+    this.shadowUp = new THREE.Vector3().crossVectors(SUN_DIRECTION, this.shadowRight).normalize();
     this.scene.add(this.sun, this.sun.target);
-    const base = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshStandardMaterial({ color: '#a8bd81', roughness: 1 }));
+    const base = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), createSurfaceMaterial('grass', { color: '#7f925f', roughness: 1, worldSpace: true }));
     base.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     base.position.y = -.9;
     base.receiveShadow = true;
@@ -66,7 +75,8 @@ export class SkateScene {
     this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.halo.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.halo);
-    this.contactShadow = new THREE.Mesh(new THREE.CircleGeometry(.68, 16), new THREE.MeshBasicMaterial({ color: '#173c38', opacity: .18, transparent: true, depthWrite: false }));
+    this.contactTexture = createContactTexture();
+    this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.5), new THREE.MeshBasicMaterial({ map: this.contactTexture, color: '#172227', opacity: .3, transparent: true, depthWrite: false }));
     this.contactShadow.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.contactShadow);
     this.particles = new ParticleSystem(this.scene, 450);
@@ -76,7 +86,7 @@ export class SkateScene {
     this.templates.set('coin', createCoin());
     const cone = new THREE.Group();
     const coneParts = [[0,.07,0,.72,.14,.72,'#334d50'],[0,.25,0,.46,.27,.46,'#ed9874'],[0,.48,0,.31,.2,.31,'#fff2d7'],[0,.7,0,.2,.25,.2,'#ed9874']];
-    for (const [x,y,z,w,h,d,c] of coneParts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.8}));m.position.set(x,y,z);m.castShadow=true;cone.add(m); }
+    for (const [x,y,z,w,h,d,c] of coneParts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),createSurfaceMaterial(y<.1?'rubber':'paint',{color:c,roughness:y<.1?.88:.48}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;cone.add(m); }
     this.templates.set('cone',cone);
     this.neighbors=[];
     for(let i=0;i<6;i++){
@@ -93,7 +103,7 @@ export class SkateScene {
       car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
     }
     this.birds = [];
-    const birdMaterial = new THREE.MeshStandardMaterial({ color:'#fff1d5',roughness:.7 });
+    const birdMaterial = createSurfaceMaterial('fabric', { color:'#fff1e0',roughness:.85 });
     for(let i=0;i<6;i++) {
       const bird=new THREE.Group();
       const body=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.5),birdMaterial);bird.add(body);
@@ -101,13 +111,29 @@ export class SkateScene {
       for(const side of [-1,1]){const pivot=new THREE.Group();const wing=new THREE.Mesh(new THREE.BoxGeometry(.66,.08,.27),birdMaterial);wing.position.x=side*.35;pivot.add(wing);wings.push(pivot);bird.add(pivot);}
       bird.userData.wings=wings;bird.userData.phase=i*2.35;this.scene.add(bird);this.birds.push(bird);
     }
-    const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});target.samples=4;
+    const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});target.samples=Math.min(4,this.renderer.capabilities.maxSamples);
     this.composer = new EffectComposer(this.renderer,target);
     this.composer.addPass(new RenderPass(this.scene,this.camera));
-    this.ao = new SSAOPass(this.scene,this.camera,1,1,16);
-    this.ao.kernelRadius=2.1;this.ao.minDistance=.001;this.ao.maxDistance=.065;
+    this.ao = new SSAOPass(this.scene,this.camera,1,1,24);
+    // r180's SSAOPass defaults to perspective depth even for this camera.
+    this.ao.ssaoMaterial.defines.PERSPECTIVE_CAMERA=0;
+    this.ao.depthRenderMaterial.defines.PERSPECTIVE_CAMERA=0;
+    this.ao.kernelRadius=1.15;this.ao.minDistance=.00008;this.ao.maxDistance=.009;
+    // Local occlusion grounds edges without blackening sunlit façades.
+    this.ao.ssaoMaterial.fragmentShader=this.ao.ssaoMaterial.fragmentShader.replace(
+      'vec3( 1.0 - occlusion )', 'vec3( 1.0 - occlusion * 0.58 )');
+    // The normal override treats transparent meshes as opaque. Decorative
+    // contact quads and particles must not become solid AO occluders.
+    const overlays=[this.halo,this.contactShadow,this.particles.mesh];
+    const overlayVisibility=new Array(overlays.length);
+    const renderAO=this.ao.render.bind(this.ao);
+    this.ao.render=(...args)=>{
+      overlays.forEach((mesh,i)=>{overlayVisibility[i]=mesh.visible;mesh.visible=false;});
+      try{return renderAO(...args);}
+      finally{overlays.forEach((mesh,i)=>{mesh.visible=overlayVisibility[i];});}
+    };
     this.composer.addPass(this.ao);
-    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.13,.55,1.05);
+    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.16,.45,1.25);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.film=new ShaderPass(filmShader);this.composer.addPass(this.film);
@@ -119,11 +145,17 @@ export class SkateScene {
 
   setQuality(quality) {
     this.settings.quality=quality;
-    this.ao.enabled=quality==='high';
-    this.bloom.enabled=quality!=='performance';
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,quality==='high'?1.75:quality==='balanced'?1.3:1));
+    const preset=qualityPreset(quality);
+    this.ao.enabled=preset.aoScale>0;
+    this.bloom.enabled=preset.bloom;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,preset.pixelRatio));
     this.renderer.shadowMap.enabled=true;
-    const size=quality==='high'?2048:quality==='balanced'?1536:1024;
+    const size=Math.min(preset.shadows,this.renderer.capabilities.maxTextureSize);
+    // A 1024px map covers larger world-space texels than Cinematic. Bias
+    // must follow that footprint to avoid diagonal self-shadow banding.
+    const shadowScale=preset.shadows/size;
+    this.sun.shadow.bias=preset.shadowBias*shadowScale;
+    this.sun.shadow.normalBias=preset.normalBias*shadowScale;
     if(this.sun.shadow.mapSize.x!==size){this.sun.shadow.mapSize.set(size,size);this.sun.shadow.map?.dispose();this.sun.shadow.map=null;}
     if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.resize();}
   }
@@ -141,6 +173,11 @@ export class SkateScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(this.width,this.height);
     this.composer.setSize(this.width,this.height);
+    const aoScale=qualityPreset(this.settings.quality).aoScale;
+    if(aoScale>0){
+      const ratio=this.renderer.getPixelRatio()*aoScale;
+      this.ao.setSize(Math.max(1,Math.round(this.width*ratio)),Math.max(1,Math.round(this.height*ratio)));
+    }
   }
 
   setColor(color) {
@@ -191,7 +228,7 @@ export class SkateScene {
     this.landing=Math.max(0,this.landing-animdt);
     this.contactShadow.position.set(state.x,groundHeight(state.z)+.095,state.z);
     this.contactShadow.scale.setScalar(1+state.y*.1);
-    this.contactShadow.material.opacity=Math.max(.04,.2-state.y*.025);
+    this.contactShadow.material.opacity=Math.max(.025,.32-state.y*.055);
     this.halo.position.set(state.x,groundHeight(state.z)+.105,state.z);
     this.halo.material.opacity=moving?.46:.7;
     this.halo.scale.setScalar(1+Math.sin(this.time*2)*.035);
@@ -247,10 +284,19 @@ export class SkateScene {
     this.camera.position.set(cameraSide+drift+shake,y+94,z+28);
     this.camera.lookAt(state.x*.1+drift,y+.1,z);
     this.camera.updateMatrixWorld();
-    this.sun.position.set(-33,y+65,z+28);this.sun.target.position.set(0,y,z);
+    // Snap the following light in its own image plane: shadows stay attached
+    // to the tiny voxels instead of crawling as the camera moves downhill.
+    this.shadowCenter.set(0,y,z);
+    const texel=160/this.sun.shadow.mapSize.x;
+    const right=this.shadowCenter.dot(this.shadowRight),up=this.shadowCenter.dot(this.shadowUp);
+    this.shadowCenter.addScaledVector(this.shadowRight,Math.round(right/texel)*texel-right);
+    this.shadowCenter.addScaledVector(this.shadowUp,Math.round(up/texel)*texel-up);
+    this.sun.target.position.copy(this.shadowCenter);
+    this.sun.position.copy(this.shadowCenter).addScaledVector(SUN_DIRECTION,105);
     this.sun.target.updateMatrixWorld();
     this.film.uniforms.time.value=this.time;
     this.film.uniforms.strength.value=this.settings.motion?1:0;
+    setSurfaceTime(this.settings.motion?this.time:0);
     this.composer.render();
   }
 
@@ -259,5 +305,21 @@ export class SkateScene {
     return {x:(this.projected.x*.5+.5)*this.width,y:(-.5*this.projected.y+.5)*this.height};
   }
   stats(){return {calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries};}
-  dispose(){this.world.dispose();this.particles.dispose();this.composer.dispose();this.renderer.dispose();}
+  dispose(){
+    this.world.dispose();this.particles.dispose();
+    const geometries=new Set(),materials=new Set();
+    const collect=root=>root.traverse(o=>{
+      if(o.geometry)geometries.add(o.geometry);
+      if(o.material)for(const material of (Array.isArray(o.material)?o.material:[o.material]))materials.add(material);
+    });
+    collect(this.scene);for(const template of this.templates.values())collect(template);
+    for(const geometry of geometries)geometry.dispose();
+    for(const material of materials)material.dispose();
+    this.contactTexture.dispose();this.environmentTarget.dispose();this.sun.shadow.dispose();
+    // EffectComposer does not own/dispose its passes. r180 SSAOPass also
+    // leaves its sample shader and noise texture to the caller.
+    this.ao.ssaoMaterial.dispose();this.ao.noiseTexture.dispose();
+    for(const pass of this.composer.passes)pass.dispose?.();
+    this.composer.dispose();disposeSurfaceResources();this.renderer.dispose();
+  }
 }

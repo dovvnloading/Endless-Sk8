@@ -13,11 +13,12 @@ const server = spawn(process.execPath,[resolve('node_modules/vite/bin/vite.js'),
 let browser;
 let activePage;
 const errors = [];
+const shaderErrorPattern = /shader.*(?:error|fail)|(?:compile|link).*shader|INVALID_OPERATION.*(?:program|uniform)|WebGL.*context.*lost/i;
 async function prepare(page) {
   page.setDefaultTimeout(90000);
   page.on('pageerror',error=>{errors.push(error.message);console.error('Page error:',error.message);});
   page.on('console',message=>{
-    if(message.type()==='error' && !message.text().includes('favicon.ico')) {errors.push(message.text());console.error('Browser error:',message.text());}
+    if((message.type()==='error' || shaderErrorPattern.test(message.text())) && !message.text().includes('favicon.ico')) {errors.push(message.text());console.error('Browser error:',message.text());}
   });
   await page.addInitScript(()=>{
     localStorage.setItem('endless-sk8-settings',JSON.stringify({
@@ -143,11 +144,31 @@ try {
   await prepare(fixture);
   await fixture.goto(origin+'/tests/geometry-preview.html',{timeout:90000});
   await fixture.waitForFunction(()=>typeof window.renderGeometryCase==='function');
-  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','recycled']){
-    const info=await fixture.evaluate(name=>window.renderGeometryCase(name),name);
+  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','recycled']){
+    const info=await fixture.evaluate(name=>window.renderGeometryCase(name,'performance'),name);
     assert.equal(info.blocks,6);
+    assert.equal(info.shaderErrors,0);
+    assert.equal(info.aoEnabled,false);
     await capture(fixture,'mesh-'+name);
   }
+  // Software WebGL is intentionally bounded: only two views per enhanced
+  // tier, with no animation loop. These exercise environment reflections,
+  // postprocessing and orthographic AO that Performance cannot verify.
+  for(const quality of ['balanced','high']) for(const name of ['overview','materials']){
+    const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
+    assert.equal(info.quality,quality);
+    assert.equal(info.shaderErrors,0);
+    const aoScale=quality==='high'?1:.5;
+    assert.equal(info.aoEnabled,true);
+    assert.equal(info.aoWidth,Math.round(info.width*info.pixelRatio*aoScale));
+    assert.equal(info.aoHeight,Math.round(info.height*info.pixelRatio*aoScale));
+    await capture(fixture,`render-${quality}-${name}`);
+  }
+  // Returning to the lightweight tier verifies live render-target changes.
+  const restored=await fixture.evaluate(()=>window.renderGeometryCase('overview','performance'));
+  assert.equal(restored.shaderErrors,0);
+  assert.equal(restored.aoEnabled,false);
+  assert.deepEqual(errors,[],'fixture browser or WebGL errors');
   await fixture.close();
 
   const page=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
@@ -237,6 +258,7 @@ try {
         modal:document.querySelector('#modal-backdrop')?.hidden===false,
         error:document.querySelector('#error-panel')?.hidden===false
           ?document.querySelector('#error-message')?.textContent:null,
+        shaderErrors:window.geometryShaderErrors ?? [],
       }));
       await activePage.screenshot({path:`${output}/failure.png`,timeout:10000});
     } catch(diagnosticError){details.diagnosticError=String(diagnosticError);}

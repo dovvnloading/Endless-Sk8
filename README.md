@@ -67,17 +67,23 @@ Serve the build over HTTP or HTTPS; opening `index.html` directly through a `fil
 
 A current browser with **WebGL 2** and hardware acceleration is required. The default **Extra wide** camera is intentionally far above the neighborhood; **Wide** brings the view a little closer without switching to a chase camera.
 
-The renderer combines warm directional sunlight, soft shadow maps, hemisphere fill lighting, filmic tone mapping, and a subtle finishing pass. Quality settings trade rendering cost for detail:
+The renderer keeps the original voxel silhouettes and overhead camera while giving surfaces a more photographic response to light. Asphalt aggregate, concrete pores, weathered plaster, terracotta, wood grain, cloth, rubber, painted metal, glass, and water use distinct roughness and reflection properties. The detail is generated deterministically in code, filtered with mipmaps, and mapped at a consistent physical scale. Static materials stay attached to the world as blocks recycle; moving actors carry their textures with them.
+
+A generated HDR coastal sky provides roughness-aware reflections and indirect illumination. Warm directional sunlight, cooler sky fill, stable sun shadows, soft wheel contact, subtle aerial haze, and restrained highlight bloom give the blocky surfaces depth. The linear HDR image passes through filmic tone mapping once; a light display-space finish adds a vignette and optional grain. Water ripples change shading without displacing the voxel geometry and stop when Extra motion is disabled or the game is paused.
+
+Quality settings trade rendering cost for detail. All presets retain the surface materials, environment reflections, atmosphere, and gameplay:
 
 | Preset | Rendering behavior |
 | --- | --- |
-| **Cinematic** | Screen-space ambient occlusion, subtle bloom, highest shadow resolution, and the highest pixel-ratio cap |
-| **Balanced** | Bloom and soft shadows with ambient occlusion disabled and a lower pixel-ratio cap |
-| **Performance** | Ambient occlusion and bloom disabled, reduced shadow resolution, and a pixel ratio capped at 1 |
+| **Cinematic** | Full-resolution ambient occlusion, restrained bloom, up to 4096-pixel sun shadows, and pixel ratio capped at 1.75 |
+| **Balanced** | Half-resolution ambient occlusion, bloom, up to 2048-pixel sun shadows, and pixel ratio capped at 1.3 |
+| **Performance** | Ambient occlusion and bloom disabled, up to 1024-pixel sun shadows, and pixel ratio capped at 1 |
 
 Choose Balanced or Performance if the frame-rate display drops or movement feels uneven. Performance varies with the device, display resolution, and browser. The presets preserve the same gameplay and camera choices.
 
 World chunks are generated deterministically and recycled as the skater travels. Static voxel details are merged into shared meshes, vehicle models are cached, and particles use a fixed-capacity instanced system. Traffic and collectible generation keep the active simulation bounded during long runs.
+
+Material identity is stored per vertex before merging. This preserves the six-block city's twelve mesh batches and one mesh per car while allowing glass, paint, tires, trim, and other surfaces to respond differently within the same draw call. No downloaded texture pack, HDR file, or model is required.
 
 ## Sound, preferences, and accessibility
 
@@ -97,11 +103,14 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 | `src/actors.js` | Skater, vehicle variants, wooden ramps, sun coins, and instanced particles |
 | `src/mesh.js` | Connected beams and exposed-face voxel column mesh construction |
 | `src/scene.js` | Three.js scene, overhead camera, lighting, postprocessing, model animation, and quality presets |
+| `src/materials.js` | Seeded surface textures, physical material profiles, triplanar mapping, and batched material attributes |
+| `src/lighting.js` | Procedural HDR sky, soft contact texture, sun direction, and graphics quality budgets |
 | `src/audio.js` | Gesture-unlocked procedural music, ambience, event sounds, and audio lifecycle |
 | `src/main.js` | Input, gamepad and touch support, UI state, modals, settings, and local records |
 | `src/style.css` | Responsive interface, menus, HUD, controls, and interaction styling |
 | `tests/game.test.js` | Simulation regression tests using Node's built-in test runner |
 | `tests/geometry.test.js` | Three.js mesh bounds, raycast alignment, walkable corridors, and world recycling regression tests |
+| `tests/rendering.test.js` | Surface semantics, material batching, distant recycling, HDR orientation, contact falloff, and quality budgets |
 | `index.html` | Application structure and accessible interface controls |
 | `vite.config.js` | Development and production configuration, including relative asset paths |
 
@@ -120,7 +129,7 @@ Automated simulation and mesh tests cover:
 - Ramp side-entry and landing continuity, actor grounding, road and ocean raycasts, unobstructed walking corridors, and deterministic block recycling.
 - Mesh face winding and degeneracy, canopy hidden-face culling, connected beams, deck-centered flips, and wheel contact under lean.
 
-The Geometry QA workflow runs the tests and production build on pull requests. Its separate Chromium job uploads geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots` artifact. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene.
+The Geometry QA workflow runs the tests and production build on pull requests. Its separate Chromium job uploads geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots` artifact. The render checks cover all three quality presets, explicitly fail on shader compilation errors, and preserve shader diagnostics on failure. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene; add `?quality=balanced` or `?quality=high` to inspect those presets.
 
 For browser verification, check both a wide desktop view and a narrow touch layout, play through ramps and traffic, open and close each modal, switch all quality presets, test mute and pause behavior, and confirm that a finished run updates the saved personal best. Automated simulation tests do not replace visual inspection or a playthrough.
 

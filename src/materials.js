@@ -1,0 +1,246 @@
+import * as THREE from 'three';
+
+// Metre-scaled surface detail does not displace geometry or soften voxel edges.
+export const SURFACE_PROFILES = Object.freeze({
+  asphalt:    { roughness: .94, metalness: 0,   scale: 1.6,  variation: .38, bump: .012, roughnessVariation: .10 },
+  concrete:   { roughness: .86, metalness: 0,   scale: .65,  variation: .26, bump: .007, roughnessVariation: .12 },
+  plaster:    { roughness: .88, metalness: 0,   scale: 1.1,  variation: .19, bump: .004, roughnessVariation: .09 },
+  terracotta: { roughness: .79, metalness: 0,   scale: 1.25, variation: .32, bump: .007, roughnessVariation: .16 },
+  wood:       { roughness: .81, metalness: 0,   scale: 1.0,  variation: .32, bump: .006, roughnessVariation: .13 },
+  foliage:    { roughness: .86, metalness: 0,   scale: .85,  variation: .21, bump: .005, roughnessVariation: .08 },
+  metal:      { roughness: .30, metalness: .9,  scale: 1.8,  variation: .07, bump: .001, roughnessVariation: .10 },
+  glass:      { roughness: .12, metalness: .08, scale: .5,   variation: .025,bump: .0003,roughnessVariation: .035 },
+  rubber:     { roughness: .91, metalness: 0,   scale: 2.5,  variation: .15, bump: .004, roughnessVariation: .07 },
+  fabric:     { roughness: .96, metalness: 0,   scale: 2.0,  variation: .12, bump: .003, roughnessVariation: .05 },
+  skin:       { roughness: .75, metalness: 0,   scale: 2.5,  variation: .04, bump: .0007,roughnessVariation: .04 },
+  paint:      { roughness: .34, metalness: .12, scale: 1.5,  variation: .055,bump: .0008,roughnessVariation: .06 },
+  water:      { roughness: .16, metalness: 0,   scale: .25,  variation: .12, bump: .003, roughnessVariation: .05 },
+  ground:     { roughness: .98, metalness: 0,   scale: .7,   variation: .38, bump: .012, roughnessVariation: .06 },
+  grass:      { roughness: .97, metalness: 0,   scale: 1.2,  variation: .43, bump: .014, roughnessVariation: .08 },
+});
+Object.values(SURFACE_PROFILES).forEach(Object.freeze);
+export const SURFACE_TYPES = Object.freeze(Object.fromEntries(Object.keys(SURFACE_PROFILES).map((kind, id) => [kind, id])));
+function surfaceValues(kind, options = {}) {
+  const profile = SURFACE_PROFILES[kind];
+  if (!profile) throw new RangeError(`Unknown surface: ${kind}`);
+  const roughness = options.roughness ?? profile.roughness;
+  const metalness = options.metalness ?? profile.metalness;
+  const detailStrength = options.detailStrength ?? 1;
+  if (![roughness, metalness, detailStrength].every(Number.isFinite) || roughness < 0 || roughness > 1 || metalness < 0 || metalness > 1 || detailStrength < 0) throw new RangeError('Surface response must contain finite, physically valid values');
+  return [SURFACE_TYPES[kind], roughness, metalness, detailStrength];
+}
+export function applySurfaceAttributes(geometry, kind, options = {}) {
+  const values = surfaceValues(kind, options), count = geometry.getAttribute('position').count;
+  const surfaces = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) surfaces.set(values, i * 4);
+  geometry.setAttribute('surface', new THREE.BufferAttribute(surfaces, 4));
+  return geometry;
+}
+
+// One tileable linear-data texture, generated without DOM, files or downloads.
+// Mipmaps remove subpixel grain rather than producing crawling screen noise.
+let detailTexture;
+function hash(x, y, seed) {
+  let value = Math.imul(x ^ seed, 374761393) ^ Math.imul(y + seed, 668265263);
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
+}
+function tileNoise(x, y, period, seed) {
+  const px = x * period, py = y * period, ix = Math.floor(px), iy = Math.floor(py);
+  let fx = px - ix, fy = py - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = hash(ix % period, iy % period, seed), b = hash((ix + 1) % period, iy % period, seed);
+  const c = hash(ix % period, (iy + 1) % period, seed), d = hash((ix + 1) % period, (iy + 1) % period, seed);
+  return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+}
+function getDetailTexture() {
+  if (detailTexture) return detailTexture;
+  const size = 256, data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size, i = (y * size + x) * 4;
+    data[i] = Math.round(255 * (.48 * tileNoise(u, v, 32, 31) + .32 * tileNoise(u, v, 128, 79) + .2 * hash(x, y, 217)));
+    data[i + 1] = Math.round(255 * (.65 * tileNoise(u, v, 8, 137) + .35 * tileNoise(u, v, 32, 211)));
+    data[i + 2] = Math.round(255 * (.72 * tileNoise(u, v, 2, 337) + .28 * tileNoise(u, v, 8, 439)));
+    data[i + 3] = Math.round(255 * hash(x, y, 503));
+  }
+  detailTexture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  detailTexture.name = 'Seeded surface grain';
+  detailTexture.colorSpace = THREE.NoColorSpace;
+  detailTexture.wrapS = detailTexture.wrapT = THREE.RepeatWrapping;
+  detailTexture.magFilter = THREE.LinearFilter;
+  detailTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  detailTexture.generateMipmaps = true;
+  detailTexture.anisotropy = 4;
+  detailTexture.needsUpdate = true;
+  return detailTexture;
+}
+const surfaceTime = { value: 0 };
+export function setSurfaceTime(time) { surfaceTime.value = Number.isFinite(time) ? time : 0; }
+// Final renderer teardown only. Retain the CPU object shared by cached actor
+// materials so a later renderer can upload the same deterministic data again.
+export function disposeSurfaceResources() { detailTexture?.dispose(); }
+
+const vertexDeclarations = /* glsl */`
+  varying vec3 vSurfacePosition;
+  varying vec3 vSurfaceNormal;
+  varying vec4 vSurface;
+  varying float vSurfaceElevation;
+  uniform vec4 surfaceResponse;
+  uniform float surfaceWorldSpace;
+  #ifdef USE_SURFACE_ATTRIBUTE
+    attribute vec4 surface;
+  #endif
+`;
+const fragmentDeclarations = /* glsl */`
+  varying vec3 vSurfacePosition;
+  varying vec3 vSurfaceNormal;
+  varying vec4 vSurface;
+  varying float vSurfaceElevation;
+  uniform sampler2D surfaceNoise;
+  uniform vec4 surfaceProfiles[${Object.keys(SURFACE_PROFILES).length}];
+  uniform float surfaceTime;
+  uniform float surfaceWorldSpace;
+  vec4 sampleSurface(vec3 p, vec3 weights) {
+    return texture2D(surfaceNoise, p.yz) * weights.x
+         + texture2D(surfaceNoise, p.xz) * weights.y
+         + texture2D(surfaceNoise, p.xy) * weights.z;
+  }
+  // Both the position derivatives and normal are in view space. No tangents
+  // or extra samples are needed to perturb lighting on rotated voxel faces.
+  vec3 surfaceBump(vec3 viewNormal, float height) {
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+    vec3 rx = cross(dy, viewNormal), ry = cross(viewNormal, dx);
+    float determinant = dot(dx, rx);
+    vec3 gradient = sign(determinant) * (dFdx(height) * rx + dFdy(height) * ry);
+    return normalize(max(abs(determinant), 1e-8) * viewNormal - gradient);
+  }
+`;
+const surfaceColour = /* glsl */`
+  int surfaceId = int(clamp(floor(vSurface.x + .5), 0.0, ${Object.keys(SURFACE_PROFILES).length - 1}.0));
+  vec4 profile = surfaceProfiles[surfaceId];
+  vec3 surfaceNormal = normalize(vSurfaceNormal);
+  vec3 blendWeights = pow(abs(surfaceNormal), vec3(8.0));
+  blendWeights /= max(dot(blendWeights, vec3(1.0)), .0001);
+  vec3 detailPosition = vSurfacePosition;
+  if (surfaceId == 4) detailPosition *= vec3(2.8, .22, .34);
+  vec4 grain = sampleSurface(detailPosition * profile.x, blendWeights);
+  vec3 weatherPosition = vSurfacePosition * .0625;
+  // Rain stains stretch vertically on masonry. Frequencies remain compatible
+  // with the 400m wrapping period, with the same six texture samples.
+  bool masonryWall = (surfaceId == 1 || surfaceId == 2) && abs(surfaceNormal.y) < .5;
+  if (masonryWall) weatherPosition = vSurfacePosition * vec3(.25, .05, .25);
+  vec4 weather = sampleSurface(weatherPosition + vec3(.37, .19, .61), blendWeights);
+  float detail = vSurface.w;
+  float relief = (grain.r - .5) * .72 + (grain.g - .5) * .28;
+  // Metre-scale wear carries the material at the wide camera; quiet grain
+  // stays in close-ups and is correctly filtered at gameplay distance.
+  float variation = (relief * .2 + (grain.g - .5) * .45 + (weather.b - .5) * 1.6) * profile.y * detail;
+  diffuseColor.rgb *= 1.0 + variation;
+  float surfaceHeight = relief * profile.z * detail;
+  float surfaceRoughnessShift = 0.0;
+  if (surfaceId == 0) {
+    float aggregate = smoothstep(.58, .77, grain.r);
+    diffuseColor.rgb *= .91 + aggregate * .20 + weather.g * .10;
+    surfaceHeight += aggregate * .004 * detail;
+    if (surfaceWorldSpace > .5) {
+      float acrossStreet = abs(vSurfacePosition.x);
+      float mainRoad = 1.0 - smoothstep(6.25, 6.65, acrossStreet);
+      float laneOffset = (acrossStreet - 3.15) * .85;
+      float trafficWear = exp(-laneOffset * laneOffset) * mainRoad;
+      float gutterDirt = smoothstep(5.2, 6.45, acrossStreet) * mainRoad;
+      diffuseColor.rgb *= 1.0 + trafficWear * .045 - gutterDirt * (.07 + weather.g * .07);
+      surfaceRoughnessShift -= trafficWear * .07;
+    }
+  }
+  if (surfaceId == 1) {
+    diffuseColor.rgb *= mix(vec3(.94, .96, .98), vec3(1.05, 1.04, 1.02), weather.g);
+  }
+  if (masonryWall) {
+    float rainStains = smoothstep(.46, .75, weather.g) * .075;
+    diffuseColor.rgb *= 1.0 - rainStains;
+  }
+  if (surfaceId == 2 && surfaceWorldSpace > .5) {
+    float footWeathering = 1.0 - smoothstep(.2, 1.25, vSurfaceElevation);
+    diffuseColor.rgb *= 1.0 - footWeathering * (.045 + weather.g * .065);
+  }
+  if (surfaceId == 3) {
+    float firing = clamp(grain.g + (weather.b - .5) * .35, 0.0, 1.0);
+    diffuseColor.rgb *= mix(vec3(.88, .94, 1.0), vec3(1.10, 1.025, .90), firing);
+    surfaceRoughnessShift += (firing - .5) * .13;
+  }
+  if (surfaceId == 4) {
+    float growth = (grain.g - .5) * .55 + (grain.r - .5) * .12;
+    diffuseColor.rgb *= 1.0 + growth * detail;
+    surfaceHeight += growth * .009 * detail;
+  }
+  // Opaque architectural glazing preserves sorting and shadow behavior; its
+  // smooth dielectric response reflects the scene's sky environment.
+  if (surfaceId == 7) diffuseColor.rgb *= .88 + weather.b * .08;
+  if (surfaceId == 12) {
+    vec2 sea = vSurfacePosition.xz;
+    float ripple = sin((sea.x * 108.0 + sea.y * 37.0) * .0157079633 + surfaceTime * .75) * .032
+                 + sin((sea.x * 47.0 - sea.y * 86.0) * .0157079633 + surfaceTime * .48) * .016;
+    surfaceHeight += ripple;
+    diffuseColor.rgb *= .87 + weather.g * .18;
+    surfaceRoughnessShift += (weather.g - .5) * .12;
+  }
+  if (surfaceId == 14) {
+    float dryGrass = smoothstep(.42, .72, weather.g) * .65;
+    diffuseColor.rgb *= mix(vec3(.90, 1.025, .86), vec3(1.09, 1.025, .79), dryGrass);
+    diffuseColor.rgb *= 1.0 + (grain.g - .5) * .16;
+    surfaceHeight += (grain.r - .5) * .012 * detail;
+  }
+`;
+
+/** Mixed surfaces read the vertex attribute. Standalone kinds need no edit.
+ * World coordinates keep adjacent recycled terrain continuous; object
+ * coordinates keep textures attached to cars, riders and spinning boards. */
+export function createSurfaceMaterial(kind, options = {}) {
+  const { worldSpace = false, detailStrength = 1, onBeforeCompile: previousCompile, ...materialOptions } = options;
+  const mixed = kind === 'mixed';
+  const values = mixed ? [0, 1, 1, detailStrength] : surfaceValues(kind, { ...materialOptions, detailStrength });
+  const material = new THREE.MeshStandardMaterial({ roughness: mixed ? 1 : values[1], metalness: mixed ? 1 : values[2], ...materialOptions });
+  material.name = `Voxel ${kind}`;
+  material.userData.surfaceKind = kind;
+  material.userData.surfaceSpace = worldSpace ? 'world' : 'object';
+  if (mixed) material.defines = { ...material.defines, USE_SURFACE_ATTRIBUTE: '' };
+  const response = new THREE.Vector4(values[0], mixed ? values[1] : 1, mixed ? values[2] : 1, detailStrength);
+  const profiles = Object.values(SURFACE_PROFILES).map(p => new THREE.Vector4(p.scale, p.variation, p.bump, p.roughnessVariation));
+  const uniforms = {
+    surfaceNoise: { value: getDetailTexture() }, surfaceProfiles: { value: profiles },
+    surfaceResponse: { value: response }, surfaceWorldSpace: { value: worldSpace ? 1 : 0 }, surfaceTime,
+  };
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + vertexDeclarations)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 surfaceWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;
+        // Every texture frequency, including wood anisotropy and macro wear,
+        // repeats after 400m. Wrapping only the translation preserves local
+        // detail at long-run distances and continuity between chunk edges.
+        vec3 boundedSurfacePosition = mat3(modelMatrix) * position + mod(modelMatrix[3].xyz, vec3(400.0));
+        vSurfacePosition = mix(position, boundedSurfacePosition, surfaceWorldSpace);
+        vSurfaceElevation = surfaceWorldPosition.y + surfaceWorldPosition.z * .075;
+        vSurfaceNormal = normalize(mix(normal, mat3(modelMatrix) * normal, surfaceWorldSpace));
+        #ifdef USE_SURFACE_ATTRIBUTE
+          vSurface = surface;
+        #else
+          vSurface = surfaceResponse;
+        #endif
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + fragmentDeclarations)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + surfaceColour)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * vSurface.y + (grain.g - .5) * profile.w * detail + surfaceRoughnessShift, .045, 1.0);
+      `)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = clamp(metalnessFactor * vSurface.z, 0.0, 1.0);
+      `)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = surfaceBump(normal, surfaceHeight);');
+    previousCompile?.(shader);
+  };
+  material.customProgramCacheKey = () => `voxel-surface-v2-${mixed ? 'mixed' : 'single'}`;
+  return material;
+}
