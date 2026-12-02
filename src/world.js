@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from './mesh.js';
+import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
 import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
@@ -8,9 +9,9 @@ import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT,
 export { groundHeight };
 const BLOCK = CITY_BLOCK_LENGTH;
 const C = {
-  road: '#73828b', roadDark: '#687983', roadLight: '#80909a',
-  grass: '#a9bd7e', grassLight: '#b7ca88', grassDark: '#96b273',
-  curb: '#e8dfc7', pavement: '#d6d0b7', tile: '#e2d9c3',
+  road: '#61676a', roadDark: '#535b5d', roadLight: '#7b8283',
+  grass: '#98a975', grassLight: '#adbd82', grassDark: '#81966a',
+  curb: '#d4cdbc', pavement: '#bdbbb0', tile: '#d2cbbd',
   bark: '#7e6853', wood: '#b98b66', woodLight: '#d9af7f',
   leaves: ['#528d69', '#6a9e71', '#76a67b', '#8bb984', '#9cc58d'],
   leafDark: '#40775b', window: '#668e98', windowLight: '#a9cccb',
@@ -18,6 +19,26 @@ const C = {
   roof: ['#cf8a74', '#c67e69', '#d99c80', '#8b9fa1', '#6f8c8f'],
   walls: ['#efbf9e', '#cfb9cf', '#9dc8bc', '#e9c77f', '#e4b2a5', '#b4c9d0', '#e6dcc0'],
 };
+
+// Exact palette-to-surface associations preserve all existing geometry and
+// seeded choices. Ambiguous colors (cloth trim, road paint) have explicit
+// primitive overrides below, so appearance never depends on RGB heuristics.
+const surfaceKinds = new Map();
+function registerSurface(kind, tones) { for (const tone of tones) surfaceKinds.set(tone, kind); }
+registerSurface('asphalt', [C.road, C.roadDark, C.roadLight, '#a1aa99']);
+registerSurface('ground', [C.grass, C.grassLight, C.grassDark, '#b4c28d', '#929b70', '#746b51', '#bfd09b', '#c2cfa0', '#8c9470', '#997c5c', '#a6bb7d', '#e2c99e']);
+registerSurface('concrete', [C.curb, C.pavement, C.tile, '#c9c5ac', '#dad2b7', '#e0d7bc', '#babda7', '#bebea8', '#e3d5b5', '#ddd2b3', '#d8d2b6', '#e7d9b8', '#d1ba94', '#dbcfae', '#c9c59a', '#b8b995', '#d5ccb2']);
+registerSurface('terracotta', [...C.roof, '#dda086', '#bb7c68', '#bb8674', '#dba083']);
+registerSurface('concrete', ['#8b9fa1', '#6f8c8f', '#9ab4b3', '#6d898e']);
+registerSurface('wood', [C.bark, C.wood, C.woodLight, '#b7976d', '#e8d7b8', '#f2e3c8', '#cda27b', '#aa9372', '#c59b73', '#e2c69b', '#b09070', '#a58a61', '#b99d78', '#b79571', '#d3b68b', '#b99572']);
+registerSurface('foliage', [...C.leaves, C.leafDark, '#72946a', '#749b68', '#8d9c70', '#90b77d', '#83ad78', '#5e966d', '#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb']);
+registerSurface('metal', [C.iron, '#b8c0ac', '#536d70', '#a4b3a0', '#c9c7ba', '#899e9b', '#becbc0', '#abc0b7', '#7c9786', '#a9b3a0', '#b5c0aa', '#536b73', '#95a29b', '#efd68e']);
+registerSurface('glass', [C.window, C.windowLight, '#a9c7bb', '#88adaf', '#507e8b']);
+registerSurface('rubber', ['#405b61', '#526b65', '#586a69']);
+registerSurface('paint', ['#d78e69', '#e3b17c', '#648c81', '#54796e', '#345b56', '#cee0ba', '#d99770', '#456f73', '#7d9482', '#8caf9b']);
+registerSurface('fabric', ['#dc987f', '#afc0ad', '#e6b381', '#a8c0ad', '#de9a90', '#d48368', '#789d86', '#d4af64', '#87aa9e', '#d88e79', '#d6947e']);
+registerSurface('water', ['#80b6b2', '#a2c7bc', '#91c0b8', '#abd1c6', '#c9dfca']);
+const surfaceForTone = tone => surfaceKinds.get(tone) || 'plaster';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -57,14 +78,15 @@ class Batch {
       const px = xx * cs + zz * sn + x;
       const pz = zz * cs - xx * sn + z;
       p.setXYZ(i, px, p.getY(i) * h + y + this.levelY + groundHeight(options.slope ? pz : (this.levelZ ?? z)), pz);
-      // Discrete voxel faces retain the warm, hand-built palette under sunlight.
+      // Lighting supplies face contrast; retain only gentle underside tint.
       const face = Math.floor(i / 4);
-      const f = face === 2 ? 1 : face === 3 ? 0.83 : face === 0 ? 0.94 : 0.89;
+      const f = face === 3 ? 0.95 : 1;
       cols[i * 3] = co.r * f;
       cols[i * 3 + 1] = co.g * f;
       cols[i * 3 + 2] = co.b * f;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    applySurfaceAttributes(geo, options.surface || surfaceForTone(tone), options);
     geo.computeVertexNormals();
     (options.flat ? this.flat : this.solid).push(geo);
   }
@@ -76,14 +98,17 @@ class Batch {
     const c = color(tone), cols = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) cols.set([c.r, c.g, c.b], i * 3);
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    applySurfaceAttributes(geo, surfaceForTone(tone));
     this.solid.push(geo);
   }
-  surface(x, y, z, width, depth, tone) {
-    this.flat.push(createSlopeDecalGeometry(x, y + this.levelY, z, width, depth, ROAD_GRADE, tone));
+  surface(x, y, z, width, depth, tone, options = {}) {
+    const geo = createSlopeDecalGeometry(x, y + this.levelY, z, width, depth, ROAD_GRADE, tone);
+    this.flat.push(applySurfaceAttributes(geo, options.surface || surfaceForTone(tone), options));
   }
   canopy(columns, cellSize, x, z) {
     const geo = createColumnCanopyGeometry(columns, cellSize, x, z);
     geo.translate(0, this.levelY + groundHeight(this.levelZ ?? z), 0);
+    applySurfaceAttributes(geo, 'foliage');
     this.solid.push(geo);
   }
   build(material, flatMaterial) {
@@ -267,10 +292,10 @@ function table(b, x, z, r, umbrella = true, baseHeight = 0.07) {
   if (umbrella) {
     b.box(x, 1.7, z, 0.08, 3.05, 0.08, '#aa9372');
     const tone = pick(r, ['#e6b381', '#a8c0ad', '#de9a90']);
-    b.box(x, 2.9, z, 2.8, 0.16, 2.8, tone);
-    b.box(x, 3.05, z, 2.12, 0.16, 2.12, '#f2e3bd');
-    b.box(x, 3.2, z, 1.38, 0.17, 1.38, tone);
-    b.box(x, 3.36, z, 0.65, 0.17, 0.65, '#f2e3bd');
+    b.box(x, 2.9, z, 2.8, 0.16, 2.8, tone, {surface: 'fabric'});
+    b.box(x, 3.05, z, 2.12, 0.16, 2.12, '#f2e3bd', {surface: 'fabric'});
+    b.box(x, 3.2, z, 1.38, 0.17, 1.38, tone, {surface: 'fabric'});
+    b.box(x, 3.36, z, 0.65, 0.17, 0.65, '#f2e3bd', {surface: 'fabric'});
   }
   b.levelZ = previousLevelZ;
   b.levelY = previousLevelY;
@@ -291,8 +316,8 @@ function marketStall(b, x, z, r, side = 1) {
   }
   for (const dx of [-0.72, 0.72]) for (const dz of [-0.55, 0.55]) b.box(x + dx, 1.83, z + dz, 0.09, 1.17, 0.09, '#b09070');
   for (let i = 0; i < 7; i++) {
-    b.box(x - 0.9 + i * 0.3, 2.45, z, 0.3, 0.15, 1.85, i % 2 ? '#f4e2bb' : canopy);
-    b.box(x - 0.9 + i * 0.3, 2.29, z + 0.88, 0.3, 0.22, 0.1, i % 2 ? '#f4e2bb' : canopy);
+    b.box(x - 0.9 + i * 0.3, 2.45, z, 0.3, 0.15, 1.85, i % 2 ? '#f4e2bb' : canopy, {surface: 'fabric'});
+    b.box(x - 0.9 + i * 0.3, 2.29, z + 0.88, 0.3, 0.22, 0.1, i % 2 ? '#f4e2bb' : canopy, {surface: 'fabric'});
   }
   const fruit = ['#d98a63', '#d6b955', '#8aaa70'];
   for (let row = 0; row < 3; row++) {
@@ -434,8 +459,8 @@ function building(b, x, z, r, side, variant = 0) {
     // Striped cloth awnings and big glazed storefronts.
     const awningColor = variant % 2 ? '#87aa9e' : '#d88e79';
     for (let k = 0; k < 9; k++) {
-      b.box(front - side * 0.73, yy + 2.53, z - d * 0.38 + k * d * 0.095, 1.5, 0.18, d * 0.095, k % 2 ? '#f3e5c8' : awningColor);
-      b.box(front - side * 1.43, yy + 2.35, z - d * 0.38 + k * d * 0.095, 0.12, 0.26, d * 0.095, k % 2 ? '#f3e5c8' : awningColor);
+      b.box(front - side * 0.73, yy + 2.53, z - d * 0.38 + k * d * 0.095, 1.5, 0.18, d * 0.095, k % 2 ? '#f3e5c8' : awningColor, {surface: 'fabric'});
+      b.box(front - side * 1.43, yy + 2.35, z - d * 0.38 + k * d * 0.095, 0.12, 0.26, d * 0.095, k % 2 ? '#f3e5c8' : awningColor, {surface: 'fabric'});
     }
     for (const dz of [-d * 0.27, d * 0.27]) windowOnX(b, front, yy + 1.3, z + dz, -side, 1.7, 1.55);
     b.box(front - side * 1.50, yy + 2.35, z, 0.08, 0.25, d * 0.68, '#6a8c7c');
@@ -506,15 +531,15 @@ function makeBlock(index, material, flatMaterial) {
   // Narrow gutters anchor the street in the miniature world.
   for (const side of [-1, 1]) {
     b.surface(side * 6.2, ROAD_SURFACE_HEIGHT + 0.005, 18, 0.32, BLOCK, C.roadDark);
-    b.surface(side * 5.82, ROAD_SURFACE_HEIGHT + 0.012, 18, 0.08, BLOCK, '#d7d7c0');
+    b.surface(side * 5.82, ROAD_SURFACE_HEIGHT + 0.012, 18, 0.08, BLOCK, '#d7d7c0', {surface: 'paint', roughness: .79, metalness: 0});
     for (let z = 3; z < BLOCK; z += 15) {
       b.surface(side * 6.15, ROAD_SURFACE_HEIGHT + 0.014, z, 0.42, 0.65, '#536b73');
       for (let i = 0; i < 4; i++) b.surface(side * 6.15, ROAD_SURFACE_HEIGHT + 0.018, z - 0.23 + i * 0.15, 0.35, 0.045, '#95a29b');
     }
   }
   for (let z = 0; z < BLOCK; z += 6) {
-    b.surface(-0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991');
-    b.surface(0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991');
+    b.surface(-0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991', {surface: 'paint', roughness: .79, metalness: 0});
+    b.surface(0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991', {surface: 'paint', roughness: .79, metalness: 0});
   }
   for (let i = 0; i < 135; i++) {
     const x = between(r, -5.6, 5.6), z = between(r, 0.1, 35.9);
@@ -524,7 +549,7 @@ function makeBlock(index, material, flatMaterial) {
   }
   // A regularly spaced, quiet pedestrian crossing.
   if ((index % 3 + 3) % 3 === 1) {
-    for (let x = -5.2; x < 5.7; x += 1.05) b.surface(x, ROAD_SURFACE_HEIGHT + 0.020, 1.8, 0.64, 2.4, '#eae4cb');
+    for (let x = -5.2; x < 5.7; x += 1.05) b.surface(x, ROAD_SURFACE_HEIGHT + 0.020, 1.8, 0.64, 2.4, '#eae4cb', {surface: 'paint', roughness: .79, metalness: 0});
     for (const side of [-1, 1]) {
       b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
       b.box(side * 7.0, 1.35, 4.0, 0.09, 2.5, 0.09, C.iron);
@@ -582,7 +607,7 @@ function makeBlock(index, material, flatMaterial) {
     }
     // Service lane and ornamental roadside hedges.
     b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
-    for (let z = 1; z < BLOCK; z += 4) b.surface(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT + 0.006, z, 0.08, 1.15, '#d6d8bb');
+    for (let z = 1; z < BLOCK; z += 4) b.surface(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT + 0.006, z, 0.08, 1.15, '#d6d8bb', {surface: 'paint', roughness: .79, metalness: 0});
     b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
   }
   // On the seaward side, a little promenade and luminous turquoise water.
@@ -625,8 +650,8 @@ export class CityWorld {
   constructor(scene, options = {}) {
     this.scene = scene;
     this.blocks = new Map();
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89, metalness: 0.0 });
-    this.flatMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    this.material = createSurfaceMaterial('mixed', { vertexColors: true, worldSpace: true });
+    this.flatMaterial = createSurfaceMaterial('mixed', { vertexColors: true, worldSpace: true });
     this.behind = options.behind ?? 2;
     this.ahead = options.ahead ?? 3;
     this.lastIndex = null;
