@@ -248,3 +248,45 @@ test('vehicle roof variants and full cone height determine vertical clearance', 
   assert.equal(livesAfter('cone', 0, 0.65), 2);
   assert.equal(livesAfter('cone', 0, CONE_CLEARANCE_HEIGHT + 0.03), 3);
 });
+
+test('grounded lateral entry cannot teleport the rider up the ramp wall', () => {
+  for (const side of [-1, 1]) {
+    const { game } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+    game.state.z = 5.8;
+    game.state.x = side * (RAMP.halfWidth + 0.02);
+    game.state.velocityX = -side * 8;
+    game.update(1 / 90, { steer: -side });
+    assert.ok(Math.abs(game.state.x) > RAMP.halfWidth);
+    assert.equal(game.state.y, 0);
+    assert.equal(game.state.grounded, true);
+    advance(game, 0.25, { steer: -side });
+    assert.equal(game.state.ramps, 0, 'side approach must not launch at the lip');
+  }
+});
+
+test('shallow ramp toe remains accessible from the side', () => {
+  const { game } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+  game.state.z = 3.03;
+  game.state.x = RAMP.halfWidth + 0.02;
+  game.state.velocityX = -8;
+  game.update(1 / 90, { steer: -1 });
+  assert.ok(game.state.x < RAMP.halfWidth);
+  assert.equal(game.state.grounded, true);
+  assert.ok(game.state.y > 0 && game.state.y < 0.12);
+});
+
+test('airborne lateral entry clears the ramp only when above its deck', () => {
+  for (const height of [0.2, 1.5]) {
+    const { game } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+    game.state.z = 5.3;
+    game.state.x = RAMP.halfWidth + 0.02;
+    game.state.velocityX = -8;
+    game.state.grounded = false;
+    game.state.y = height;
+    game.state.vy = -1;
+    game.update(1 / 90, { steer: -1 });
+    assert.equal(game.state.x < RAMP.halfWidth, height > rampDeckHeight(0.3));
+    assert.equal(game.state.grounded, false);
+    assert.ok(game.state.y < height && game.state.y > height - 0.1);
+  }
+});

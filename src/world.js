@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT } from './geometry.js';
+import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
 // meshes, so little roof tiles, flowers and window frames do not cost draw calls.
 export { groundHeight };
-const BLOCK = 36;
+const BLOCK = CITY_BLOCK_LENGTH;
 const C = {
   road: '#73828b', roadDark: '#687983', roadLight: '#80909a',
   grass: '#a9bd7e', grassLight: '#b7ca88', grassDark: '#96b273',
@@ -41,6 +41,7 @@ class Batch {
   constructor(zOrigin) {
     this.origin = zOrigin;
     this.levelZ = null;
+    this.levelY = 0;
     this.solid = [];
     this.flat = [];
   }
@@ -55,7 +56,7 @@ class Batch {
       const xx = p.getX(i) * w, zz = p.getZ(i) * d;
       const px = xx * cs + zz * sn + x;
       const pz = zz * cs - xx * sn + z;
-      p.setXYZ(i, px, p.getY(i) * h + y + groundHeight(options.slope ? this.origin + pz : this.origin + (this.levelZ ?? z)), pz);
+      p.setXYZ(i, px, p.getY(i) * h + y + this.levelY + groundHeight(options.slope ? pz : (this.levelZ ?? z)), pz);
       // Discrete voxel faces retain the warm, hand-built palette under sunlight.
       const face = Math.floor(i / 4);
       const f = face === 2 ? 1 : face === 3 ? 0.83 : face === 0 ? 0.94 : 0.89;
@@ -70,8 +71,8 @@ class Batch {
   line(ax, ay, az, bx, by, bz, thickness, tone) {
     const geo = new THREE.BoxGeometry(thickness, thickness, 1);
     const p = geo.attributes.position;
-    const start = new THREE.Vector3(ax, ay + groundHeight(this.origin + az), az);
-    const end = new THREE.Vector3(bx, by + groundHeight(this.origin + bz), bz);
+    const start = new THREE.Vector3(ax, ay + this.levelY + groundHeight(this.levelZ ?? az), az);
+    const end = new THREE.Vector3(bx, by + this.levelY + groundHeight(this.levelZ ?? bz), bz);
     const length = start.distanceTo(end);
     const matrix = new THREE.Matrix4().lookAt(start, end, new THREE.Vector3(0, 1, 0));
     const mid = start.clone().add(end).multiplyScalar(0.5);
@@ -84,7 +85,7 @@ class Batch {
   }
   build(material, flatMaterial) {
     const group = new THREE.Group();
-    group.position.z = this.origin;
+    group.position.set(0, groundHeight(this.origin), this.origin);
     for (const [parts, mat, casts] of [[this.solid, material, true], [this.flat, flatMaterial, false]]) {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts, false);
@@ -116,10 +117,15 @@ function shrub(b, x, z, r, size = 1, y = 0.18) {
   b.box(x, y + size * 0.4, z, size * 1.7, size * 0.75, size * 1.1, pick(r, C.leaves));
   b.box(x + size * 0.2, y + size * 0.85, z, size * 1.15, size * 0.45, size * 0.9, pick(r, C.leaves.slice(2)));
 }
-function tree(b, x, z, r, scale = 1, flowering = false) {
+function tree(b, x, z, r, scale = 1, flowering = false, baseHeight = 0) {
+  // The trunk, branches and crown form one upright sculpture. Only the
+  // petals on the ground need their own local slope elevations.
+  const previousLevelZ = b.levelZ, previousLevelY = b.levelY;
+  b.levelZ = z;
+  b.levelY += baseHeight;
   const h = between(r, 3.9, 5.7) * scale;
   const s = between(r, 1.35, 1.9) * scale;
-  b.box(x, 0.16, z, s * 1.3, 0.22, s * 1.3, '#929b70');
+  if (!baseHeight) b.box(x, 0.16, z, s * 1.3, 0.22, s * 1.3, '#929b70');
   b.box(x, h * 0.38, z, 0.38 * scale, h * 0.76, 0.38 * scale, C.bark);
   b.box(x + 0.45 * scale, h * 0.58, z, scale, 0.26 * scale, 0.29 * scale, C.bark);
   const palette = flowering ? ['#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb'] : C.leaves;
@@ -140,6 +146,8 @@ function tree(b, x, z, r, scale = 1, flowering = false) {
       top + 0.12 * scale, z + gz * voxel, voxel * 0.55, 0.24 * scale,
       voxel * 0.6, palette[Math.min(lightness + 1, palette.length - 1)]);
   }
+  b.levelZ = previousLevelZ;
+  b.levelY = previousLevelY;
   if (flowering) for (let i = 0; i < 7; i++) b.box(x + between(r, -2.5, 2.5), 0.16, z + between(r, -2.4, 2.4), 0.1, 0.03, 0.14, '#efc1c3', {flat: true});
 }
 function palm(b, x, z, r, scale = 1) {
@@ -464,11 +472,13 @@ function makeBlock(index, material, flatMaterial) {
       // Street tree in a tiled planter, deliberately beside rather than over the
       // racing line. Its canopy becomes a readable repeating rhythm overhead.
       const tz = z + 4.8;
-      b.box(side * 8.0, 0.31, tz, 1.25, 0.2, 1.35, '#ddd2b3');
-      b.box(side * 8.0, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470');
-      tree(b, side * 8.0, tz, r, 0.73, variation === 6);
-      if (k !== 1) lamp(b, side * 7.0, z - 2.6, side);
-      if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * 6.98, z - 3.0); }
+      // Put fixtures on the outer edge, with a solid sloped planter base
+      // and a trunk seated on its soil. Leave the curb-side walking path free.
+      b.box(side * STREET_TREE_X, 0.225, tz, 1.25, 0.37, 1.35, '#ddd2b3', {slope: true});
+      b.box(side * STREET_TREE_X, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470', {slope: true});
+      tree(b, side * STREET_TREE_X, tz, r, STREET_TREE_SCALE, variation === 6, 0.455);
+      if (k !== 1) lamp(b, side * STREET_FURNITURE_X, z - 2.6, side);
+      if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * STREET_FURNITURE_X, z - 3.0); }
       // A parallel second row of homes and cottage gardens.
       const rearX = side * between(r, 25.8, 26.8);
       if (variation === 2 || variation === 8) {
@@ -542,20 +552,24 @@ export class CityWorld {
     const current = Math.floor(playerZ / BLOCK);
     if (current === this.lastIndex) return;
     this.lastIndex = current;
-    const available = [];
+    const poolSize = this.behind + this.ahead + 1;
+    const slot = (index) => ((index % poolSize) + poolSize) % poolSize;
+    const available = new Map();
     for (const [index, group] of this.blocks) {
       if (index >= current - this.behind && index <= current + this.ahead) continue;
-      available.push(group);
+      available.set(slot(index), group);
       this.blocks.delete(index);
     }
     for (let index = current - this.behind; index <= current + this.ahead; index++) {
       if (this.blocks.has(index)) continue;
-      let block = available.pop();
+      let block = available.get(slot(index));
       if (block) {
-        // Recycle complete neighbourhoods without allocations or gameplay hitches.
-        block.position.z = index * BLOCK;
-        block.position.y = groundHeight((index - block.userData.originalBlockIndex) * BLOCK);
+        // Assign stable pool slots even after skips, backwards seeks or a
+        // restart. Geometry is local to each block, so translating both axes
+        // restores the exact grade without accumulating offsets.
+        block.position.set(0, groundHeight(index * BLOCK), index * BLOCK);
         block.userData.blockIndex = index;
+        block.name = `Sunnyvale block ${index}`;
       } else {
         block = makeBlock(index, this.material, this.flatMaterial);
         this.scene.add(block);

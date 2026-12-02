@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld } from './world.js';
-import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, SKATER_WHEEL_BOTTOM } from './geometry.js';
+import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, SKATER_WHEEL_BOTTOM, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
 import { createSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 const filmShader = {
@@ -218,11 +218,11 @@ export class SkateScene {
     for(let i=0;i<this.neighbors.length;i++){
       const neighbor=this.neighbors[i],side=neighbor.userData.side;
       const nz=wrapZ(neighbor.userData.walkOffset+lifeTime*.55*side);
-      neighbor.position.set(side*7.35,groundHeight(nz)+SIDEWALK_SURFACE_HEIGHT+Math.abs(Math.sin(lifeTime*4+i))*.025,nz);
+      neighbor.position.set(side*SIDEWALK_WALK_X,groundHeight(nz)+SIDEWALK_SURFACE_HEIGHT+Math.abs(Math.sin(lifeTime*4+i))*.025,nz);
       neighbor.rotation.set(ROAD_ANGLE,side<0?Math.PI:0,Math.sin(lifeTime*4+i)*.025);
     }
     const dogOwner=this.neighbors[2];
-    this.dog.position.set(dogOwner.position.x-.58,groundHeight(dogOwner.position.z+1.4)+SIDEWALK_SURFACE_HEIGHT,dogOwner.position.z+1.4);
+    this.dog.position.set(dogOwner.userData.side*SIDEWALK_DOG_X,groundHeight(dogOwner.position.z+1.4)+SIDEWALK_SURFACE_HEIGHT,dogOwner.position.z+1.4);
     this.dog.rotation.set(ROAD_ANGLE,Math.PI,0);
     for(const car of this.parkedCars){const nz=wrapZ(car.userData.parkOffset);car.position.set(car.userData.side*33.7,groundHeight(nz)+SERVICE_LANE_SURFACE_HEIGHT,nz);car.rotation.x=ROAD_ANGLE;}
     for(let i=0;i<this.birds.length;i++){

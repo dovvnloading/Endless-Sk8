@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
 import { CityWorld } from '../src/world.js';
-import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight } from '../src/geometry.js';
+import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X } from '../src/geometry.js';
 
 function rayHeight(root, x, z) {
   root.updateMatrixWorld(true);
@@ -68,6 +68,66 @@ test('ocean is unobstructed, road seams align, and recycled blocks keep their gr
     assert.equal(world.blocks.size, 2);
     assert.ok([...world.blocks.values()].every((block) => original.has(block)));
     check(72);
+  } finally {
+    world.dispose();
+  }
+});
+
+test('street furniture and tree crowns stay out of the rider and walking corridors', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene);
+  try {
+    for (const [index, block] of world.blocks) {
+      // Solid batch only: paint, paving, gutters and other road overlays are
+      // flat geometry. Inspect every actual voxel vertex, including rotation.
+      for (const mesh of block.children.filter((child) => child.castShadow)) {
+        const positions = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < positions.count; i++) {
+          const x = Math.abs(positions.getX(i));
+          const localZ = positions.getZ(i);
+          const y = positions.getY(i) - groundHeight(localZ);
+          assert.ok(!(x < 6.5 && y > 0.2), `road intrusion in block ${index}: x=${x}, y=${y}`);
+          assert.ok(!(Math.abs(x - SIDEWALK_WALK_X) < 0.35 && y > 0.3 && y < 1.6),
+            `walking corridor obstruction in block ${index}: x=${x}, y=${y}`);
+        }
+      }
+      for (const z of [6.7, 11.5, 18.4, 23.2, 30.1, 34.9]) {
+        for (const side of [-1, 1]) {
+          const worldZ = index * CITY_BLOCK_LENGTH + z;
+          const y = rayHeight(block, side * SIDEWALK_WALK_X, worldZ) - groundHeight(worldZ);
+          // A lamp head or tree crown can overhang above head height; neither
+          // should be used as a ground-height sample. Check near ground below.
+          const ray = new THREE.Raycaster(new THREE.Vector3(side * SIDEWALK_WALK_X, groundHeight(worldZ) + 1.6, worldZ), new THREE.Vector3(0, -1, 0));
+          const ground = ray.intersectObject(block, true)[0];
+          assert.ok(ground && Math.abs(ground.point.y - groundHeight(worldZ) - 0.275) < 0.03,
+            `blocked or missing walkway in block ${index} at ${z}, top=${y}`);
+        }
+      }
+    }
+  } finally {
+    world.dispose();
+  }
+});
+
+test('multi-block seeks and reset preserve deterministic pooled geometry', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene);
+  try {
+    const initial = new Map(world.blocks);
+    const poolSize = initial.size;
+    const slot = (index) => ((index % poolSize) + poolSize) % poolSize;
+    const bySlot = new Map([...initial].map(([i, block]) => [slot(i), block]));
+    for (const current of [1, 4, 19, 2, -8, 10000, 0]) {
+      world.update(current * CITY_BLOCK_LENGTH);
+      assert.equal(world.blocks.size, poolSize);
+      for (const [index, block] of world.blocks) {
+        assert.equal(block, bySlot.get(slot(index)), `pool slot changed at ${index}`);
+        assert.equal(block.position.z, index * CITY_BLOCK_LENGTH);
+        assert.ok(Math.abs(block.position.y - groundHeight(block.position.z)) < 1e-8);
+      }
+    }
+    for (const [index, block] of initial) assert.equal(world.blocks.get(index), block);
+    assert.ok(Math.abs(rayHeight(scene, 2.7, 18) - groundHeight(18) - ROAD_SURFACE_HEIGHT) < 0.02);
   } finally {
     world.dispose();
   }

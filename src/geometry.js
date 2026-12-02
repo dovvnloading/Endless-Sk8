@@ -5,6 +5,13 @@ export const ROAD_ANGLE = Math.atan(ROAD_GRADE);
 export const ROAD_SURFACE_HEIGHT = 0.07;
 export const SIDEWALK_SURFACE_HEIGHT = 0.275;
 export const SERVICE_LANE_SURFACE_HEIGHT = 0.095;
+// Keep a continuous walking corridor between the curb and street furniture.
+export const SIDEWALK_WALK_X = 7.4;
+export const SIDEWALK_DOG_X = 6.98;
+export const STREET_TREE_X = 8.9;
+export const STREET_TREE_SCALE = 0.69;
+export const STREET_FURNITURE_X = 8.6;
+export const CITY_BLOCK_LENGTH = 36;
 export const groundHeight = (z) => -z * ROAD_GRADE;
 
 export const SKATER_SCALE = 1.1;

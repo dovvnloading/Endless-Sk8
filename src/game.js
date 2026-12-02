@@ -65,6 +65,32 @@ function rampSurfaceAt(objects, x, z) {
   return support;
 }
 
+// A rider may roll onto the shallow front of the deck, but cannot teleport
+// upwards through its vertical side. Test the boundary crossing itself so a
+// diagonal approach cannot bypass the side or trigger a phantom lip launch.
+function constrainRampSide(state, previous, dt) {
+  const deltaX = state.x - previous.x;
+  if (Math.abs(deltaX) < 1e-8) return;
+  for (const ramp of state.objects) {
+    if (ramp.type !== 'ramp' || ramp.passed) continue;
+    const side = Math.sign(previous.x - ramp.x);
+    if (Math.abs(previous.x - ramp.x) <= RAMP.halfWidth) continue;
+    const edge = ramp.x + side * RAMP.halfWidth;
+    const t = (edge - previous.x) / deltaX;
+    if (t < 0 || t > 1) continue;
+    const localZ = mix(previous.z, state.z, t) - ramp.z;
+    if (localZ < -RAMP.halfLength || localZ >= RAMP.halfLength) continue;
+    const elapsed = dt * t;
+    const crossingY = state.grounded ? previous.y :
+      previous.y + state.vy * elapsed - 0.5 * GAME_CONFIG.gravity * elapsed * elapsed;
+    // Allow a small, wheel-sized step at the shallow toe of the ramp.
+    if (crossingY + 0.12 >= rampDeckHeight(localZ)) continue;
+    state.x = edge + side * 0.0001;
+    state.velocityX = 0;
+    break;
+  }
+}
+
 export class SkateGame {
   constructor({ onEvent = () => {}, seed = 8242026 } = {}) {
     this.onEvent = onEvent;
@@ -342,6 +368,7 @@ export class SkateGame {
     s.distance = s.z;
     s.score = Math.floor(s.distance * 2 + this.bonusScore);
 
+    constrainRampSide(s, previous, dt);
     const support = rampSurfaceAt(s.objects, s.x, s.z);
     s.surfacePitch = ROAD_ANGLE;
     if (!s.grounded) {

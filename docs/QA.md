@@ -25,3 +25,11 @@ The geometry follow-up shares the road grade, actor ground planes, ramp footprin
 New regression tests cover the full ramp deck/lip, lateral ramp exits, descending ramp landings, car and cone clearance, finite actor geometry, car ground contact, ramp raycast alignment, and coastline/road seams after block recycling.
 
 The horizontal obstacle hitboxes remain intentionally forgiving. The test suite is runnable with `npm test`; a live WebGL screenshot/playtest and the Three.js-dependent tests still need verification in an environment with the dependencies installed.
+
+## Second geometry QA pass
+
+Executed the original 20 test bodies using the exact Three.js r180 core and BufferGeometryUtils source, with ES module imports adapted to the isolated JavaScript runtime and equivalent basic assertions. All passed. This provides genuine mesh/raycast coverage even though npm installation and a live WebGL browser remain unavailable locally.
+
+The second pass prevents riders from stepping through the side of an elevated ramp, clears street furniture and tree crowns away from the driving and walking corridors, seats tree trunks on planter soil, separates the dog from its owner, and stores all city meshes in block-local coordinates. Pool slots are assigned deterministically so skipping blocks and restarting restore the same neighborhoods.
+
+All 25 test bodies (19 simulation, 6 mesh) passed in the same runtime using Three.js r180, including the new sidewalk-corridor and multi-block-seek regressions. The Geometry QA workflow runs the canonical Node test runner and Vite build on pull requests. A live WebGL screenshot and browser playthrough remain unverified; do not equate headless mesh checks with a rendered visual pass.
