@@ -68,6 +68,10 @@ async function assertLayout(page,phase) {
         if(b.left<box.left||b.right>box.right||b.height<44)issues.push('Menu action clipped/small: '+id);
       }
       if(menu.scrollWidth>menu.clientWidth+1)issues.push('Menu has horizontal overflow');
+      if(innerHeight>=568 && innerWidth<=570){
+        const records=document.querySelector('.record-strip');
+        if(!inside(rect(records),box))issues.push('Personal records are clipped in the initial portrait menu');
+      }
     } else if(phase==='playing'){
       check('#hud');check('#pause-button');
       const hud=rect(document.querySelector('#hud'));
@@ -87,6 +91,7 @@ async function assertLayout(page,phase) {
       }
     }
     if(document.documentElement.scrollWidth>innerWidth+1)issues.push('Page has horizontal overflow');
+    if(phase==='ready' && !document.querySelector('#welcome-title').textContent.includes('Skate'))issues.push('Unexpected menu heading');
     return issues;
   },phase);
   assert.deepEqual(errors,[],`${phase} layout at ${JSON.stringify(page.viewportSize())}`);

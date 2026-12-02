@@ -28,7 +28,7 @@ let scene, game, audio;
 const keys = new Set();
 const pointers = new Map(['left','right','jump','brake','tuck'].map(key => [key,new Set()]));
 const held = key => pointers.get(key).size > 0;
-let jumpPulse = false, gamepadJump = false, gamepadMenu = false, lastTime = 0, toastTimer, runRecorded = false;
+let jumpPulse = false, gamepadJump = false, gamepadMenu = false, padStartLatch = false, lastTime = 0, toastTimer, runRecorded = false;
 let modalKind = '', modalFromPause = false, resumeOnClose = false, previousFocus = null;
 let currentLayout = '';
 const frameMeter = new FrameMeter();
@@ -255,14 +255,18 @@ function inputState() {
     const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);
     if(pad) {
       const jump=!!pad.buttons[0]?.pressed,menu=!!pad.buttons[9]?.pressed;
-      if(menu&&!gamepadMenu) { if(game.state.phase==='ready')startRun();else pauseRun(); }
-      if(jump&&!gamepadJump && game.state.phase==='ready' && !modalKind)startRun();
+      if(menu&&!gamepadMenu) {
+        if(game.state.phase==='ready'&&!modalKind){padStartLatch=jump;startRun();}
+        else if(game.state.phase==='playing'||modalKind==='pause')pauseRun();
+      }
+      if(jump&&!gamepadJump && game.state.phase==='ready' && !modalKind){padStartLatch=true;startRun();}
+      if(!jump)padStartLatch=false;
       if(game.state.phase==='playing'&&!modalKind) {
         if(Math.abs(pad.axes[0]||0)>.15)input.steer=pad.axes[0];
-        input.jump ||= jump;input.brake ||= !!pad.buttons[6]?.pressed;input.tuck ||= !!pad.buttons[7]?.pressed;
+        input.jump ||= jump&&!padStartLatch;input.brake ||= !!pad.buttons[6]?.pressed;input.tuck ||= !!pad.buttons[7]?.pressed;
       }
       gamepadJump=jump;gamepadMenu=menu;
-    } else {gamepadJump=false;gamepadMenu=false;}
+    } else {gamepadJump=false;gamepadMenu=false;padStartLatch=false;}
   } catch {}
   return input;
 }

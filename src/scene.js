@@ -133,7 +133,8 @@ export class SkateScene {
     const aspect=this.width/this.height;
     // Portrait play needs a readable rider and road, not the desktop shot
     // cropped into a narrow column. The preview still shows the city.
-    this.viewHeight=aspect<.75?(this.settings.zoom==='extra'?52:42):(this.settings.zoom==='extra'?76:61);
+    const compact=aspect<.75 || this.height<480;
+    this.viewHeight=compact?(this.settings.zoom==='extra'?52:42):(this.settings.zoom==='extra'?76:61);
     this.viewHeight=Math.max(this.viewHeight,18/aspect);
     this.camera.left=-this.viewHeight*aspect/2;this.camera.right=this.viewHeight*aspect/2;
     this.camera.top=this.viewHeight/2;this.camera.bottom=-this.viewHeight/2;
@@ -240,7 +241,10 @@ export class SkateScene {
     const y=groundHeight(z);
     this.shake=Math.max(0,this.shake-dt);
     const shake=this.settings.motion?Math.sin(this.time*100)*this.shake*.22:0;
-    this.camera.position.set(19+drift+shake,y+94,z+28);
+    // Reduce diagonal drift in portrait so the road stays on screen for
+    // longer; retain the original angled city view on wider displays.
+    const cameraSide=this.width/this.height<.75?5:19;
+    this.camera.position.set(cameraSide+drift+shake,y+94,z+28);
     this.camera.lookAt(state.x*.1+drift,y+.1,z);
     this.camera.updateMatrixWorld();
     this.sun.position.set(-33,y+65,z+28);this.sun.target.position.set(0,y,z);
