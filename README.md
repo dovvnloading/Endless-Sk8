@@ -27,9 +27,9 @@ Press **Space** or select **Let’s roll** to begin. Gravity moves the board dow
 
 Ramps launch the skater automatically. Each airtime can earn one kickflip, and a successful landing awards style points. Close calls and coin collections build the combo. Cars and cones cost a heart on contact; three impacts end the run. A short grace period after a hit prevents immediate repeat damage. Sufficient jump height lets the skater clear a vehicle, but a low ollie is not guaranteed to do so.
 
-Touch devices display steering, brake, and ollie buttons. Release and tap the ollie button again in the air to kickflip. With a standard connected gamepad, use the left stick to steer, the bottom face button to ollie or kickflip, the left trigger to brake, the right trigger to tuck, and the menu/start button to pause. Controller availability depends on the browser's Gamepad API support and the controller's standard mapping.
+Touch devices display steering, brake, tuck, and ollie buttons. Release and tap the ollie button again in the air to kickflip. With a standard connected gamepad, use the left stick to steer, the bottom face button to ollie or kickflip, the left trigger to brake, the right trigger to tuck, and the menu/start button to pause. Controller availability depends on the browser's Gamepad API support and the controller's standard mapping.
 
-The help button explains the controls in game. Settings include camera zoom, picture quality, sound, extra motion, a frame-rate display, and full screen where the browser permits it. Four rider colors are available before dropping in.
+The main menu and pause menu include device-appropriate control instructions. The pause menu provides resume, settings, controls, restart, and return to the main menu. Settings include camera zoom, picture quality, sound, extra motion, a frame-rate display, and full screen where the browser permits it. Four rider colors are available before dropping in. The opening screen displays your best distance and score. Graphics default to Balanced on desktop and Performance on touch devices unless you have saved another choice.
 
 ## Run locally
 
