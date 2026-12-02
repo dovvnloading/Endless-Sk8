@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld, groundHeight } from './world.js';
-import { createSkater, createCar, createRamp, createCoin, ParticleSystem } from './actors.js';
+import { createSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 const filmShader = {
   uniforms: { tDiffuse: { value: null }, time: { value: 0 }, strength: { value: 1 } },
@@ -17,7 +17,7 @@ const filmShader = {
     c*=1.-vignette*.17;float sunlight=pow(max(0.,1.-length((vUv-vec2(.83,1.12))*vec2(.8,1.))),3.);
     c+=vec3(.06,.036,.008)*sunlight*strength;
     float n=fract(sin(dot(vUv+fract(time)*.01,vec2(12.9898,78.233)))*43758.5453)-.5;
-    c+=n*.006*strength;gl_FragColor=vec4(c,1.);}`,
+    c+=n*.004*strength;float luminance=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(luminance),c,1.08);c=(c-.5)*1.025+.5;gl_FragColor=vec4(c,1.);}`,
 };
 
 export class SkateScene {
@@ -35,15 +35,15 @@ export class SkateScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.07;
+    this.renderer.toneMappingExposure = .88;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     container.appendChild(this.renderer.domElement);
     this.camera = new THREE.OrthographicCamera(-60, 60, 36, -36, .1, 500);
     this.camera.up.set(0, 1, 0);
-    this.scene.add(new THREE.HemisphereLight('#d9eced', '#9caa79', 1.65));
-    this.sun = new THREE.DirectionalLight('#fff1d1', 3.1);
+    this.scene.add(new THREE.HemisphereLight('#d9eced', '#9caa79', 1.15));
+    this.sun = new THREE.DirectionalLight('#fff1d1', 2.8);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -72, right: 72, top: 80, bottom: -80, near: 1, far: 220 });
@@ -58,6 +58,7 @@ export class SkateScene {
     this.scene.add(base);
     this.world = new CityWorld(this.scene);
     this.skater = createSkater(settings.color);
+    this.skater.scale.setScalar(1.1);
     this.scene.add(this.skater);
     this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.halo.rotation.x = -Math.PI / 2 + Math.atan(.075);
@@ -74,6 +75,20 @@ export class SkateScene {
     const coneParts = [[0,.07,0,.72,.14,.72,'#334d50'],[0,.25,0,.46,.27,.46,'#ed9874'],[0,.48,0,.31,.2,.31,'#fff2d7'],[0,.7,0,.2,.25,.2,'#ed9874']];
     for (const [x,y,z,w,h,d,c] of coneParts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.8}));m.position.set(x,y,z);m.castShadow=true;cone.add(m); }
     this.templates.set('cone',cone);
+    this.neighbors=[];
+    for(let i=0;i<6;i++){
+      const neighbor=createPedestrian(i%4);
+      neighbor.userData.walkOffset=i*24-65;
+      neighbor.userData.side=i%2?1:-1;
+      this.scene.add(neighbor);this.neighbors.push(neighbor);
+    }
+    this.dog=createDog();this.scene.add(this.dog);
+    this.parkedCars=[];
+    for(let i=0;i<4;i++){
+      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6'][i],i%3);
+      car.userData.parkOffset=i*35-51;car.userData.side=i%2?1:-1;
+      car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
+    }
     this.birds = [];
     const birdMaterial = new THREE.MeshStandardMaterial({ color:'#fff1d5',roughness:.7 });
     for(let i=0;i<6;i++) {
@@ -89,7 +104,7 @@ export class SkateScene {
     this.ao = new SSAOPass(this.scene,this.camera,1,1,16);
     this.ao.kernelRadius=2.1;this.ao.minDistance=.001;this.ao.maxDistance=.065;
     this.composer.addPass(this.ao);
-    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.18,.55,.93);
+    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.13,.55,1.05);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.film=new ShaderPass(filmShader);this.composer.addPass(this.film);
@@ -126,7 +141,7 @@ export class SkateScene {
     this.settings.color=color;
     this.scene.remove(this.skater);
     this.skater.traverse(o=>o.geometry?.dispose());
-    this.skater=createSkater(color);this.scene.add(this.skater);
+    this.skater=createSkater(color);this.skater.scale.setScalar(1.1);this.scene.add(this.skater);
   }
 
   reset() {
@@ -192,6 +207,18 @@ export class SkateScene {
       if(this.trailTime>.034){this.trailTime=0;this.particles.trail(this.position.set(state.x,groundHeight(state.z)+.18,state.z-.75),input.brake?'#f9dfae':'#d9d4bf',input.brake?4:1);}
     }
     this.particles.update(animdt);
+    const lifeTime=this.settings.motion?this.time:0;
+    const wrapZ=(z)=>((z-state.z+72)%144+144)%144+state.z-72;
+    for(let i=0;i<this.neighbors.length;i++){
+      const neighbor=this.neighbors[i],side=neighbor.userData.side;
+      const nz=wrapZ(neighbor.userData.walkOffset+lifeTime*.55*side);
+      neighbor.position.set(side*7.35,groundHeight(nz)+.22+Math.abs(Math.sin(lifeTime*4+i))*.025,nz);
+      neighbor.rotation.set(Math.atan(.075),side<0?Math.PI:0,Math.sin(lifeTime*4+i)*.025);
+    }
+    const dogOwner=this.neighbors[2];
+    this.dog.position.set(dogOwner.position.x-.58,groundHeight(dogOwner.position.z+1.4)+.23,dogOwner.position.z+1.4);
+    this.dog.rotation.y=Math.PI;
+    for(const car of this.parkedCars){const nz=wrapZ(car.userData.parkOffset);car.position.set(car.userData.side*33.7,groundHeight(nz)+.11,nz);car.rotation.x=Math.atan(.075);}
     for(let i=0;i<this.birds.length;i++){
       const bird=this.birds[i],p=bird.userData.phase,t=this.settings.motion?this.time:0;
       bird.position.set(28+Math.sin(t*.075+p)*26,groundHeight(state.z)+12+Math.sin(p)*2,state.z+Math.cos(t*.07+p)*52);

@@ -166,8 +166,8 @@ export class SkateGame {
     this._add('coin', 0, 37.0, { y: 4.0 });
     this._add('coin', 0, 40.6, { y: 4.1 });
     this._add('coin', 0, 44.2, { y: 2.4 });
-    this._add('car', 3.3, 48, { speed: 2.5, direction: 1, color: '#e9b95e', variant: 1 });
-    this._add('car', -3.3, 73, { speed: -2.2, direction: -1, color: '#ef8d79', variant: 0 });
+    this._add('car', 3.3, 20, { speed: 2.5, direction: 1, color: '#e9b95e', variant: 1 });
+    this._add('car', -3.3, 55, { speed: -2.2, direction: -1, color: '#ef8d79', variant: 0 });
     this._coins(2.8, 63, 4, 3.5);
     this._add('ramp', 3.0, 88);
     this._coins(3.0, 91, 4, 3.5, 2.9);

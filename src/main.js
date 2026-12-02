@@ -103,7 +103,7 @@ async function init(){
   addEventListener('keydown',e=>{
     if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.code!=='Escape')return;
     if(modalKind){if(e.code==='Escape'){e.preventDefault();if(modalKind==='end')returnHome();else closeModal();return;}if(e.code==='Tab'){const focusables=[...$('modal').querySelectorAll('button,select,input,[tabindex="0"]')].filter(el=>!el.disabled);const first=focusables[0],last=focusables.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement===$('modal'))){last?.focus();e.preventDefault();}else if(!e.shiftKey&&document.activeElement===last){first?.focus();e.preventDefault();}}return;}
-    if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.repeat&&['KeyP','Escape','KeyR'].includes(e.code))return;
+    if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.repeat&&['Space','KeyP','Escape','KeyR'].includes(e.code))return;
     if(e.code==='Space'&&['ready','crashed'].includes(game.state.phase)){startRun();return;}if(e.code==='KeyP'||e.code==='Escape'){pauseRun();return;}if(e.code==='KeyR'&&game.state.phase==='playing'){startRun();return;}keys.add(e.code);
   });
   addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{clearInputs();if(game.state.phase==='playing')pauseRun();});

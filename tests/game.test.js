@@ -22,10 +22,16 @@ test('seeded opening and procedural traffic replay exactly after reset', () => {
   const initial = structuredClone(game.state);
   game.start();
   advance(game, 4, { steer: 0.2, tuck: true });
-  assert.ok(game.state.distance > 40);
+  // The route may include a collision, so progress is not a fixed distance.
+  // Replay the entire resulting state to verify determinism through impacts.
+  assert.ok(game.state.distance > 0);
+  const firstRun = structuredClone(game.state);
   game.reset();
   assert.deepEqual(game.state, initial);
   assert.equal(game.state.phase, 'ready');
+  game.start();
+  advance(game, 4, { steer: 0.2, tuck: true });
+  assert.deepEqual(game.state, firstRun);
 });
 
 test('pause freezes all public simulation state and resume requires jump release', () => {

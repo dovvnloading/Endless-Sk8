@@ -301,6 +301,109 @@ export function createCoin() {
   return root;
 }
 
+/** Little sidewalk neighbors. Their feet are at Y=0 and they face +Z. */
+export function createPedestrian(variant = 0) {
+  const index = Math.abs(Math.trunc(variant)) % 4;
+  const palettes = [
+    { shirt: '#de7e67', trousers: '#466779', skin: '#edbc91', hair: '#60483d', accent: '#edc767' },
+    { shirt: '#6ea9ba', trousers: '#526e65', skin: '#f1ceaa', hair: '#ad734e', accent: '#f6df9e' },
+    { shirt: '#b397c6', trousers: '#437b80', skin: '#a97454', hair: '#3d3934', accent: '#e6c496' },
+    { shirt: '#e6bd60', trousers: '#688b78', skin: '#dca47c', hair: '#ddd7c6', accent: '#c97e76' },
+  ];
+  const p = palettes[index];
+  const root = new THREE.Group();
+  root.name = ['Neighbor with a backpack', 'Sun-hat stroller', 'Neighbor bringing home groceries', 'Garden walker'][index];
+  const b = builder();
+  for (const side of [-1, 1]) {
+    const z = side * 0.045;
+    b.box(side * 0.105, 0.055, z + 0.03, 0.15, 0.11, 0.24, '#f8efd9');
+    b.box(side * 0.105, 0.018, z + 0.03, 0.16, 0.035, 0.25, '#bcae94');
+    b.box(side * 0.105, 0.16, z, 0.11, 0.11, 0.13, '#f4e9cd');
+    b.box(side * 0.105, 0.325, z, 0.15, 0.29, 0.17, p.trousers);
+  }
+  b.box(0, 0.485, 0, 0.36, 0.11, 0.24, p.trousers);
+  b.box(0, 0.67, 0, 0.39, 0.35, 0.27, p.shirt);
+  b.box(0, 0.49, 0, 0.4, 0.045, 0.28, new THREE.Color(p.shirt).multiplyScalar(0.9));
+  b.box(0, 0.868, 0, 0.15, 0.1, 0.15, p.skin);
+  for (const side of [-1, 1]) {
+    b.box(side * 0.245, 0.702, side * -0.02, 0.13, 0.23, 0.19, p.shirt, side * 0.12, 0, side * 0.08);
+    b.box(side * 0.255, 0.53, side * -0.04, 0.11, 0.17, 0.14, p.skin);
+  }
+  b.box(0, 1.055, 0.015, 0.35, 0.33, 0.32, p.skin);
+  b.box(0, 1.23, -0.015, 0.38, 0.11, 0.36, p.hair);
+  b.box(0, 1.125, -0.151, 0.37, 0.24, 0.065, p.hair);
+  b.box(-0.15, 1.17, 0.11, 0.07, 0.14, 0.13, p.hair);
+  b.box(-0.075, 1.068, 0.18, 0.043, 0.051, 0.018, '#344344');
+  b.box(0.075, 1.068, 0.18, 0.043, 0.051, 0.018, '#344344');
+  b.box(0, 0.975, 0.182, 0.056, 0.018, 0.016, '#a36b58');
+  b.box(0, 1.023, 0.184, 0.045, 0.04, 0.033, p.skin);
+  if (index === 0) {
+    b.box(0, 0.68, -0.218, 0.28, 0.32, 0.16, p.accent);
+    b.box(0, 0.605, -0.31, 0.21, 0.11, 0.035, '#d4a758');
+    for (const side of [-1, 1]) b.box(side * 0.13, 0.68, 0.145, 0.045, 0.3, 0.018, '#e9c46a');
+    b.box(0, 1.301, -0.02, 0.25, 0.06, 0.27, p.hair);
+  } else if (index === 1) {
+    b.box(0, 1.275, 0.015, 0.56, 0.055, 0.53, p.accent);
+    b.box(0, 1.35, -0.01, 0.35, 0.12, 0.33, '#f0d795');
+    b.box(0, 1.307, -0.01, 0.36, 0.036, 0.34, '#cf9a73');
+    b.box(0.08, 0.71, 0.143, 0.1, 0.08, 0.018, '#f4e8ce');
+  } else if (index === 2) {
+    b.box(-0.02, 1.31, -0.035, 0.3, 0.12, 0.28, p.hair);
+    b.box(0.12, 1.255, -0.13, 0.2, 0.16, 0.19, p.hair);
+    b.box(0.348, 0.338, -0.035, 0.21, 0.27, 0.22, p.accent);
+    b.box(0.348, 0.48, -0.035, 0.16, 0.035, 0.17, '#cfa879');
+    b.box(0.292, 0.502, -0.035, 0.025, 0.095, 0.11, '#bda180');
+    b.box(0.398, 0.502, -0.035, 0.025, 0.095, 0.11, '#bda180');
+    b.box(0.36, 0.495, -0.07, 0.1, 0.06, 0.1, '#77a477');
+    b.box(0.41, 0.488, 0.01, 0.06, 0.1, 0.06, '#d8896c');
+  } else {
+    b.box(0, 1.3, -0.04, 0.27, 0.09, 0.28, p.hair);
+    b.box(0, 0.83, 0.157, 0.3, 0.06, 0.025, p.accent);
+    b.box(0.11, 0.74, 0.166, 0.075, 0.17, 0.03, p.accent);
+    for (const side of [-1, 1]) b.box(side * 0.075, 1.068, 0.192, 0.081, 0.074, 0.016, '#657c72');
+    b.box(0, 1.075, 0.196, 0.07, 0.015, 0.013, '#657c72');
+  }
+  root.add(b.finish());
+  root.userData.variant = index;
+  return root;
+}
+
+/** A low, long little dachshund with a bright collar and a raised tail. */
+export function createDog() {
+  const root = new THREE.Group();
+  root.name = 'Biscuit the neighborhood dachshund';
+  const b = builder();
+  const tan = '#c48b56';
+  const cream = '#e6ba7d';
+  for (const x of [-0.115, 0.115]) {
+    for (const z of [-0.22, 0.24]) {
+      b.box(x, 0.11, z, 0.11, 0.2, 0.12, tan);
+      b.box(x, 0.035, z + 0.035, 0.13, 0.07, 0.18, cream);
+    }
+  }
+  b.box(0, 0.255, 0, 0.32, 0.26, 0.73, tan);
+  b.box(0, 0.31, -0.07, 0.28, 0.2, 0.57, '#b97c4d');
+  b.box(0, 0.203, 0.235, 0.24, 0.15, 0.22, cream);
+  b.box(0, 0.365, 0.325, 0.3, 0.3, 0.29, tan);
+  b.box(0, 0.385, 0.495, 0.225, 0.165, 0.23, cream);
+  b.box(0, 0.425, 0.618, 0.125, 0.09, 0.065, '#423c35');
+  b.box(-0.175, 0.345, 0.32, 0.085, 0.3, 0.19, '#966442', 0.08, 0, -0.07);
+  b.box(0.175, 0.345, 0.32, 0.085, 0.3, 0.19, '#966442', -0.08, 0, 0.07);
+  for (const x of [-0.09, 0.09]) {
+    b.box(x, 0.449, 0.475, 0.055, 0.064, 0.02, '#313c39');
+    b.box(x - 0.008, 0.466, 0.488, 0.018, 0.02, 0.01, '#f9e9c1');
+  }
+  b.box(0, 0.285, 0.305, 0.32, 0.065, 0.32, '#6cad9f');
+  b.box(0, 0.245, 0.476, 0.063, 0.079, 0.02, '#edc96e');
+  b.box(0, 0.395, -0.43, 0.08, 0.08, 0.3, tan, 0.76);
+  b.box(0, 0.49, -0.537, 0.09, 0.085, 0.08, cream);
+  const mesh = b.finish();
+  mesh.geometry.scale(1, 1, 0.78);
+  mesh.geometry.computeBoundingSphere();
+  root.add(mesh);
+  return root;
+}
+
 /** Allocation-free instance drawing; inactive particles are zero-scaled. */
 export class ParticleSystem {
   constructor(scene, maxParticles = 350) {

@@ -121,21 +121,22 @@ function tree(b, x, z, r, scale = 1, flowering = false) {
   b.box(x, h * 0.38, z, 0.38 * scale, h * 0.76, 0.38 * scale, C.bark);
   b.box(x + 0.45 * scale, h * 0.58, z, scale, 0.26 * scale, 0.29 * scale, C.bark);
   const palette = flowering ? ['#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb'] : C.leaves;
-  // Broad, stepped, asymmetrical crowns, with small inset gaps between clusters.
-  const levels = [
-    [0, h * 0.72, 0, 2.4, 0.75, 2.1],
-    [-0.65, h * 0.85, 0.05, 1.7, 0.8, 1.8],
-    [0.63, h * 0.87, -0.25, 1.9, 0.8, 1.6],
-    [0.1, h * 1.02, 0.2, 1.8, 0.8, 1.7],
-    [-0.25, h * 1.11, -0.1, 1.05, 0.52, 1.1],
-    [-1.02, h * 0.73, -0.15, 0.8, 0.6, 1.2],
-    [0.92, h * 0.75, 0.4, 0.75, 0.7, 1.1],
-  ];
-  levels.forEach((v, i) => b.box(x + v[0] * s, v[1], z + v[2] * s, v[3] * s, v[4] * scale, v[5] * s, palette[Math.min(palette.length - 1, Math.floor(i * 0.55))]));
-  for (let i = 0; i < 5; i++) {
-    const xx = x + between(r, -1.15, 1.15) * s;
-    const zz = z + between(r, -1, 1) * s;
-    b.box(xx, h * 0.89 + between(r, 0, 0.55), zz, s * 0.5, 0.38 * scale, s * 0.5, pick(r, palette));
+  // An irregular rounded crown of small voxel columns gives sunlight dozens
+  // of facets to catch, rather than a stack of broad square platforms.
+  const voxel = s * 0.49;
+  const offsetX = between(r, -0.2, 0.2), offsetZ = between(r, -0.2, 0.2);
+  for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) {
+    const radius = (gx + offsetX) ** 2 * 0.92 + (gz + offsetZ) ** 2 * 1.12;
+    if (radius > 8.2 + r() * 1.0) continue;
+    const dome = Math.sqrt(Math.max(0, 1 - radius / 10.5));
+    const top = Math.round((h * 0.77 + dome * h * 0.35 + between(r, -0.1, 0.18) * scale) / (0.32 * scale)) * 0.32 * scale;
+    const bottom = h * 0.62 + (1 - dome) * 0.28;
+    const lightness = Math.max(0, Math.min(palette.length - 1, Math.floor(dome * 2.6 + r() * 1.4)));
+    b.box(x + gx * voxel, (top + bottom) / 2, z + gz * voxel,
+      voxel * 1.015, top - bottom, voxel * 1.015, palette[lightness]);
+    if (r() < 0.16 && radius < 5.5) b.box(x + gx * voxel + voxel * 0.1,
+      top + 0.12 * scale, z + gz * voxel, voxel * 0.55, 0.24 * scale,
+      voxel * 0.6, palette[Math.min(lightness + 1, palette.length - 1)]);
   }
   if (flowering) for (let i = 0; i < 7; i++) b.box(x + between(r, -2.5, 2.5), 0.16, z + between(r, -2.4, 2.4), 0.1, 0.03, 0.14, '#efc1c3', {flat: true});
 }
@@ -224,6 +225,26 @@ function table(b, x, z, r, umbrella = true) {
     b.box(x, 3.36, z, 0.65, 0.17, 0.65, '#f2e3bd');
   }
 }
+function marketStall(b, x, z, r, side = 1) {
+  // An off-road produce cart with tiny fruit crates under a striped canopy.
+  const canopy = pick(r, ['#d48368', '#789d86', '#d4af64']);
+  b.box(x, 0.72, z, 1.55, 1.0, 1.28, '#c59b73');
+  b.box(x, 1.28, z, 1.76, 0.14, 1.45, '#e2c69b');
+  for (const dz of [-0.57, 0.57]) {
+    b.box(x + side * 0.57, 0.38, z + dz, 0.13, 0.5, 0.5, '#526b65');
+    b.box(x + side * 0.66, 0.38, z + dz, 0.04, 0.25, 0.25, '#a4b3a0');
+  }
+  for (const dx of [-0.72, 0.72]) for (const dz of [-0.55, 0.55]) b.box(x + dx, 1.83, z + dz, 0.09, 1.17, 0.09, '#b09070');
+  for (let i = 0; i < 7; i++) {
+    b.box(x - 0.9 + i * 0.3, 2.45, z, 0.3, 0.15, 1.85, i % 2 ? '#f4e2bb' : canopy);
+    b.box(x - 0.9 + i * 0.3, 2.29, z + 0.88, 0.3, 0.22, 0.1, i % 2 ? '#f4e2bb' : canopy);
+  }
+  const fruit = ['#d98a63', '#d6b955', '#8aaa70'];
+  for (let row = 0; row < 3; row++) {
+    b.box(x - 0.5 + row * 0.5, 1.42, z, 0.45, 0.19, 0.96, '#a58a61');
+    for (let k = 0; k < 4; k++) b.box(x - 0.5 + row * 0.5, 1.58, z - 0.32 + k * 0.22, 0.23, 0.21, 0.2, fruit[row]);
+  }
+}
 function windowOnX(b, wallX, y, z, side, wide = 1.06, tall = 1.25) {
   b.box(wallX + side * 0.07, y, z, 0.13, tall + 0.24, wide + 0.2, '#f0e5ce');
   b.box(wallX + side * 0.16, y + 0.02, z, 0.055, tall, wide, C.window);
@@ -273,16 +294,30 @@ function building(b, x, z, r, side, variant = 0) {
   // Varied silhouettes: tiny stepped tile roofs or lived-in roof terraces.
   if (variant % 4 !== 1) {
     const tiers = 5;
+    const crossGable = variant % 4 === 2;
+    const slate = roof === '#8b9fa1' || roof === '#6f8c8f';
+    const tileLight = slate ? '#9ab4b3' : '#dda086';
+    const tileDark = slate ? '#6d898e' : '#bb7c68';
     for (let i = 0; i < tiers; i++) {
       const rw = w + 0.8 - i * (w / tiers);
-      b.box(x, yy + h + 0.1 + i * 0.24, z, rw, 0.25, d + 0.65, roof);
-      // Small ridge breaks read as hand-laid voxel roof tiles.
-      for (let rz = -d / 2; rz < d / 2 + 0.2; rz += 0.67) {
-        b.box(x - rw / 2 + 0.05, yy + h + 0.245 + i * 0.24, z + rz, 0.18, 0.06, 0.55, '#e0a48b');
-        b.box(x + rw / 2 - 0.05, yy + h + 0.245 + i * 0.24, z + rz, 0.18, 0.06, 0.55, '#bd7f6c');
+      const rd = d + 0.8 - i * (d / tiers);
+      b.box(x, yy + h + 0.1 + i * 0.24, z,
+        crossGable ? w + 0.65 : rw, 0.25,
+        crossGable ? rd : d + 0.65, roof);
+      const length = crossGable ? w : d;
+      for (let t = -length / 2; t < length / 2 + 0.2; t += 0.67) {
+        if (crossGable) {
+          b.box(x + t, yy + h + 0.245 + i * 0.24, z - rd / 2 + 0.05, 0.55, 0.06, 0.16, tileLight);
+          b.box(x + t, yy + h + 0.245 + i * 0.24, z + rd / 2 - 0.05, 0.55, 0.06, 0.16, tileDark);
+        } else {
+          b.box(x - rw / 2 + 0.05, yy + h + 0.245 + i * 0.24, z + t, 0.16, 0.06, 0.55, tileLight);
+          b.box(x + rw / 2 - 0.05, yy + h + 0.245 + i * 0.24, z + t, 0.16, 0.06, 0.55, tileDark);
+        }
       }
     }
-    b.box(x, yy + h + 1.35, z, w * 0.13, 0.18, d + 0.75, '#e1a089');
+    b.box(x, yy + h + 1.35, z,
+      crossGable ? w + 0.75 : w * 0.13, 0.18,
+      crossGable ? d * 0.13 : d + 0.75, tileLight);
     b.box(x + w * 0.28, yy + h + 0.85, z + d * 0.27, 0.65, 1.25, 0.7, '#d3b8a0');
     b.box(x + w * 0.28, yy + h + 1.5, z + d * 0.27, 0.85, 0.18, 0.9, '#ecd1b4');
     b.box(x + w * 0.28, yy + h + 1.6, z + d * 0.27, 0.43, 0.04, 0.48, '#7b7770');
@@ -295,9 +330,23 @@ function building(b, x, z, r, side, variant = 0) {
     for (const dz of [-d / 2, d / 2]) b.box(x, yy + h + 0.4, z + dz, w, 0.48, 0.18, '#f1dfc5');
     airConditioner(b, x + w * 0.26, yy + h + 0.23, z + d * 0.29);
     airConditioner(b, x + w * 0.26, yy + h + 0.23, z + d * 0.12);
-    for (let i = 0; i < 2; i++) {
-      b.box(x - w * 0.21, yy + h + 0.35, z - d * 0.2 + i * 1.45, 1.85, 0.11, 1.15, '#507e8b');
-      for (let k = 0; k < 4; k++) b.box(x - w * 0.21 - 0.7 + k * 0.46, yy + h + 0.42, z - d * 0.2 + i * 1.45, 0.035, 0.02, 1.1, '#abc0b7');
+    if (variant % 8 === 1) {
+      for (let i = 0; i < 2; i++) {
+        b.box(x - w * 0.21, yy + h + 0.35, z - d * 0.2 + i * 1.45, 1.85, 0.11, 1.15, '#507e8b');
+        for (let k = 0; k < 4; k++) b.box(x - w * 0.21 - 0.7 + k * 0.46, yy + h + 0.42, z - d * 0.2 + i * 1.45, 0.035, 0.02, 1.1, '#abc0b7');
+      }
+    } else {
+      // Slatted pergola, striped deck chairs, and plants on a tiny roof terrace.
+      const px = x - w * 0.2, pz = z - d * 0.1, py = yy + h + 0.24;
+      b.box(px, py + 0.04, pz, 2.3, 0.08, 3.0, '#b99d78');
+      for (const dx of [-1, 1]) for (const dz of [-1.3, 1.3]) b.box(px + dx, py + 0.87, pz + dz, 0.11, 1.74, 0.11, '#b79571');
+      for (let k = 0; k < 7; k++) b.box(px, py + 1.77, pz - 1.35 + k * 0.45, 2.5, 0.11, 0.18, '#d3b68b');
+      for (const dx of [-0.55, 0.55]) {
+        b.box(px + dx, py + 0.2, pz + 0.3, 0.55, 0.14, 1.3, '#f1dec0');
+        b.box(px + dx, py + 0.29, pz + 0.3, 0.24, 0.045, 1.23, '#d6947e');
+        b.box(px + dx, py + 0.4, pz - 0.25, 0.55, 0.42, 0.13, '#f1dec0');
+      }
+      planter(b, px - 0.7, pz + 1.1, r, 0.45, py);
     }
     planter(b, x - w * 0.35, z + d * 0.32, r, 0.65, yy + h + 0.23);
     // Roof access stairwell.
@@ -393,6 +442,8 @@ function makeBlock(index, material, flatMaterial) {
       } else {
         const house = building(b, x, z, r, side, variation);
         if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side);
+        if (variation === 0 || variation === 6) marketStall(b, side * 11.1, z + 5.35, r, side);
+        if (variation % 3 === 0) table(b, side * 20.7, z + 0.6, r, true);
         fence(b, side * 19.2, z, 8.8, false);
       }
       // Street tree in a tiled planter, deliberately beside rather than over the
