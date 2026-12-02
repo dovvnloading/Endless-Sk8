@@ -2,6 +2,8 @@
  * The simulation has no renderer or browser dependencies. Distances are metres,
  * time is seconds, and +z is downhill. Rendering can sample `state` every frame.
  */
+import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight, carClearanceHeight, CONE_CLEARANCE_HEIGHT } from './geometry.js';
+
 export const GAME_CONFIG = Object.freeze({
   roadHalfWidth: 6.5,
   riderLimit: 5.65,
@@ -50,6 +52,45 @@ function segmentBox(x0, z0, x1, z1, halfWidth, halfLength) {
   return { enter, exit };
 }
 
+// The deck occupies the same horizontal footprint as the rendered wedge.
+function rampSurfaceAt(objects, x, z) {
+  let support = null;
+  for (const ramp of objects) {
+    if (ramp.type !== 'ramp' || ramp.passed || Math.abs(x - ramp.x) > RAMP.halfWidth) continue;
+    const localZ = z - ramp.z;
+    if (localZ < -RAMP.halfLength || localZ > RAMP.halfLength) continue;
+    const height = rampDeckHeight(localZ);
+    if (!support || height > support.height) support = { height };
+  }
+  return support;
+}
+
+// A rider may roll onto the shallow front of the deck, but cannot teleport
+// upwards through its vertical side. Test the boundary crossing itself so a
+// diagonal approach cannot bypass the side or trigger a phantom lip launch.
+function constrainRampSide(state, previous, dt) {
+  const deltaX = state.x - previous.x;
+  if (Math.abs(deltaX) < 1e-8) return;
+  for (const ramp of state.objects) {
+    if (ramp.type !== 'ramp' || ramp.passed) continue;
+    const side = Math.sign(previous.x - ramp.x);
+    if (Math.abs(previous.x - ramp.x) <= RAMP.halfWidth) continue;
+    const edge = ramp.x + side * RAMP.halfWidth;
+    const t = (edge - previous.x) / deltaX;
+    if (t < 0 || t > 1) continue;
+    const localZ = mix(previous.z, state.z, t) - ramp.z;
+    if (localZ < -RAMP.halfLength || localZ >= RAMP.halfLength) continue;
+    const elapsed = dt * t;
+    const crossingY = state.grounded ? previous.y :
+      previous.y + state.vy * elapsed - 0.5 * GAME_CONFIG.gravity * elapsed * elapsed;
+    // Allow a small, wheel-sized step at the shallow toe of the ramp.
+    if (crossingY + 0.12 >= rampDeckHeight(localZ)) continue;
+    state.x = edge + side * 0.0001;
+    state.velocityX = 0;
+    break;
+  }
+}
+
 export class SkateGame {
   constructor({ onEvent = () => {}, seed = 8242026 } = {}) {
     this.onEvent = onEvent;
@@ -93,6 +134,7 @@ export class SkateGame {
       invincible: 0,
       trick: '',
       grounded: true,
+      surfacePitch: ROAD_ANGLE,
       nearMisses: 0,
       ramps: 0,
       flips: 0,
@@ -235,7 +277,8 @@ export class SkateGame {
     const s = this._state;
     ramp.passed = true;
     s.grounded = false;
-    s.y = Math.max(s.y, 1.0);
+    s.y = rampDeckHeight(RAMP.halfLength);
+    s.surfacePitch = ROAD_ANGLE;
     s.vy = 11.8 + s.speed * 0.035;
     s.airTime = 0;
     s.ramps++;
@@ -245,15 +288,18 @@ export class SkateGame {
     this._emit('ramp', { label: 'BIG AIR', objectId: ramp.id });
   }
 
-  _land() {
+  _land(height = 0) {
     const s = this._state;
-    s.y = 0;
+    s.y = height;
     s.vy = 0;
     s.grounded = true;
     const label = this.hasFlipped ? 'KICKFLIP LANDED' : this.airOrigin === 'ramp' ? 'SWEET LANDING' : 'CLEAN OLLIE';
-    const base = this.hasFlipped ? 300 : this.airOrigin === 'ramp' ? 150 : 35;
-    const points = this._reward(base, this.hasFlipped ? 4 : 2);
-    this._emit('land', { label, points, airTime: s.airTime, kickflip: this.hasFlipped });
+    const base = this.hasFlipped ? 300 : this.airOrigin === 'ramp' ? 150 : this.airOrigin === 'ollie' ? 35 : 0;
+    // Rolling off the side of a ramp is a physical fall, not a scored ollie.
+    if (base) {
+      const points = this._reward(base, this.hasFlipped ? 4 : 2);
+      this._emit('land', { label, points, airTime: s.airTime, kickflip: this.hasFlipped });
+    }
     s.airTime = 0;
     s.trick = '';
     this.hasFlipped = false;
@@ -322,31 +368,61 @@ export class SkateGame {
     s.distance = s.z;
     s.score = Math.floor(s.distance * 2 + this.bonusScore);
 
+    constrainRampSide(s, previous, dt);
+    const support = rampSurfaceAt(s.objects, s.x, s.z);
+    s.surfacePitch = ROAD_ANGLE;
     if (!s.grounded) {
+      const previousSupport = rampSurfaceAt(s.objects, previous.x, previous.z);
       s.y += s.vy * dt - 0.5 * GAME_CONFIG.gravity * dt * dt;
       s.vy -= GAME_CONFIG.gravity * dt;
       s.airTime += dt;
       s.totalAirTime += dt;
-      if (s.y <= 0) this._land();
+      if (support && s.vy <= 0 && s.y <= support.height &&
+          previous.y >= (previousSupport?.height ?? support.height)) {
+        this._land(support.height);
+        s.surfacePitch = RAMP_SURFACE_ANGLE;
+      } else if (s.y <= 0) {
+        this._land();
+      }
     } else {
-      s.y = 0;
+      // Test the swept position at the actual lip, including lateral motion.
+      for (const ramp of s.objects) {
+        if (ramp.type !== 'ramp' || ramp.passed) continue;
+        const lip = ramp.z + RAMP.halfLength;
+        if (previous.z < ramp.z - RAMP.halfLength || previous.z > lip || s.z < lip) continue;
+        const t = clamp((lip - previous.z) / (s.z - previous.z || 1), 0, 1);
+        if (Math.abs(mix(previous.x, s.x, t) - ramp.x) > RAMP.halfWidth) continue;
+        this._launchRamp(ramp);
+        // Finish the substep in the air rather than delaying gravity a frame.
+        const remaining = dt * (1 - t);
+        s.y += s.vy * remaining - 0.5 * GAME_CONFIG.gravity * remaining * remaining;
+        s.vy -= GAME_CONFIG.gravity * remaining;
+        s.airTime += remaining;
+        s.totalAirTime += remaining;
+        break;
+      }
+      if (s.grounded) {
+        if (support) {
+          s.y = support.height;
+          s.surfacePitch = RAMP_SURFACE_ANGLE;
+        } else if (previous.y > 0) {
+          // The deck no longer supports the rider. Fall continuously instead
+          // of teleporting from its elevated surface back to the asphalt.
+          s.grounded = false;
+          s.y = previous.y;
+          s.vy = 0;
+          s.airTime = 0;
+          this.hasFlipped = false;
+          this.airOrigin = 'drop';
+        } else {
+          s.y = 0;
+        }
+      }
     }
 
     for (const object of s.objects) {
       object.previousZ = object.z;
       if (object.type === 'car') object.z += (object.speed || 0) * dt;
-    }
-
-    // Sample a ramp's deck, then launch from its lip. This avoids skating
-    // through the visible wooden wedge before an abrupt mid-ramp jump.
-    if (s.grounded) {
-      for (const ramp of s.objects) {
-        if (ramp.type !== 'ramp' || ramp.passed || Math.abs(s.x - ramp.x) > 1.42) continue;
-        const r0 = previous.z - ramp.z;
-        const r1 = s.z - ramp.z;
-        if (r1 >= -2 && r1 <= 1.4) s.y = clamp((r1 + 2) / 3.4, 0, 1) * 1.1;
-        if (r0 <= 1.4 && r1 >= 1.4) this._launchRamp(ramp);
-      }
     }
 
     for (const object of s.objects) {
@@ -373,7 +449,7 @@ export class SkateGame {
       const contact = segmentBox(x0, z0, x1, z1, isCar ? 1.3 : 0.63, isCar ? 2.12 : 0.63);
       if (contact && !object.hit && s.invincible <= 0) {
         const lowest = Math.min(mix(previous.y, s.y, contact.enter), mix(previous.y, s.y, contact.exit));
-        if (lowest < (isCar ? 1.65 : 0.52)) this._hit(object);
+        if (lowest < (isCar ? carClearanceHeight(object.variant) : CONE_CLEARANCE_HEIGHT)) this._hit(object);
       }
 
       if (isCar && z0 < 0 && z1 >= 0 && !object.passed) {

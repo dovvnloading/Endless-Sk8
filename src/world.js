@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from './mesh.js';
+import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
 // meshes, so little roof tiles, flowers and window frames do not cost draw calls.
-export const groundHeight = (z) => -z * 0.075;
-const BLOCK = 36;
+export { groundHeight };
+const BLOCK = CITY_BLOCK_LENGTH;
 const C = {
   road: '#73828b', roadDark: '#687983', roadLight: '#80909a',
   grass: '#a9bd7e', grassLight: '#b7ca88', grassDark: '#96b273',
@@ -34,11 +36,12 @@ function color(value) {
   return colorCache.get(value);
 }
 const boxTemplate = new THREE.BoxGeometry(1, 1, 1);
-const scratch = new THREE.Vector3();
 
 class Batch {
   constructor(zOrigin) {
     this.origin = zOrigin;
+    this.levelZ = null;
+    this.levelY = 0;
     this.solid = [];
     this.flat = [];
   }
@@ -53,7 +56,7 @@ class Batch {
       const xx = p.getX(i) * w, zz = p.getZ(i) * d;
       const px = xx * cs + zz * sn + x;
       const pz = zz * cs - xx * sn + z;
-      p.setXYZ(i, px, p.getY(i) * h + y + groundHeight(options.slope ? this.origin + pz : this.origin + z), pz);
+      p.setXYZ(i, px, p.getY(i) * h + y + this.levelY + groundHeight(options.slope ? pz : (this.levelZ ?? z)), pz);
       // Discrete voxel faces retain the warm, hand-built palette under sunlight.
       const face = Math.floor(i / 4);
       const f = face === 2 ? 1 : face === 3 ? 0.83 : face === 0 ? 0.94 : 0.89;
@@ -65,24 +68,27 @@ class Batch {
     geo.computeVertexNormals();
     (options.flat ? this.flat : this.solid).push(geo);
   }
-  line(ax, ay, az, bx, by, bz, thickness, tone) {
-    const geo = new THREE.BoxGeometry(thickness, thickness, 1);
+  line(ax, ay, az, bx, by, bz, thickness, tone, width = thickness, overlap = 0) {
+    const start = new THREE.Vector3(ax, ay + this.levelY + groundHeight(this.levelZ ?? az), az);
+    const end = new THREE.Vector3(bx, by + this.levelY + groundHeight(this.levelZ ?? bz), bz);
+    const geo = createBeamGeometry(start, end, width, thickness, overlap);
     const p = geo.attributes.position;
-    const start = new THREE.Vector3(ax, ay + groundHeight(this.origin + az), az);
-    const end = new THREE.Vector3(bx, by + groundHeight(this.origin + bz), bz);
-    const length = start.distanceTo(end);
-    const matrix = new THREE.Matrix4().lookAt(start, end, new THREE.Vector3(0, 1, 0));
-    const mid = start.clone().add(end).multiplyScalar(0.5);
-    matrix.setPosition(mid);
-    geo.scale(1, 1, length).applyMatrix4(matrix);
     const c = color(tone), cols = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) cols.set([c.r, c.g, c.b], i * 3);
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     this.solid.push(geo);
   }
+  surface(x, y, z, width, depth, tone) {
+    this.flat.push(createSlopeDecalGeometry(x, y + this.levelY, z, width, depth, ROAD_GRADE, tone));
+  }
+  canopy(columns, cellSize, x, z) {
+    const geo = createColumnCanopyGeometry(columns, cellSize, x, z);
+    geo.translate(0, this.levelY + groundHeight(this.levelZ ?? z), 0);
+    this.solid.push(geo);
+  }
   build(material, flatMaterial) {
     const group = new THREE.Group();
-    group.position.z = this.origin;
+    group.position.set(0, groundHeight(this.origin), this.origin);
     for (const [parts, mat, casts] of [[this.solid, material, true], [this.flat, flatMaterial, false]]) {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts, false);
@@ -97,34 +103,44 @@ class Batch {
   }
 }
 
-function flower(b, x, z, r, y = 0.3) {
+function flower(b, x, z, r, y = 0.07) {
   const tone = pick(r, ['#ed9e97', '#edbe67', '#e7a6b9', '#f5dec0', '#bbabd1']);
   b.box(x, y + 0.17, z, 0.06, 0.34, 0.06, '#72946a');
   b.box(x, y + 0.32, z, 0.25, 0.12, 0.25, tone);
   b.box(x, y + 0.4, z, 0.11, 0.07, 0.11, '#f2d683');
 }
-function planter(b, x, z, r, size = 0.75, y = 0.1) {
-  b.box(x, y + 0.25, z, size, 0.5, size, '#bb8674');
+function planter(b, x, z, r, size = 0.75, y = 0.07) {
+  const previousLevelZ = b.levelZ;
+  b.levelZ ??= z;
+  b.box(x, y + 0.20, z, size, 0.60, size, '#bb8674');
   b.box(x, y + 0.52, z, size + 0.1, 0.15, size + 0.1, '#dba083');
   b.box(x, y + 0.6, z, size - 0.1, 0.06, size - 0.1, '#746b51');
   b.box(x - 0.12, y + 0.76, z, size * 0.5, 0.33, size * 0.75, '#749b68');
-  for (let i = 0; i < 3; i++) flower(b, x + between(r, -0.22, 0.22), z + between(r, -0.22, 0.22), r, y + 0.55);
+  const spread = Math.min(0.22, (size - 0.1) / 2 - 0.035);
+  for (let i = 0; i < 3; i++) flower(b, x + between(r, -spread, spread), z + between(r, -spread, spread), r, y + 0.55);
+  b.levelZ = previousLevelZ;
 }
-function shrub(b, x, z, r, size = 1, y = 0.18) {
-  b.box(x, y + size * 0.4, z, size * 1.7, size * 0.75, size * 1.1, pick(r, C.leaves));
+function shrub(b, x, z, r, size = 1, y = 0.07) {
+  b.box(x, y + size * 0.36, z, size * 1.7, size * 0.83, size * 1.1, pick(r, C.leaves));
   b.box(x + size * 0.2, y + size * 0.85, z, size * 1.15, size * 0.45, size * 0.9, pick(r, C.leaves.slice(2)));
 }
-function tree(b, x, z, r, scale = 1, flowering = false) {
+function tree(b, x, z, r, scale = 1, flowering = false, baseHeight = 0) {
+  // The trunk, branches and crown form one upright sculpture. Only the
+  // petals on the ground need their own local slope elevations.
+  const previousLevelZ = b.levelZ, previousLevelY = b.levelY;
+  b.levelZ = z;
+  b.levelY += baseHeight;
   const h = between(r, 3.9, 5.7) * scale;
   const s = between(r, 1.35, 1.9) * scale;
-  b.box(x, 0.16, z, s * 1.3, 0.22, s * 1.3, '#929b70');
-  b.box(x, h * 0.38, z, 0.38 * scale, h * 0.76, 0.38 * scale, C.bark);
+  if (!baseHeight) b.box(x, 0.115, z, s * 1.3, 0.31, s * 1.3, '#929b70', {slope: true});
+  b.box(x, h * 0.38 - 0.025, z, 0.38 * scale, h * 0.76 + 0.05, 0.38 * scale, C.bark);
   b.box(x + 0.45 * scale, h * 0.58, z, scale, 0.26 * scale, 0.29 * scale, C.bark);
   const palette = flowering ? ['#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb'] : C.leaves;
   // An irregular rounded crown of small voxel columns gives sunlight dozens
   // of facets to catch, rather than a stack of broad square platforms.
   const voxel = s * 0.49;
   const offsetX = between(r, -0.2, 0.2), offsetZ = between(r, -0.2, 0.2);
+  const columns = [];
   for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) {
     const radius = (gx + offsetX) ** 2 * 0.92 + (gz + offsetZ) ** 2 * 1.12;
     if (radius > 8.2 + r() * 1.0) continue;
@@ -132,27 +148,50 @@ function tree(b, x, z, r, scale = 1, flowering = false) {
     const top = Math.round((h * 0.77 + dome * h * 0.35 + between(r, -0.1, 0.18) * scale) / (0.32 * scale)) * 0.32 * scale;
     const bottom = h * 0.62 + (1 - dome) * 0.28;
     const lightness = Math.max(0, Math.min(palette.length - 1, Math.floor(dome * 2.6 + r() * 1.4)));
-    b.box(x + gx * voxel, (top + bottom) / 2, z + gz * voxel,
-      voxel * 1.015, top - bottom, voxel * 1.015, palette[lightness]);
+    columns.push({x: gx, z: gz, bottom, top, tone: palette[lightness]});
     if (r() < 0.16 && radius < 5.5) b.box(x + gx * voxel + voxel * 0.1,
-      top + 0.12 * scale, z + gz * voxel, voxel * 0.55, 0.24 * scale,
+      top + 0.10 * scale, z + gz * voxel, voxel * 0.55, 0.24 * scale,
       voxel * 0.6, palette[Math.min(lightness + 1, palette.length - 1)]);
   }
-  if (flowering) for (let i = 0; i < 7; i++) b.box(x + between(r, -2.5, 2.5), 0.16, z + between(r, -2.4, 2.4), 0.1, 0.03, 0.14, '#efc1c3', {flat: true});
+  b.canopy(columns, voxel, x, z);
+  b.levelZ = previousLevelZ;
+  b.levelY = previousLevelY;
+  if (flowering) for (let i = 0; i < 7; i++) {
+    // Preserve the seeded variation while avoiding petals buried in paving
+    // or scattered into the road from the street planters.
+    const px = x + between(r, -2.5, 2.5), pz = z + between(r, -2.4, 2.4);
+    if (baseHeight && Math.abs(px) < 6.75) continue;
+    const surface = baseHeight && Math.abs(px) < 9.2 ? SIDEWALK_SURFACE_HEIGHT : 0.17;
+    b.surface(px, surface + 0.012, pz, 0.1, 0.14, '#efc1c3');
+  }
 }
 function palm(b, x, z, r, scale = 1) {
+  const previousLevelZ = b.levelZ, previousLevelY = b.levelY;
+  b.levelZ = z;
+  b.levelY += 0.195;
   const h = between(r, 4.8, 6.5) * scale;
-  b.box(x, h / 2, z, 0.34 * scale, h, 0.34 * scale, '#b7976d');
+  b.box(x, h / 2 - 0.03, z, 0.34 * scale, h + 0.06, 0.34 * scale, '#b7976d');
+  b.box(x, h + 0.12 * scale, z, 0.43 * scale, 0.48 * scale, 0.43 * scale, '#8d9c70');
+  b.box(x, h + 0.38 * scale, z, 0.8 * scale, 0.46 * scale, 0.8 * scale, '#90b77d');
+  const profile = [[0,0.32],[0.65,0.58],[1.3,0.43],[1.95,0.02],[2.6,-0.52]];
+  const widths = [0.72,0.67,0.53,0.35];
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * Math.PI * 2 + 0.15;
     const dx = Math.cos(a), dz = Math.sin(a);
-    for (let j = 0; j < 4; j++) {
-      b.box(x + dx * (0.4 + j * 0.6) * scale, h + 0.5 - j * j * 0.13, z + dz * (0.4 + j * 0.6) * scale, (j < 2 ? 0.72 : 0.5) * scale, 0.27 * scale, 1.0 * scale, j < 2 ? '#83ad78' : '#5e966d', {rotation: -a + Math.PI / 2});
+    for (let j = 0; j < profile.length - 1; j++) {
+      const [r0,y0] = profile[j], [r1,y1] = profile[j+1];
+      b.line(x+dx*r0*scale,h+y0*scale,z+dz*r0*scale,
+        x+dx*r1*scale,h+y1*scale,z+dz*r1*scale,
+        0.22*scale,j < 2 ? '#83ad78' : '#5e966d',widths[j]*scale,0.065*scale);
     }
   }
-  b.box(x, h + 0.55, z, 0.8 * scale, 0.4 * scale, 0.8 * scale, '#90b77d');
+  b.levelZ = previousLevelZ;
+  b.levelY = previousLevelY;
 }
-function bench(b, x, z, rotation = 0) {
+function bench(b, x, z, rotation = 0, baseHeight = 0.07) {
+  const previousLevelZ = b.levelZ, previousLevelY = b.levelY;
+  b.levelZ ??= z;
+  b.levelY += baseHeight - 0.13;
   const put = (dx, y, dz, w, h, d, tone) => {
     const cs = Math.cos(rotation), sn = Math.sin(rotation);
     b.box(x + dx * cs + dz * sn, y, z + dz * cs - dx * sn, w, h, d, tone, {rotation});
@@ -160,18 +199,20 @@ function bench(b, x, z, rotation = 0) {
   for (let i = 0; i < 3; i++) put(-0.3 + i * 0.3, 0.65, 0, 0.22, 0.12, 1.8, C.woodLight);
   for (let i = 0; i < 2; i++) put(-0.43, 0.95 + i * 0.25, 0, 0.12, 0.18, 1.8, C.wood);
   for (const z1 of [-0.65, 0.65]) {
-    put(0, 0.38, z1, 0.72, 0.45, 0.12, C.iron);
+    put(0, 0.30, z1, 0.72, 0.61, 0.12, C.iron);
     put(-0.43, 0.77, z1, 0.12, 0.9, 0.12, C.iron);
   }
+  b.levelZ = previousLevelZ;
+  b.levelY = previousLevelY;
 }
 function lamp(b, x, z, side) {
-  b.box(x, 0.31, z, 0.42, 0.35, 0.42, C.iron);
+  b.box(x, 0.31, z, 0.42, 0.35, 0.42, C.iron, {slope: true});
   b.box(x, 2.1, z, 0.14, 3.8, 0.14, C.iron);
   b.box(x - side * 0.55, 3.98, z, 1.1, 0.14, 0.14, C.iron);
   b.box(x - side * 1.03, 3.86, z, 0.45, 0.21, 0.48, '#f0e1b6');
   b.box(x - side * 1.03, 4.0, z, 0.51, 0.1, 0.54, C.iron);
   // A little hanging pennant makes the neighbourhood feel inhabited.
-  b.box(x + side * 0.35, 2.85, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
+  b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
   b.box(x + side * 0.35, 3.32, z, 0.65, 0.08, 0.08, C.iron);
 }
 function fence(b, x, z, length, alongX = false, tone = '#e8d7b8') {
@@ -193,10 +234,12 @@ function trashBin(b, x, z) {
   b.box(x, 0.94, z + 0.3, 0.33, 0.14, 0.04, '#345b56');
   b.box(x, 0.7, z + 0.31, 0.2, 0.24, 0.04, '#cee0ba');
 }
-function bicycle(b, x, z, side = 1) {
+function bicycle(b, x, z, side = 1, baseHeight = 0.07) {
+  const previousLevelY = b.levelY;
+  b.levelY += baseHeight - 0.13;
   // Square wheels are an intentional little voxel flourish.
   for (const zz of [-0.55, 0.55]) {
-    b.box(x, 0.46, z + zz, 0.13, 0.66, 0.66, '#405b61');
+    b.box(x, 0.46, z + zz, 0.13, 0.66, 0.66, '#405b61', {slope: true});
     b.box(x + side * 0.07, 0.46, z + zz, 0.04, 0.45, 0.45, '#b8c0ac');
   }
   b.line(x, 0.45, z - 0.55, x, 0.95, z - 0.2, 0.1, '#d99770');
@@ -205,10 +248,15 @@ function bicycle(b, x, z, side = 1) {
   b.line(x, 0.45, z - 0.55, x, 0.5, z, 0.09, '#d99770');
   b.line(x, 0.5, z, x, 0.9, z + 0.22, 0.09, '#d99770');
   b.box(x, 1.03, z - 0.2, 0.27, 0.1, 0.26, '#586a69');
+  b.line(x,0.9,z+0.22,x,1.14,z+0.25,0.08,'#536d70',0.08,0.02);
   b.box(x, 1.14, z + 0.25, 0.48, 0.08, 0.08, '#536d70');
+  b.levelY = previousLevelY;
 }
-function table(b, x, z, r, umbrella = true) {
-  b.box(x, 0.65, z, 0.16, 1.1, 0.16, C.wood);
+function table(b, x, z, r, umbrella = true, baseHeight = 0.07) {
+  const previousLevelZ = b.levelZ, previousLevelY = b.levelY;
+  b.levelZ ??= z;
+  b.levelY += baseHeight - 0.1;
+  b.box(x, 0.50, z, 0.16, 1.14, 0.16, C.wood);
   b.box(x, 1.12, z, 1.32, 0.13, 1.32, C.woodLight);
   for (const d of [-1, 1]) {
     b.box(x + d * 1.05, 0.55, z, 0.58, 0.12, 0.58, '#cda27b');
@@ -224,15 +272,22 @@ function table(b, x, z, r, umbrella = true) {
     b.box(x, 3.2, z, 1.38, 0.17, 1.38, tone);
     b.box(x, 3.36, z, 0.65, 0.17, 0.65, '#f2e3bd');
   }
+  b.levelZ = previousLevelZ;
+  b.levelY = previousLevelY;
 }
 function marketStall(b, x, z, r, side = 1) {
   // An off-road produce cart with tiny fruit crates under a striped canopy.
+  const previousLevelZ = b.levelZ;
+  b.levelZ = z;
   const canopy = pick(r, ['#d48368', '#789d86', '#d4af64']);
   b.box(x, 0.72, z, 1.55, 1.0, 1.28, '#c59b73');
   b.box(x, 1.28, z, 1.76, 0.14, 1.45, '#e2c69b');
   for (const dz of [-0.57, 0.57]) {
-    b.box(x + side * 0.57, 0.38, z + dz, 0.13, 0.5, 0.5, '#526b65');
-    b.box(x + side * 0.66, 0.38, z + dz, 0.04, 0.25, 0.25, '#a4b3a0');
+    b.box(x, 0.32, z + dz, 1.65, 0.10, 0.10, C.iron, {slope: true});
+    for (const dx of [-1, 1]) {
+      b.box(x + dx * 0.81, 0.32, z + dz, 0.2, 0.5, 0.5, '#526b65', {slope: true});
+      b.box(x + dx * 0.92, 0.32, z + dz, 0.04, 0.25, 0.25, '#a4b3a0', {slope: true});
+    }
   }
   for (const dx of [-0.72, 0.72]) for (const dz of [-0.55, 0.55]) b.box(x + dx, 1.83, z + dz, 0.09, 1.17, 0.09, '#b09070');
   for (let i = 0; i < 7; i++) {
@@ -244,6 +299,7 @@ function marketStall(b, x, z, r, side = 1) {
     b.box(x - 0.5 + row * 0.5, 1.42, z, 0.45, 0.19, 0.96, '#a58a61');
     for (let k = 0; k < 4; k++) b.box(x - 0.5 + row * 0.5, 1.58, z - 0.32 + k * 0.22, 0.23, 0.21, 0.2, fruit[row]);
   }
+  b.levelZ = previousLevelZ;
 }
 function windowOnX(b, wallX, y, z, side, wide = 1.06, tall = 1.25) {
   b.box(wallX + side * 0.07, y, z, 0.13, tall + 0.24, wide + 0.2, '#f0e5ce');
@@ -273,13 +329,20 @@ function building(b, x, z, r, side, variant = 0) {
   const yy = 0.24;
   const shop = variant % 3 === 0;
   b.box(x, 0.11, z, w + 1.9, 0.2, d + 1.7, '#c9c5ac', {slope: true, flat: true});
+  // Keep the upright building and all its architectural details on one
+  // elevation. The pad follows the street, while the level plinth extends
+  // below the lowest ground point so no downhill foundation is suspended.
+  const previousLevelZ = b.levelZ;
+  b.levelZ = z;
   b.box(x, yy + h / 2, z, w, h, d, wall);
-  b.box(x, yy + 0.25, z, w + 0.14, 0.48, d + 0.14, '#dad2b7');
+  const plinthBottom = -ROAD_GRADE * (d + 0.14) / 2 - 0.1;
+  const plinthTop = yy + 0.49;
+  b.box(x, (plinthTop + plinthBottom) / 2, z, w + 0.14, plinthTop - plinthBottom, d + 0.14, '#dad2b7');
   b.box(x, yy + h - 0.14, z, w + 0.18, 0.18, d + 0.18, '#f4e1c2');
   if (floors === 2) b.box(x, yy + 2.55, z, w + 0.13, 0.14, d + 0.13, '#ead9be');
   for (let k = 0; k < 3; k++) {
     const wz = z + (k - 1) * d * 0.29;
-    windowOnX(b, front, yy + h - 1.1, wz, -side, 1.06, 1.14);
+    if (floors === 2 || (!shop && k !== 1)) windowOnX(b, front, yy + h - 1.1, wz, -side, 1.06, 1.14);
     if (!shop && floors === 2 && k !== 1) windowOnX(b, front, yy + 1.35, wz, -side, 0.95, 1.12);
   }
   for (const dx of [-w * 0.29, w * 0.29]) {
@@ -287,8 +350,8 @@ function building(b, x, z, r, side, variant = 0) {
     if (floors === 2) windowOnZ(b, x + dx, yy + 1.4, z + d / 2);
   }
   b.box(front - side * 0.1, yy + 1.12, z, 0.2, 2.15, 1.1, shop ? '#456f73' : '#7d9482');
-  b.box(front - side * 0.23, yy + 1.52, z, 0.04, 0.75, 0.75, '#a9c7bb');
-  b.box(front - side * 0.25, yy + 0.95, z + 0.36, 0.06, 0.1, 0.06, '#efd68e');
+  b.box(front - side * 0.20, yy + 1.52, z, 0.04, 0.75, 0.75, '#a9c7bb');
+  b.box(front - side * 0.22, yy + 0.95, z + 0.36, 0.06, 0.1, 0.06, '#efd68e');
   b.box(front - side * 0.4, yy + 0.05, z, 0.8, 0.18, 1.45, '#e5d6ba');
   b.box(front - side * 0.7, yy - 0.01, z, 0.6, 0.12, 1.8, '#dfcfb1');
   // Varied silhouettes: tiny stepped tile roofs or lived-in roof terraces.
@@ -315,33 +378,47 @@ function building(b, x, z, r, side, variant = 0) {
         }
       }
     }
-    b.box(x, yy + h + 1.35, z,
+    b.box(x, yy + h + 1.25, z,
       crossGable ? w + 0.75 : w * 0.13, 0.18,
       crossGable ? d * 0.13 : d + 0.75, tileLight);
     b.box(x + w * 0.28, yy + h + 0.85, z + d * 0.27, 0.65, 1.25, 0.7, '#d3b8a0');
     b.box(x + w * 0.28, yy + h + 1.5, z + d * 0.27, 0.85, 0.18, 0.9, '#ecd1b4');
     b.box(x + w * 0.28, yy + h + 1.6, z + d * 0.27, 0.43, 0.04, 0.48, '#7b7770');
-    // A little blue skylight gives light something to catch.
-    b.box(x - w * 0.25, yy + h + 0.8, z - d * 0.22, 1.1, 0.16, 1.4, '#e0cbb5');
-    b.box(x - w * 0.25, yy + h + 0.9, z - d * 0.22, 0.9, 0.08, 1.2, '#88adaf');
+    // Seat the skylight on the highest roof tier under its entire footprint
+    // rather than burying it inside higher stepped tiles.
+    const sx = -w * 0.30, sz = -d * 0.25;
+    let skylightTop = 0.225;
+    for (let i = 0; i < tiers; i++) {
+      const hw = (crossGable ? w + 0.65 : w + 0.8 - i * w / tiers) / 2;
+      const hd = (crossGable ? d + 0.8 - i * d / tiers : d + 0.65) / 2;
+      if (Math.abs(sx) - 0.55 <= hw && Math.abs(sz) - 0.7 <= hd) skylightTop = 0.225 + i * 0.24;
+    }
+    const mountTop = skylightTop + 0.10;
+    b.box(x + sx, yy + h + mountTop / 2, z + sz, 1.1, mountTop, 1.4, '#e0cbb5');
+    b.box(x + sx, yy + h + mountTop + 0.035, z + sz, 0.9, 0.08, 1.2, '#88adaf');
   } else {
     b.box(x, yy + h + 0.1, z, w + 0.5, 0.23, d + 0.5, '#d5ccb2');
     for (const dx of [-w / 2, w / 2]) b.box(x + dx, yy + h + 0.4, z, 0.18, 0.48, d + 0.2, '#f1dfc5');
     for (const dz of [-d / 2, d / 2]) b.box(x, yy + h + 0.4, z + dz, w, 0.48, 0.18, '#f1dfc5');
-    airConditioner(b, x + w * 0.26, yy + h + 0.23, z + d * 0.29);
-    airConditioner(b, x + w * 0.26, yy + h + 0.23, z + d * 0.12);
+    airConditioner(b, x + w * 0.26, yy + h + 0.21, z + d * 0.29);
+    airConditioner(b, x + w * 0.26, yy + h + 0.21, z + d * 0.12);
     if (variant % 8 === 1) {
       for (let i = 0; i < 2; i++) {
-        b.box(x - w * 0.21, yy + h + 0.35, z - d * 0.2 + i * 1.45, 1.85, 0.11, 1.15, '#507e8b');
-        for (let k = 0; k < 4; k++) b.box(x - w * 0.21 - 0.7 + k * 0.46, yy + h + 0.42, z - d * 0.2 + i * 1.45, 0.035, 0.02, 1.1, '#abc0b7');
+
+        const panelX = x - w * 0.21, panelZ = z - d * 0.2 + i * 1.45;
+        for (const dz of [-0.4, 0.4]) b.box(panelX, yy + h + 0.25, panelZ + dz, 1.65, 0.1, 0.1, C.iron);
+        b.box(panelX, yy + h + 0.34, panelZ, 1.85, 0.11, 1.15, '#507e8b');
+        for (let k = 0; k < 4; k++) b.box(panelX - 0.7 + k * 0.46, yy + h + 0.402, panelZ, 0.035, 0.02, 1.1, '#abc0b7');
       }
     } else {
       // Slatted pergola, striped deck chairs, and plants on a tiny roof terrace.
       const px = x - w * 0.2, pz = z - d * 0.1, py = yy + h + 0.24;
       b.box(px, py + 0.04, pz, 2.3, 0.08, 3.0, '#b99d78');
       for (const dx of [-1, 1]) for (const dz of [-1.3, 1.3]) b.box(px + dx, py + 0.87, pz + dz, 0.11, 1.74, 0.11, '#b79571');
+      for (const dx of [-1, 1]) b.box(px + dx, py + 1.72, pz, 0.15, 0.16, 2.85, '#b79571');
       for (let k = 0; k < 7; k++) b.box(px, py + 1.77, pz - 1.35 + k * 0.45, 2.5, 0.11, 0.18, '#d3b68b');
       for (const dx of [-0.55, 0.55]) {
+        for (const dz of [-0.2,0.8]) b.box(px + dx, py + 0.11, pz + dz, 0.44, 0.12, 0.12, '#b79571');
         b.box(px + dx, py + 0.2, pz + 0.3, 0.55, 0.14, 1.3, '#f1dec0');
         b.box(px + dx, py + 0.29, pz + 0.3, 0.24, 0.045, 1.23, '#d6947e');
         b.box(px + dx, py + 0.4, pz - 0.25, 0.55, 0.42, 0.13, '#f1dec0');
@@ -350,8 +427,8 @@ function building(b, x, z, r, side, variant = 0) {
     }
     planter(b, x - w * 0.35, z + d * 0.32, r, 0.65, yy + h + 0.23);
     // Roof access stairwell.
-    b.box(x + w * 0.26, yy + h + 0.73, z - d * 0.25, 1.4, 1.0, 1.7, wall);
-    b.box(x + w * 0.26, yy + h + 1.27, z - d * 0.25, 1.6, 0.12, 1.9, '#ede0c6');
+    b.box(x + w * 0.26, yy + h + 0.70, z - d * 0.25, 1.4, 1.0, 1.7, wall);
+    b.box(x + w * 0.26, yy + h + 1.24, z - d * 0.25, 1.6, 0.12, 1.9, '#ede0c6');
   }
   if (shop) {
     // Striped cloth awnings and big glazed storefronts.
@@ -361,25 +438,51 @@ function building(b, x, z, r, side, variant = 0) {
       b.box(front - side * 1.43, yy + 2.35, z - d * 0.38 + k * d * 0.095, 0.12, 0.26, d * 0.095, k % 2 ? '#f3e5c8' : awningColor);
     }
     for (const dz of [-d * 0.27, d * 0.27]) windowOnX(b, front, yy + 1.3, z + dz, -side, 1.7, 1.55);
-    b.box(front - side * 0.16, yy + 2.97, z, 0.15, 0.45, d * 0.68, '#6a8c7c');
-    for (let k = 0; k < 7; k++) b.box(front - side * 0.25, yy + 2.97, z - d * 0.24 + k * d * 0.08, 0.04, 0.19, d * 0.035, '#f5dfb4');
+    b.box(front - side * 1.50, yy + 2.35, z, 0.08, 0.25, d * 0.68, '#6a8c7c');
+    for (let k = 0; k < 7; k++) b.box(front - side * 1.55, yy + 2.35, z - d * 0.24 + k * d * 0.08, 0.04, 0.13, d * 0.035, '#f5dfb4');
+    b.levelZ = previousLevelZ; // Free-standing props follow the local ground.
     planter(b, front - side * 1.2, z - d * 0.44, r, 0.6);
     planter(b, front - side * 1.2, z + d * 0.44, r, 0.6);
     // Café sandwich board.
-    b.box(front - side * 1.6, 0.65, z + 2.3, 0.19, 1.0, 0.72, '#b99572');
-    b.box(front - side * 1.72, 0.68, z + 2.3, 0.03, 0.75, 0.51, '#52716a');
-    b.box(front - side * 1.75, 0.82, z + 2.3, 0.02, 0.045, 0.34, '#e9e2bb');
-    b.box(front - side * 1.75, 0.66, z + 2.3, 0.02, 0.035, 0.26, '#e9e2bb');
+    b.box(front - side * 1.6, 0.585, z + 2.3, 0.19, 1.13, 0.72, '#b99572');
+    b.box(front - side * 1.70, 0.68, z + 2.3, 0.03, 0.75, 0.51, '#52716a');
+    b.box(front - side * 1.72, 0.82, z + 2.3, 0.02, 0.045, 0.34, '#e9e2bb');
+    b.box(front - side * 1.72, 0.66, z + 2.3, 0.02, 0.035, 0.26, '#e9e2bb');
   } else {
+    b.levelZ = previousLevelZ;
     planter(b, front - side * 0.7, z - 1.15, r, 0.68);
     planter(b, front - side * 0.7, z + 1.15, r, 0.68);
+    b.levelZ = z;
     if (floors === 2 && r() < 0.5) {
       b.box(front - side * 0.5, yy + 2.75, z, 1.1, 0.15, 2.8, '#e7d6b7');
       for (let k = 0; k < 7; k++) b.box(front - side * 0.95, yy + 3.15, z - 1.2 + k * 0.4, 0.06, 0.72, 0.06, '#7c9786');
       b.box(front - side * 0.95, yy + 3.52, z, 0.08, 0.07, 2.8, '#7c9786');
     }
   }
+  b.levelZ = previousLevelZ;
   return {w, d, h, front};
+}
+
+// QA/modeling interface: return the unmerged primitives for the same
+// assemblies used by the city. Callers own and must dispose these geometries.
+export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1} = {}) {
+  const b = new Batch(0), r = rng(seed);
+  let surfaceHeight = 0.07;
+  switch (kind) {
+    case 'building': building(b,side*15,18,r,side,variant); break;
+    case 'palm': surfaceHeight=0.195; palm(b,40.3,18,r,0.95); break;
+    case 'bench': surfaceHeight=0.195; bench(b,38.2,18,0,surfaceHeight); break;
+    case 'bicycle': bicycle(b,side*10.2,18,side,surfaceHeight); break;
+    case 'market': marketStall(b,side*11.1,18,r,side); break;
+    case 'table': surfaceHeight=0.17; table(b,side*17,18,r,true,surfaceHeight); break;
+    case 'tree': surfaceHeight=0.455; tree(b,side*STREET_TREE_X,18,r,STREET_TREE_SCALE,false,surfaceHeight); break;
+    case 'planter': planter(b,side*10.3,18,r,0.45); break;
+    case 'lamp': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; lamp(b,side*STREET_FURNITURE_X,18,side); break;
+    case 'trash': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; trashBin(b,side*8.7,18); break;
+    case 'hydrant': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; hydrant(b,side*STREET_FURNITURE_X,18); break;
+    default: throw new Error('Unknown city geometry sample: '+kind);
+  }
+  return {parts:[...b.solid,...b.flat],surfaceHeight};
 }
 
 function makeBlock(index, material, flatMaterial) {
@@ -387,37 +490,41 @@ function makeBlock(index, material, flatMaterial) {
   const b = new Batch(index * BLOCK);
   // Broad ground slab and subtle mosaic lawn. The sloping geometry meets
   // exactly across chunk seams; architecture remains individually upright.
-  b.box(0, -0.46, 18, 138, 0.85, BLOCK, C.grass, {slope: true, flat: true});
+  // Stop the land at the seawall (X=41.5). A full-width slab would cover
+  // the lower beach and ocean, regardless of their materials or lighting.
+  b.box(-13.75, -0.46, 18, 110.5, 0.85, BLOCK, C.grass, {slope: true, flat: true});
   for (const side of [-1, 1]) {
     b.box(side * 21, 0.035, 18, 23.3, 0.07, BLOCK, '#b4c28d', {slope: true, flat: true});
-    b.box(side * 7.85, 0.15, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
+    b.box(side * 7.85, SIDEWALK_SURFACE_HEIGHT - 0.125, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
     b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
     // Fine paving joints, not a large checkerboard texture.
-    for (let z = 0; z < BLOCK; z += 1.2) b.box(side * 7.9, 0.283, z, 2.5, 0.012, 0.024, '#babda7', {slope: true, flat: true});
-    b.box(side * 7.82, 0.284, 18, 0.023, 0.013, BLOCK, '#bebea8', {slope: true, flat: true});
+    for (let z = 0; z < BLOCK; z += 1.2) b.surface(side * 7.9, SIDEWALK_SURFACE_HEIGHT + 0.006, z, 2.5, 0.024, '#babda7');
+    b.surface(side * 7.82, SIDEWALK_SURFACE_HEIGHT + 0.009, 18, 0.023, BLOCK, '#bebea8');
   }
-  b.box(0, -0.01, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
+  b.box(0, ROAD_SURFACE_HEIGHT - 0.08, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
   // Narrow gutters anchor the street in the miniature world.
   for (const side of [-1, 1]) {
-    b.box(side * 6.2, 0.077, 18, 0.32, 0.015, BLOCK, C.roadDark, {slope: true, flat: true});
-    b.box(side * 5.82, 0.085, 18, 0.08, 0.018, BLOCK, '#d7d7c0', {slope: true, flat: true});
+    b.surface(side * 6.2, ROAD_SURFACE_HEIGHT + 0.005, 18, 0.32, BLOCK, C.roadDark);
+    b.surface(side * 5.82, ROAD_SURFACE_HEIGHT + 0.012, 18, 0.08, BLOCK, '#d7d7c0');
     for (let z = 3; z < BLOCK; z += 15) {
-      b.box(side * 6.15, 0.09, z, 0.42, 0.02, 0.65, '#536b73', {slope: true, flat: true});
-      for (let i = 0; i < 4; i++) b.box(side * 6.15, 0.105, z - 0.23 + i * 0.15, 0.35, 0.012, 0.045, '#95a29b', {slope: true, flat: true});
+      b.surface(side * 6.15, ROAD_SURFACE_HEIGHT + 0.014, z, 0.42, 0.65, '#536b73');
+      for (let i = 0; i < 4; i++) b.surface(side * 6.15, ROAD_SURFACE_HEIGHT + 0.018, z - 0.23 + i * 0.15, 0.35, 0.045, '#95a29b');
     }
   }
   for (let z = 0; z < BLOCK; z += 6) {
-    b.box(-0.12, 0.085, z + 1.5, 0.10, 0.025, 2.65, '#e5c991', {slope: true, flat: true});
-    b.box(0.12, 0.085, z + 1.5, 0.10, 0.025, 2.65, '#e5c991', {slope: true, flat: true});
+    b.surface(-0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991');
+    b.surface(0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991');
   }
   for (let i = 0; i < 135; i++) {
     const x = between(r, -5.6, 5.6), z = between(r, 0.1, 35.9);
-    b.box(x, 0.082, z, between(r, 0.025, 0.09), 0.008, between(r, 0.04, 0.13), r() > 0.4 ? C.roadLight : C.roadDark, {slope: true, flat: true});
+    const width = between(r, 0.025, 0.09), depth = between(r, 0.04, 0.13);
+    const light = r() > 0.4;
+    b.surface(x, ROAD_SURFACE_HEIGHT + (light ? 0.006 : 0.003), z, width, depth, light ? C.roadLight : C.roadDark);
   }
   // A regularly spaced, quiet pedestrian crossing.
   if ((index % 3 + 3) % 3 === 1) {
-    for (let x = -5.2; x < 5.7; x += 1.05) b.box(x, 0.11, 1.8, 0.64, 0.03, 2.4, '#eae4cb', {slope: true, flat: true});
+    for (let x = -5.2; x < 5.7; x += 1.05) b.surface(x, ROAD_SURFACE_HEIGHT + 0.020, 1.8, 0.64, 2.4, '#eae4cb');
     for (const side of [-1, 1]) {
       b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
       b.box(side * 7.0, 1.35, 4.0, 0.09, 2.5, 0.09, C.iron);
@@ -436,12 +543,12 @@ function makeBlock(index, material, flatMaterial) {
         b.box(side * 13.1, 0.2, z, 7.7, 0.12, 1.4, '#e3d5b5', {slope: true, flat: true});
         tree(b, side * 16.4, z - 2.6, r, 1.0, true);
         tree(b, side * 12.8, z + 3.1, r, 0.82);
-        bench(b, side * 13, z + 1.7, side < 0 ? Math.PI : 0);
-        table(b, side * 17, z + 2.5, r, true);
-        for (let i = 0; i < 12; i++) flower(b, side * between(r, 10.2, 18.4), z + between(r, -4, 4), r, 0.2);
+        bench(b, side * 13, z + 1.7, side < 0 ? Math.PI : 0, 0.17);
+        table(b, side * 17, z + 2.5, r, true, 0.17);
+        for (let i = 0; i < 12; i++) flower(b, side * between(r, 10.2, 18.4), z + between(r, -4, 4), r, 0.17);
       } else {
         const house = building(b, x, z, r, side, variation);
-        if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side);
+        if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side, 10.2 >= Math.abs(house.front) - 0.95 ? 0.21 : 0.07);
         if (variation === 0 || variation === 6) marketStall(b, side * 11.1, z + 5.35, r, side);
         if (variation % 3 === 0) table(b, side * 20.7, z + 0.6, r, true);
         fence(b, side * 19.2, z, 8.8, false);
@@ -449,11 +556,13 @@ function makeBlock(index, material, flatMaterial) {
       // Street tree in a tiled planter, deliberately beside rather than over the
       // racing line. Its canopy becomes a readable repeating rhythm overhead.
       const tz = z + 4.8;
-      b.box(side * 8.0, 0.31, tz, 1.25, 0.2, 1.35, '#ddd2b3');
-      b.box(side * 8.0, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470');
-      tree(b, side * 8.0, tz, r, 0.73, variation === 6);
-      if (k !== 1) lamp(b, side * 7.0, z - 2.6, side);
-      if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * 6.98, z - 3.0); }
+      // Put fixtures on the outer edge, with a solid sloped planter base
+      // and a trunk seated on its soil. Leave the curb-side walking path free.
+      b.box(side * STREET_TREE_X, 0.225, tz, 1.25, 0.37, 1.35, '#ddd2b3', {slope: true});
+      b.box(side * STREET_TREE_X, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470', {slope: true});
+      tree(b, side * STREET_TREE_X, tz, r, STREET_TREE_SCALE, variation === 6, 0.455);
+      if (k !== 1) lamp(b, side * STREET_FURNITURE_X, z - 2.6, side);
+      if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * STREET_FURNITURE_X, z - 3.0); }
       // A parallel second row of homes and cottage gardens.
       const rearX = side * between(r, 25.8, 26.8);
       if (variation === 2 || variation === 8) {
@@ -472,8 +581,8 @@ function makeBlock(index, material, flatMaterial) {
       for (let i = 0; i < 5; i++) flower(b, side * between(r, 19.8, 22.5), z + between(r, -4, 4), r);
     }
     // Service lane and ornamental roadside hedges.
-    b.box(side * 33.7, 0.045, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
-    for (let z = 1; z < BLOCK; z += 4) b.box(side * 33.7, 0.11, z, 0.08, 0.015, 1.15, '#d6d8bb', {slope: true, flat: true});
+    b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
+    for (let z = 1; z < BLOCK; z += 4) b.surface(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT + 0.006, z, 0.08, 1.15, '#d6d8bb');
     b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
   }
   // On the seaward side, a little promenade and luminous turquoise water.
@@ -482,13 +591,13 @@ function makeBlock(index, material, flatMaterial) {
   b.box(43.7, -0.4, 18, 1.8, 0.45, BLOCK, '#e2c99e', {slope: true, flat: true});
   b.box(56.8, -0.68, 18, 25.5, 0.15, BLOCK, '#80b6b2', {slope: true, flat: true});
   b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#a2c7bc', {slope: true, flat: true});
-  b.box(46.6, -0.66, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
-  for (let i = 0; i < 35; i++) b.box(between(r, 45.5, 68), -0.578, between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.015, 0.09, i % 3 ? '#abd1c6' : '#c9dfca', {slope: true, flat: true});
+  b.box(46.6, -0.623, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
+  for (let i = 0; i < 35; i++) b.surface(between(r, 45.5, 68), -0.588 + (i % 3 ? 0 : 0.003), between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.09, i % 3 ? '#abd1c6' : '#c9dfca');
   for (let z = 4; z < BLOCK; z += 10) {
     palm(b, 40.3, z, r, 0.95);
-    bench(b, 38.2, z + 2.3, 0);
-    b.box(41.4, 0.65, z + 4, 0.14, 1.0, 0.14, '#a9b3a0');
+    bench(b, 38.2, z + 2.3, 0, 0.195);
   }
+  for (let z = 3; z < BLOCK; z += 10) b.box(41.4, 0.65, z, 0.14, 1.0, 0.14, '#a9b3a0');
   b.box(41.4, 1.13, 18, 0.08, 0.1, BLOCK, '#b5c0aa', {slope: true});
   // The inland edge is a terraced, tree-filled park, not empty background.
   b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#a6bb7d', {slope: true, flat: true});
@@ -497,8 +606,8 @@ function makeBlock(index, material, flatMaterial) {
     tree(b, -44.3 + between(r, -2, 2), z, r, between(r, 0.95, 1.3), r() < 0.25);
     tree(b, -53 + between(r, -2, 2), z + 3, r, between(r, 1.1, 1.45), r() < 0.25);
     shrub(b, -40.5, z + 2.7, r, 0.9);
-    bench(b, -40.5, z + 5.2, Math.PI);
-    for (let i = 0; i < 6; i++) flower(b, between(r, -50, -42), z + between(r, -3, 3), r, 0.15);
+    bench(b, -40.5, z + 5.2, Math.PI, 0.11);
+    for (let i = 0; i < 6; i++) flower(b, between(r, -50, -42), z + between(r, -3, 3), r, 0.11);
   }
   // Garden paths and low retaining walls close the composition on both sides.
   for (let z = 0; z < BLOCK; z += 18) {
@@ -527,20 +636,24 @@ export class CityWorld {
     const current = Math.floor(playerZ / BLOCK);
     if (current === this.lastIndex) return;
     this.lastIndex = current;
-    const available = [];
+    const poolSize = this.behind + this.ahead + 1;
+    const slot = (index) => ((index % poolSize) + poolSize) % poolSize;
+    const available = new Map();
     for (const [index, group] of this.blocks) {
       if (index >= current - this.behind && index <= current + this.ahead) continue;
-      available.push(group);
+      available.set(slot(index), group);
       this.blocks.delete(index);
     }
     for (let index = current - this.behind; index <= current + this.ahead; index++) {
       if (this.blocks.has(index)) continue;
-      let block = available.pop();
+      let block = available.get(slot(index));
       if (block) {
-        // Recycle complete neighbourhoods without allocations or gameplay hitches.
-        block.position.z = index * BLOCK;
-        block.position.y = groundHeight((index - block.userData.originalBlockIndex) * BLOCK);
+        // Assign stable pool slots even after skips, backwards seeks or a
+        // restart. Geometry is local to each block, so translating both axes
+        // restores the exact grade without accumulating offsets.
+        block.position.set(0, groundHeight(index * BLOCK), index * BLOCK);
         block.userData.blockIndex = index;
+        block.name = `Sunnyvale block ${index}`;
       } else {
         block = makeBlock(index, this.material, this.flatMaterial);
         this.scene.add(block);

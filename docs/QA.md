@@ -17,3 +17,47 @@ The second rendered image confirmed those changes and retained the requested ext
 Hands-on browser playtesting was attempted but could not reach the game: the managed local preview relay was unavailable, and the hosted game was created private, requiring a ChatGPT sign-in absent from the test browser. The current code has not been claimed to pass an actual keyboard/touch/controller browser playtest. Public access was requested from the user so that verification can continue without changing the audience unilaterally.
 
 The GitHub pull request remains a draft to make that remaining verification limit explicit. Mobile controls and gamepad input are implemented; physical devices have not been tested in this session.
+
+## Geometry QA follow-up
+
+The geometry follow-up shares the road grade, actor ground planes, ramp footprint, and vertical obstacle clearances between the renderer and simulation. It also exposes the coastline, makes building foundations continuous with the sloped terrain, levels attached facade/roof details, lowers the disconnected roof ridge, and recycles the fallback plane along the endless course.
+
+New regression tests cover the full ramp deck/lip, lateral ramp exits, descending ramp landings, car and cone clearance, finite actor geometry, car ground contact, ramp raycast alignment, and coastline/road seams after block recycling.
+
+The horizontal obstacle hitboxes remain intentionally forgiving. The test suite is runnable with `npm test`; a live WebGL screenshot/playtest and the Three.js-dependent tests still need verification in an environment with the dependencies installed.
+
+## Second geometry QA pass
+
+Executed the original 20 test bodies using the exact Three.js r180 core and BufferGeometryUtils source, with ES module imports adapted to the isolated JavaScript runtime and equivalent basic assertions. All passed. This provides genuine mesh/raycast coverage even though npm installation and a live WebGL browser remain unavailable locally.
+
+The second pass prevents riders from stepping through the side of an elevated ramp, clears street furniture and tree crowns away from the driving and walking corridors, seats tree trunks on planter soil, separates the dog from its owner, and stores all city meshes in block-local coordinates. Pool slots are assigned deterministically so skipping blocks and restarting restore the same neighborhoods.
+
+All 25 test bodies (19 simulation, 6 mesh) passed in the same runtime using Three.js r180, including the new sidewalk-corridor and multi-block-seek regressions. The Geometry QA workflow runs the canonical Node test runner and Vite build on pull requests. A live WebGL screenshot and browser playthrough remain unverified; do not equate headless mesh checks with a rendered visual pass.
+
+## Third geometry QA pass: mesh construction
+
+GitHub Actions run 46866254125 passed the second-pass canonical `npm ci`, `npm test` and Vite build. This pass fixes connected palm beams and trunk caps, unsupported pergola slats, roof-mounted skylights, storefront overlaps, bicycle steering stems, cart wheel placement, and floating or misaligned street props. Tree crowns now emit only exposed column faces instead of overlapping boxes. The rider's shoe and deck pivots are independent; crouching keeps the soles planted and wheel contact is corrected for steering lean. Kickflips use a deck-centered pivot and lift the feet above the rotating board.
+
+Measured using identical six-block initial world seeds and actual Three.js r180 geometry: 283,176 to 278,516 triangles (1.6% reduction), 566,352 to 557,032 vertices, with 12 world batches. New tests check exterior face counts, raycast crossing, beam joint overlap, skater wheel support, crouch and flip transforms, and winding/degeneracy of generated city and actor triangles.
+
+All 30 test bodies passed against Three.js r180 in the adapted runtime. Canonical CI for this commit and rendered WebGL screenshots must still be checked; mesh checks do not prove visual appearance.
+
+## Fourth geometry QA pass: surface budgets and browser fixtures
+
+GitHub Actions run 46868403652 passed the third-pass canonical test and production build. This pass replaces road markings, pavement seams, road flecks, drain markings, petals, and water highlights with slope-aligned two-triangle surfaces instead of twelve-triangle boxes. Distinct decal heights keep paint and grain from sharing a plane. Solid terrain slabs, curb faces and building pads retain their thickness.
+
+The six initial blocks now contain 258,876 triangles and 517,752 vertices in 12 batches, down 7.1% in triangles from the third pass. All 32 test bodies passed in the adapted r180 runtime; budget and decal winding/raycast checks were added.
+
+The workflow also includes a software-WebGL Chromium capture job. The dev-only `tests/geometry-preview.html` fixtures capture the overview, ramp deck, kickflip, roof, waterfront, street and recycled distant world; the same script exercises the desktop and mobile game UI. A nonblank image/color-contrast check catches failed rendering but does not replace a human review of the screenshot artifact. Browser results are pending until GitHub Actions reports a completed run.
+
+CI run 46869158565: the 32 canonical tests and Vite build passed. Chromium installation failed on the then-current Ubuntu 26.04 default runner, before the browser script executed. The capture job now explicitly targets Ubuntu 24.04, supported by Playwright 1.56.1.
+
+## Assembly connectivity QA
+
+An unmerged-primitive audit exposed detached solar-panel mounts and grid lines, roof-access stairwell caps, chalkboard faces/lettering, and lamp pennants. The parts now overlap their intended supports instead of hanging in the air. The geometry sample interface reuses the exact city builders, allowing the regression to inspect 72 building configurations (12 variants, three seeds, two street sides) and 20 prop configurations. The bounding-box connectivity check is conservative: it detects separated assemblies, not all possible triangle intersections.
+
+All 34 test bodies passed against Three.js r180 in the adapted runtime. The six-block city now uses 259,308 triangles and 518,616 vertices, including the newly added solar-panel supports.
+
+## Browser smoke-test follow-up
+
+Run 46869923889 passed all 34 canonical tests, the production build, and all seven deterministic geometry captures. It timed out on the desktop distance HUD. The FPS meter previously reset the very same frame counter used for HUD updates, which starves the display below five frames per reporting window. The independent wall-clock FrameMeter now refreshes telemetry even on very slow software-WebGL frames. New tests cover sub-5-FPS starvation, normal 60 FPS cadence, simulation distance under slow frames, and reset behavior. Both desktop and mobile smoke tests require actual displayed movement; failures now preserve the UI state, browser errors and a screenshot. Canonical CI verification remains required.

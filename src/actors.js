@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR_WHEEL_BOTTOM, RAMP, ROAD_GRADE, SKATER_DECK_PIVOT, SKATER_SHOE_DATUM } from './geometry.js';
 
 // The little sculptures are built from individually coloured voxels, then
 // batched. A car, including every hubcap and headlamp, is a single draw call.
@@ -71,23 +72,30 @@ export function createSkater(colour = '#e98066') {
     }
     for (const x of [-0.13, 0.13]) deck.box(x, 0.307, z, 0.025, 0.012, 0.025, '#c9d5cf');
   }
-  board.add(deck.finish());
+  const boardMesh = deck.finish();
+  boardMesh.geometry.translate(0, -SKATER_DECK_PIVOT, 0);
+  board.position.y = SKATER_DECK_PIVOT;
+  board.add(boardMesh);
   root.add(board);
 
   const body = new THREE.Group();
   body.name = 'Skater body';
-  body.position.y = 0.31;
+  body.position.y = SKATER_SHOE_DATUM;
+  const feet = new THREE.Group();
+  feet.name = 'Skater shoes';
+  feet.position.y = SKATER_SHOE_DATUM;
+  const shoes = builder();
   const b = builder();
   // A sideways stance, sock stripes, white toe caps and bright little laces.
   for (const [x, z] of [[-0.08, -0.34], [0.07, 0.34]]) {
-    b.box(x + 0.055, 0.095, z, 0.4, 0.17, 0.24, '#f8f3e5', 0, 0.13);
-    b.box(x + 0.055, 0.025, z, 0.42, 0.045, 0.26, '#e0d4bd', 0, 0.13);
+    shoes.box(x + 0.055, 0.095, z, 0.4, 0.17, 0.24, '#f8f3e5', 0, 0.13);
+    shoes.box(x + 0.055, 0.025, z, 0.42, 0.045, 0.26, '#e0d4bd', 0, 0.13);
     b.box(x + 0.05, 0.185, z, 0.15, 0.15, 0.17, '#fff8df');
     b.box(x + 0.05, 0.23, z, 0.157, 0.035, 0.177, '#e47760');
     b.box(x + 0.04, 0.335, z, 0.18, 0.16, 0.19, '#dca777');
     b.box(x + 0.04, 0.46, z, 0.24, 0.22, 0.29, '#2e797e');
-    b.box(x - 0.01, 0.187, z - 0.045, 0.14, 0.018, 0.025, '#a7b5af');
-    b.box(x - 0.01, 0.187, z + 0.025, 0.14, 0.018, 0.025, '#a7b5af');
+    shoes.box(x - 0.01, 0.187, z - 0.045, 0.14, 0.018, 0.025, '#a7b5af');
+    shoes.box(x - 0.01, 0.187, z + 0.025, 0.14, 0.018, 0.025, '#a7b5af');
   }
   b.box(0.01, 0.55, 0, 0.44, 0.27, 0.66, '#378e8c');
   b.box(0, 0.79, 0, 0.62, 0.4, 0.55, colour);
@@ -137,9 +145,26 @@ export function createSkater(colour = '#e98066') {
     body.add(arm);
     arms.push(arm);
   }
-  root.add(body);
-  root.userData = { board, body, head, leftArm: arms[0], rightArm: arms[1], arms };
+  feet.add(shoes.finish());
+  root.add(feet, body);
+  root.userData = { board, body, feet, head, leftArm: arms[0], rightArm: arms[1], arms };
   return root;
+}
+
+/** Keep the shoes planted when crouching and rotate flips around the deck. */
+export function poseSkater(root, { pitch = 0, lean = 0, tuck = false, brake = false,
+    landing = 0, flipProgress = 0 } = {}) {
+  const {board, body, feet} = root.userData;
+  root.rotation.set(pitch, lean * 0.36, -lean * 0.13);
+  const progress = THREE.MathUtils.clamp(flipProgress, 0, 1);
+  const angle = progress * Math.PI * 2;
+  // The deck and wheels sweep up toward the feet during a flip. Lift the
+  // shoes and rider over that envelope instead of rotating through them.
+  const lift = 0.36 * Math.abs(Math.sin(angle)) + 0.17 * Math.sin(Math.PI * progress);
+  board.rotation.z = angle;
+  feet.position.y = SKATER_SHOE_DATUM + lift;
+  body.position.y = SKATER_SHOE_DATUM + lift;
+  body.scale.y = Math.max(0.76, 1 - (tuck ? 0.16 : 0) - (brake ? 0.10 : 0) - landing * 0.12);
 }
 
 export function createCar(colour = '#ebbd65', variant = 0) {
@@ -223,9 +248,14 @@ export function createCar(colour = '#ebbd65', variant = 0) {
       b.box(-0.26, 1.538, -0.23, 0.035, 0.01, 0.68, '#9abbb3');
     }
   }
-  root.add(b.finish());
-  root.userData.halfWidth = 1.05;
-  root.userData.halfLength = 1.83;
+  const mesh = b.finish();
+  // Zero the tire contact plane so the scene can place the car on the road.
+  mesh.geometry.translate(0, -CAR_WHEEL_BOTTOM, 0);
+  mesh.geometry.computeBoundingBox();
+  const { min, max } = mesh.geometry.boundingBox;
+  root.add(mesh);
+  root.userData.halfWidth = Math.max(-min.x, max.x);
+  root.userData.halfLength = Math.max(-min.z, max.z);
   return root;
 }
 
@@ -256,10 +286,11 @@ export function createRamp() {
   const root = new THREE.Group();
   root.name = 'Hand-built neighborhood kicker';
   const b = builder();
-  const angle = -Math.atan(1.08 / 4);
-  b.geometry(wedgeGeometry(2.65, 4, 1.08), '#b27e4d');
-  b.geometry(wedgeGeometry(0.1, 4, 1.11, -1.35), '#398d8a');
-  b.geometry(wedgeGeometry(0.1, 4, 1.11, 1.35), '#398d8a');
+  const length = RAMP.halfLength * 2;
+  const angle = -Math.atan(RAMP.rise / length);
+  b.geometry(wedgeGeometry(2.65, length, RAMP.rise), '#b27e4d');
+  b.geometry(wedgeGeometry(0.1, length, RAMP.rise + 0.03, -RAMP.halfWidth + 0.05), '#398d8a');
+  b.geometry(wedgeGeometry(0.1, length, RAMP.rise + 0.03, RAMP.halfWidth - 0.05), '#398d8a');
   for (let i = 0; i < 16; i++) {
     const z = -1.88 + i * 0.25;
     const y = (z + 2) * 0.27 + 0.028;
@@ -280,8 +311,17 @@ export function createRamp() {
     b.box(side * 1.405, 0.36, 0.7, 0.025, 0.17, 1.36, '#64b7a6', -0.35);
     b.box(side * 1.405, 0.67, 1.36, 0.025, 0.18, 0.5, '#f1d487');
   }
-  root.add(b.finish());
-  root.userData = { halfWidth: 1.4, halfLength: 2, launchHeight: 1.08 };
+  const mesh = b.finish();
+  // Shear the ramp to the road grade instead of pitching it: pitching moves
+  // the elevated lip forward, invalidating the simulation's horizontal Z.
+  mesh.geometry.applyMatrix4(new THREE.Matrix4().set(
+    1, 0, 0, 0,
+    0, 1, -ROAD_GRADE, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ));
+  root.add(mesh);
+  root.userData = { halfWidth: RAMP.halfWidth, halfLength: RAMP.halfLength, launchHeight: RAMP.rise + RAMP.deckOffset };
   return root;
 }
 

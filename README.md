@@ -88,13 +88,16 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 | File | Responsibility |
 | --- | --- |
 | `src/game.js` | Renderer-independent simulation, seeded generation, skating physics, collisions, tricks, scoring, and run states |
+| `src/geometry.js` | Shared geometry dimensions, road grade, actor ground heights, ramp deck and clearance contracts |
 | `src/world.js` | Recycled voxel neighborhood chunks, buildings, vegetation, street furniture, parks, and waterfront |
 | `src/actors.js` | Skater, vehicle variants, wooden ramps, sun coins, and instanced particles |
+| `src/mesh.js` | Connected beams and exposed-face voxel column mesh construction |
 | `src/scene.js` | Three.js scene, overhead camera, lighting, postprocessing, model animation, and quality presets |
 | `src/audio.js` | Gesture-unlocked procedural music, ambience, event sounds, and audio lifecycle |
 | `src/main.js` | Input, gamepad and touch support, UI state, modals, settings, and local records |
 | `src/style.css` | Responsive interface, menus, HUD, controls, and interaction styling |
 | `tests/game.test.js` | Simulation regression tests using Node's built-in test runner |
+| `tests/geometry.test.js` | Three.js mesh bounds, raycast alignment, walkable corridors, and world recycling regression tests |
 | `index.html` | Application structure and accessible interface controls |
 | `vite.config.js` | Development and production configuration, including relative asset paths |
 
@@ -102,7 +105,7 @@ The simulation uses metres and seconds, with **+Z pointing downhill**. Rendering
 
 ## Verification
 
-The twelve automated simulation tests cover:
+Automated simulation and mesh tests cover:
 
 - Seeded reset and replay consistency, pause/resume behavior, and frozen end-of-run state.
 - Ramp ascent, automatic launch, landing rewards, edge-triggered ollies, and one kickflip per airtime.
@@ -110,6 +113,10 @@ The twelve automated simulation tests cover:
 - Airborne vehicle clearance and single-award near misses.
 - Steering boundaries, braking, tuck speed limits, and invalid or stalled frame times.
 - Long-run generation over several kilometres, bounded object counts, and available routes through traffic.
+- Ramp side-entry and landing continuity, actor grounding, road and ocean raycasts, unobstructed walking corridors, and deterministic block recycling.
+- Mesh face winding and degeneracy, canopy hidden-face culling, connected beams, deck-centered flips, and wheel contact under lean.
+
+The Geometry QA workflow runs the tests and production build on pull requests. Its separate Chromium job uploads geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots` artifact. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene.
 
 For browser verification, check both a wide desktop view and a narrow touch layout, play through ramps and traffic, open and close each modal, switch all quality presets, test mute and pause behavior, and confirm that a finished run updates the saved personal best. Automated simulation tests do not replace visual inspection or a playthrough.
 

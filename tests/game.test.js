@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CONFIG, SkateGame } from '../src/game.js';
+import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight, carClearanceHeight, CONE_CLEARANCE_HEIGHT } from '../src/geometry.js';
 
 function advance(game, seconds, input = {}) {
   for (let elapsed = 0; elapsed < seconds - 1e-9; elapsed += 1 / 60) {
@@ -183,4 +184,109 @@ test('invalid or stalled frame times never teleport the rider', () => {
   assert.equal(game.state.z, 0);
   game.update(90);
   assert.ok(game.state.z > 0 && game.state.z < 1.5);
+});
+
+test('ramp support follows the full deck and launches only at the real lip', () => {
+  const { game, events } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+  game.state.z = 6.45;
+  game.update(1 / 90);
+  assert.equal(game.state.grounded, true, 'old launch point must still be grounded');
+  assert.equal(game.state.ramps, 0);
+  assert.ok(Math.abs(game.state.y - rampDeckHeight(game.state.z - 5)) < 1e-9);
+  assert.equal(game.state.surfacePitch, RAMP_SURFACE_ANGLE);
+  while (game.state.z < 7.01) game.update(1 / 90);
+  assert.equal(game.state.ramps, 1);
+  assert.equal(game.state.grounded, false);
+  assert.ok(game.state.y >= rampDeckHeight(RAMP.halfLength));
+  assert.equal(game.state.surfacePitch, ROAD_ANGLE);
+  assert.equal(events.filter((e) => e.type === 'ramp').length, 1);
+});
+
+test('steering off an elevated ramp preserves height and does not award an ollie', () => {
+  const { game, events } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+  game.state.x = RAMP.halfWidth - 0.02;
+  game.state.z = 5;
+  game.state.velocityX = 8;
+  game.state.y = rampDeckHeight(0);
+  const startY = game.state.y;
+  game.update(1 / 90, { steer: 1 });
+  assert.equal(game.state.grounded, false);
+  assert.equal(game.state.y, startY);
+  advance(game, 0.7, { steer: 1 });
+  assert.equal(game.state.grounded, true);
+  assert.equal(game.state.y, 0);
+  assert.equal(game.state.ramps, 0);
+  assert.equal(events.filter((e) => e.type === 'land').length, 0);
+});
+
+test('a descending rider can land on the ramp deck rather than through it', () => {
+  const { game, events } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+  game.state.z = 4.7;
+  game.state.grounded = false;
+  game.state.y = rampDeckHeight(-0.3) + 0.025;
+  game.state.vy = -2;
+  game.update(1 / 90);
+  assert.equal(game.state.grounded, true);
+  assert.ok(Math.abs(game.state.y - rampDeckHeight(game.state.z - 5)) < 1e-9);
+  assert.equal(game.state.surfacePitch, RAMP_SURFACE_ANGLE);
+  assert.equal(events.filter((e) => e.type === 'ramp').length, 0);
+});
+
+test('vehicle roof variants and full cone height determine vertical clearance', () => {
+  function livesAfter(type, variant, y) {
+    const { game } = isolatedGame([{ id: 1, type, x: 0, z: 0.5, speed: 0, variant }]);
+    game.state.grounded = false;
+    game.state.y = y;
+    game.state.vy = 0;
+    game.update(1 / 90);
+    return game.state.lives;
+  }
+  assert.equal(livesAfter('car', 0, 1.6), 3);
+  assert.equal(livesAfter('car', 1, 1.6), 2);
+  assert.equal(livesAfter('car', 2, 1.6), 2);
+  assert.equal(livesAfter('car', 1, carClearanceHeight(1) + 0.03), 3);
+  assert.equal(livesAfter('cone', 0, 0.65), 2);
+  assert.equal(livesAfter('cone', 0, CONE_CLEARANCE_HEIGHT + 0.03), 3);
+});
+
+test('grounded lateral entry cannot teleport the rider up the ramp wall', () => {
+  for (const side of [-1, 1]) {
+    const { game } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+    game.state.z = 5.8;
+    game.state.x = side * (RAMP.halfWidth + 0.02);
+    game.state.velocityX = -side * 8;
+    game.update(1 / 90, { steer: -side });
+    assert.ok(Math.abs(game.state.x) > RAMP.halfWidth);
+    assert.equal(game.state.y, 0);
+    assert.equal(game.state.grounded, true);
+    advance(game, 0.25, { steer: -side });
+    assert.equal(game.state.ramps, 0, 'side approach must not launch at the lip');
+  }
+});
+
+test('shallow ramp toe remains accessible from the side', () => {
+  const { game } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+  game.state.z = 3.03;
+  game.state.x = RAMP.halfWidth + 0.02;
+  game.state.velocityX = -8;
+  game.update(1 / 90, { steer: -1 });
+  assert.ok(game.state.x < RAMP.halfWidth);
+  assert.equal(game.state.grounded, true);
+  assert.ok(game.state.y > 0 && game.state.y < 0.12);
+});
+
+test('airborne lateral entry clears the ramp only when above its deck', () => {
+  for (const height of [0.2, 1.5]) {
+    const { game } = isolatedGame([{ id: 1, type: 'ramp', x: 0, z: 5 }]);
+    game.state.z = 5.3;
+    game.state.x = RAMP.halfWidth + 0.02;
+    game.state.velocityX = -8;
+    game.state.grounded = false;
+    game.state.y = height;
+    game.state.vy = -1;
+    game.update(1 / 90, { steer: -1 });
+    assert.equal(game.state.x < RAMP.halfWidth, height > rampDeckHeight(0.3));
+    assert.equal(game.state.grounded, false);
+    assert.ok(game.state.y < height && game.state.y > height - 0.1);
+  }
 });

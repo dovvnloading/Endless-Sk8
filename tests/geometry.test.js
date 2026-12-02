@@ -1,0 +1,318 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
+import { CityWorld, createCityGeometrySample } from '../src/world.js';
+import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from '../src/mesh.js';
+import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X, ROAD_ANGLE, RAMP_SURFACE_ANGLE, SKATER_SCALE, SKATER_DECK_PIVOT, skaterContactOffset } from '../src/geometry.js';
+
+function rayHeight(root, x, z) {
+  root.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, groundHeight(z) + 50, z), new THREE.Vector3(0, -1, 0));
+  const hit = ray.intersectObject(root, true)[0];
+  assert.ok(hit, `missing surface at ${x}, ${z}`);
+  return hit.point.y;
+}
+
+test('all actor meshes have finite positions, normals and bounds', () => {
+  const actors = [createSkater(), createRamp(), createCoin(), createDog(),
+    ...Array.from({ length: 4 }, (_, i) => createPedestrian(i)),
+    ...Array.from({ length: 3 }, (_, i) => createCar('#e9b95e', i))];
+  for (const actor of actors) {
+    actor.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      for (const attribute of ['position', 'normal']) {
+        assert.ok(mesh.geometry.getAttribute(attribute).array.every(Number.isFinite), actor.name);
+      }
+      mesh.geometry.computeBoundingBox();
+      assert.ok([...mesh.geometry.boundingBox.min.toArray(), ...mesh.geometry.boundingBox.max.toArray()].every(Number.isFinite), actor.name);
+      mesh.geometry.dispose();
+    });
+  }
+});
+
+test('car wheels are grounded and collision heights cover every roof variant', () => {
+  for (let variant = 0; variant < 4; variant++) {
+    const car = createCar('#e9b95e', variant);
+    const bounds = new THREE.Box3().setFromObject(car, true);
+    assert.ok(Math.abs(bounds.min.y) < 1e-6, car.name);
+    const pitchedHeight = bounds.max.y * Math.sqrt(1 + ROAD_GRADE ** 2);
+    assert.ok(carClearanceHeight(variant) >= pitchedHeight - 1e-6, car.name);
+    assert.ok(carClearanceHeight(variant) - pitchedHeight < 0.03, car.name);
+    car.traverse((mesh) => mesh.geometry?.dispose());
+  }
+});
+
+test('ramp mesh and simulated deck agree at slat centres and the launch lip', () => {
+  const ramp = createRamp();
+  for (const z of [-1.38, -0.38, 0.62, 1.62, 1.98]) {
+    const measured = rayHeight(ramp, 0.8, z) + ROAD_GRADE * z;
+    assert.ok(Math.abs(measured - rampDeckHeight(z)) < 0.035, `deck mismatch at ${z}: ${measured}`);
+  }
+  ramp.traverse((mesh) => mesh.geometry?.dispose());
+});
+
+test('ocean is unobstructed, road seams align, and recycled blocks keep their grade', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene, { behind: 0, ahead: 1 });
+  try {
+    const original = new Set(world.blocks.values());
+    function check(start) {
+      for (const z of [start + 18, start + 35.99, start + 36.01, start + 54]) {
+        assert.ok(Math.abs(rayHeight(scene, 2.7, z) - groundHeight(z) - ROAD_SURFACE_HEIGHT) < 0.02);
+        const ocean = rayHeight(scene, 55, z) - groundHeight(z);
+        assert.ok(ocean > -0.65 && ocean < -0.55, `ocean obstructed at ${z}: ${ocean}`);
+      }
+    }
+    check(0);
+    world.update(72);
+    assert.equal(world.blocks.size, 2);
+    assert.ok([...world.blocks.values()].every((block) => original.has(block)));
+    check(72);
+  } finally {
+    world.dispose();
+  }
+});
+
+test('street furniture and tree crowns stay out of the rider and walking corridors', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene);
+  try {
+    for (const [index, block] of world.blocks) {
+      // Solid batch only: paint, paving, gutters and other road overlays are
+      // flat geometry. Inspect every actual voxel vertex, including rotation.
+      for (const mesh of block.children.filter((child) => child.castShadow)) {
+        const positions = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < positions.count; i++) {
+          const x = Math.abs(positions.getX(i));
+          const localZ = positions.getZ(i);
+          const y = positions.getY(i) - groundHeight(localZ);
+          assert.ok(!(x < 6.5 && y > 0.2), `road intrusion in block ${index}: x=${x}, y=${y}`);
+          assert.ok(!(Math.abs(x - SIDEWALK_WALK_X) < 0.35 && y > 0.3 && y < 1.6),
+            `walking corridor obstruction in block ${index}: x=${x}, y=${y}`);
+        }
+      }
+      for (const z of [6.7, 11.5, 18.4, 23.2, 30.1, 34.9]) {
+        for (const side of [-1, 1]) {
+          const worldZ = index * CITY_BLOCK_LENGTH + z;
+          const y = rayHeight(block, side * SIDEWALK_WALK_X, worldZ) - groundHeight(worldZ);
+          // A lamp head or tree crown can overhang above head height; neither
+          // should be used as a ground-height sample. Check near ground below.
+          const ray = new THREE.Raycaster(new THREE.Vector3(side * SIDEWALK_WALK_X, groundHeight(worldZ) + 1.6, worldZ), new THREE.Vector3(0, -1, 0));
+          const ground = ray.intersectObject(block, true)[0];
+          assert.ok(ground && Math.abs(ground.point.y - groundHeight(worldZ) - 0.275) < 0.03,
+            `blocked or missing walkway in block ${index} at ${z}, top=${y}`);
+        }
+      }
+    }
+  } finally {
+    world.dispose();
+  }
+});
+
+test('multi-block seeks and reset preserve deterministic pooled geometry', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene);
+  try {
+    const initial = new Map(world.blocks);
+    const poolSize = initial.size;
+    const slot = (index) => ((index % poolSize) + poolSize) % poolSize;
+    const bySlot = new Map([...initial].map(([i, block]) => [slot(i), block]));
+    for (const current of [1, 4, 19, 2, -8, 10000, 0]) {
+      world.update(current * CITY_BLOCK_LENGTH);
+      assert.equal(world.blocks.size, poolSize);
+      for (const [index, block] of world.blocks) {
+        assert.equal(block, bySlot.get(slot(index)), `pool slot changed at ${index}`);
+        assert.equal(block.position.z, index * CITY_BLOCK_LENGTH);
+        assert.ok(Math.abs(block.position.y - groundHeight(block.position.z)) < 1e-8);
+      }
+    }
+    for (const [index, block] of initial) assert.equal(world.blocks.get(index), block);
+    assert.ok(Math.abs(rayHeight(scene, 2.7, 18) - groundHeight(18) - ROAD_SURFACE_HEIGHT) < 0.02);
+  } finally {
+    world.dispose();
+  }
+});
+
+function checkTriangles(geometry, name) {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const indices = geometry.getIndex();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const cross = new THREE.Vector3(), edge = new THREE.Vector3(), n = new THREE.Vector3();
+  const count = indices ? indices.count : position.count;
+  assert.equal(count % 3, 0, name);
+  for (let i = 0; i < count; i += 3) {
+    const ia = indices ? indices.getX(i) : i;
+    const ib = indices ? indices.getX(i+1) : i+1;
+    const ic = indices ? indices.getX(i+2) : i+2;
+    a.fromBufferAttribute(position, ia);
+    b.fromBufferAttribute(position, ib);
+    c.fromBufferAttribute(position, ic);
+    cross.subVectors(b,a).cross(edge.subVectors(c,a));
+    assert.ok(cross.lengthSq() > 1e-16, `${name}: degenerate triangle ${i/3}`);
+    n.fromBufferAttribute(normal, ia);
+    assert.ok(cross.dot(n) > 0, `${name}: reversed face or invalid normal ${i/3}`);
+  }
+}
+
+test('canopy columns omit internal faces, preserve steps and have outward winding', () => {
+  const a = {x:0,z:0,bottom:0,top:2,tone:'#76a67b'};
+  const b = {x:1,z:0,bottom:0,top:2,tone:'#528d69'};
+  const equal = createColumnCanopyGeometry([a,b],1);
+  assert.equal(equal.index.count / 3, 20, 'two adjacent boxes need 10 exterior quads, not 12');
+  checkTriangles(equal,'equal canopy');
+  const stepped = createColumnCanopyGeometry([a,{...b,bottom:0.5,top:3}],1);
+  assert.equal(stepped.index.count / 3,24);
+  checkTriangles(stepped,'stepped canopy');
+  const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  const mesh = new THREE.Mesh(equal, material);
+  const hits = new THREE.Raycaster(new THREE.Vector3(-2,1,0.1),new THREE.Vector3(1,0,0)).intersectObject(mesh);
+  assert.equal(hits.length,2,'ray should cross only the two external sides');
+  equal.dispose(); stepped.dispose(); material.dispose();
+});
+
+test('connected sloped beams contain their shared endpoint with correct normals', () => {
+  const joint = new THREE.Vector3(0.65,0.58,0.15);
+  const beams = [createBeamGeometry(new THREE.Vector3(0,0.32,0),joint,0.72,0.22,0.065),
+    createBeamGeometry(joint,new THREE.Vector3(1.3,0.43,0.3),0.67,0.22,0.065)];
+  const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  for (const beam of beams) {
+    checkTriangles(beam,'frond beam');
+    const mesh = new THREE.Mesh(beam,material);
+    for (const direction of [new THREE.Vector3(0,1,0),new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,1)]) {
+      const hits = new THREE.Raycaster(joint,direction).intersectObject(mesh);
+      assert.ok(hits.length > 0 && hits[0].distance > 0.01,'joint must be inside both adjacent beams');
+    }
+    beam.dispose();
+  }
+  material.dispose();
+});
+
+test('skater wheel contact stays on the road or ramp while steering', () => {
+  const skater = createSkater();
+  skater.scale.setScalar(SKATER_SCALE);
+  const vertex = new THREE.Vector3();
+  for (const pitch of [ROAD_ANGLE,RAMP_SURFACE_ANGLE]) for (const lean of [-0.75,0,0.75]) {
+    poseSkater(skater,{pitch,lean,tuck:true,brake:true,landing:0.2});
+    skater.position.y = skaterContactOffset(pitch,skater.rotation.z);
+    skater.updateMatrixWorld(true);
+    let min = Infinity;
+    const mesh = skater.userData.board.children[0];
+    const p = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      vertex.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);
+      min = Math.min(min,vertex.y + Math.tan(pitch)*vertex.z);
+    }
+    assert.ok(Math.abs(min) < 1e-6,`wheel plane mismatch: ${min}`);
+  }
+  skater.traverse((mesh) => mesh.geometry?.dispose());
+});
+
+test('crouching keeps shoes planted and kickflip rotates about deck without hitting shoes', () => {
+  const skater = createSkater();
+  const {board,body,feet} = skater.userData;
+  poseSkater(skater);
+  const shoeY = new THREE.Box3().setFromObject(feet,true).min.y;
+  poseSkater(skater,{tuck:true,brake:true,landing:0.25});
+  assert.ok(body.scale.y < 1);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(feet,true).min.y - shoeY) < 1e-7);
+  for (const progress of [0.125,0.25,0.375,0.5,0.625,0.75,0.875]) {
+    poseSkater(skater,{flipProgress:progress});
+    assert.equal(board.position.y,SKATER_DECK_PIVOT);
+    const deckTop = new THREE.Box3().setFromObject(board,true).max.y;
+    const shoeBottom = new THREE.Box3().setFromObject(feet,true).min.y;
+    assert.ok(shoeBottom > deckTop - 0.01,`flip clipping at ${progress}: shoe ${shoeBottom}, board ${deckTop}`);
+  }
+  poseSkater(skater);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(feet,true).min.y-shoeY)<1e-7);
+  skater.traverse((mesh) => mesh.geometry?.dispose());
+});
+
+test('city and actor primitives have no degenerate or reversed triangles', () => {
+  const scene = new THREE.Scene();
+  const world = new CityWorld(scene);
+  const actors = [createSkater(),createRamp(),createCoin(),createDog(),
+    ...Array.from({length:4},(_,i)=>createPedestrian(i)),
+    ...Array.from({length:3},(_,i)=>createCar('#e9b95e',i))];
+  try {
+    for (const actor of [...world.blocks.values(),...actors]) actor.traverse((mesh) => {
+      if (mesh.isMesh) checkTriangles(mesh.geometry,actor.name);
+    });
+  } finally {
+    world.dispose();
+    for (const actor of actors) actor.traverse((mesh) => mesh.geometry?.dispose());
+  }
+});
+
+test('slope decals emit exactly two upward triangles with no hidden sides', () => {
+  const decal = createSlopeDecalGeometry(2,ROAD_SURFACE_HEIGHT+0.01,18,0.5,2,ROAD_GRADE,'#e5c991');
+  assert.equal(decal.index.count,6);
+  assert.equal(decal.attributes.position.count,4);
+  checkTriangles(decal,'road marking');
+  const normal = new THREE.Vector3().fromBufferAttribute(decal.attributes.normal,0);
+  assert.ok(Math.abs(normal.y - Math.cos(ROAD_ANGLE)) < 1e-6);
+  const mesh = new THREE.Mesh(decal,new THREE.MeshBasicMaterial());
+  assert.ok(Math.abs(rayHeight(mesh,2,18)-groundHeight(18)-ROAD_SURFACE_HEIGHT-0.01)<1e-6);
+  assert.equal(new THREE.Raycaster(new THREE.Vector3(2,groundHeight(18)-1,18),new THREE.Vector3(0,1,0)).intersectObject(mesh).length,0);
+  decal.dispose(); mesh.material.dispose();
+});
+
+test('initial city geometry stays within the triangle, vertex and batch budgets', () => {
+  const world = new CityWorld(new THREE.Scene());
+  try {
+    let triangles=0, vertices=0, meshes=0;
+    for (const block of world.blocks.values()) for (const mesh of block.children) {
+      triangles += mesh.geometry.index.count/3;
+      vertices += mesh.geometry.attributes.position.count;
+      meshes++;
+    }
+    assert.equal(meshes,12);
+    assert.ok(triangles<265000,`city triangle budget exceeded: ${triangles}`);
+    assert.ok(vertices<530000,`city vertex budget exceeded: ${vertices}`);
+  } finally { world.dispose(); }
+});
+
+function assertGroundedComponents(kind, options) {
+  const {parts,surfaceHeight} = createCityGeometrySample(kind,options);
+  const bounds = parts.map(part=>{
+    part.computeBoundingBox();
+    return part.boundingBox.clone().expandByScalar(0.0005);
+  });
+  // AABB overlap is deliberately a conservative connectivity test: an
+  // isolated bounding box proves a gap, while an overlapping box is only
+  // a potential contact. It is not a full triangle/solid intersection test.
+  const parent=parts.map((_,i)=>i);
+  function find(i) {
+    while(parent[i]!==i) {parent[i]=parent[parent[i]];i=parent[i];}
+    return i;
+  }
+  try {
+    for(let i=0;i<parts.length;i++) for(let j=i+1;j<parts.length;j++) {
+      if(bounds[i].intersectsBox(bounds[j])) parent[find(i)]=find(j);
+    }
+    const components=new Map();
+    for(let i=0;i<parts.length;i++) {
+      const key=find(i), p=parts[i].attributes.position;
+      let min=components.get(key) ?? Infinity;
+      for(let j=0;j<p.count;j++) min=Math.min(min,p.getY(j)+ROAD_GRADE*p.getZ(j));
+      components.set(key,min);
+    }
+    for(const height of components.values()) {
+      assert.ok(height<=surfaceHeight+0.02,
+        `${kind} variant ${options.variant}, seed ${options.seed}, side ${options.side}: isolated component ${(height-surfaceHeight).toFixed(3)}m above support`);
+    }
+  } finally { for(const part of parts) part.dispose(); }
+}
+
+test('building variants have no isolated elevated primitive assemblies', () => {
+  for(const seed of [42,431,8242026]) for(let variant=0;variant<12;variant++) for(const side of [-1,1]) {
+    assertGroundedComponents('building',{seed,variant,side});
+  }
+});
+
+test('scenery parts form grounded assemblies on either roadside', () => {
+  for(const kind of ['palm','bench','bicycle','market','table','tree','planter','lamp','trash','hydrant']) {
+    for(const side of [-1,1]) assertGroundedComponents(kind,{seed:42,variant:0,side});
+  }
+});
