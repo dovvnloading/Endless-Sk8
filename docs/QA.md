@@ -41,3 +41,11 @@ GitHub Actions run 46866254125 passed the second-pass canonical `npm ci`, `npm t
 Measured using identical six-block initial world seeds and actual Three.js r180 geometry: 283,176 to 278,516 triangles (1.6% reduction), 566,352 to 557,032 vertices, with 12 world batches. New tests check exterior face counts, raycast crossing, beam joint overlap, skater wheel support, crouch and flip transforms, and winding/degeneracy of generated city and actor triangles.
 
 All 30 test bodies passed against Three.js r180 in the adapted runtime. Canonical CI for this commit and rendered WebGL screenshots must still be checked; mesh checks do not prove visual appearance.
+
+## Fourth geometry QA pass: surface budgets and browser fixtures
+
+GitHub Actions run 46868403652 passed the third-pass canonical test and production build. This pass replaces road markings, pavement seams, road flecks, drain markings, petals, and water highlights with slope-aligned two-triangle surfaces instead of twelve-triangle boxes. Distinct decal heights keep paint and grain from sharing a plane. Solid terrain slabs, curb faces and building pads retain their thickness.
+
+The six initial blocks now contain 258,876 triangles and 517,752 vertices in 12 batches, down 7.1% in triangles from the third pass. All 32 test bodies passed in the adapted r180 runtime; budget and decal winding/raycast checks were added.
+
+The workflow also includes a software-WebGL Chromium capture job. The dev-only `tests/geometry-preview.html` fixtures capture the overview, ramp deck, kickflip, roof, waterfront, street and recycled distant world; the same script exercises the desktop and mobile game UI. A nonblank image/color-contrast check catches failed rendering but does not replace a human review of the screenshot artifact. Browser results are pending until GitHub Actions reports a completed run.

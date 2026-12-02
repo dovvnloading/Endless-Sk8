@@ -116,7 +116,7 @@ Automated simulation and mesh tests cover:
 - Ramp side-entry and landing continuity, actor grounding, road and ocean raycasts, unobstructed walking corridors, and deterministic block recycling.
 - Mesh face winding and degeneracy, canopy hidden-face culling, connected beams, deck-centered flips, and wheel contact under lean.
 
-The Geometry QA workflow runs the tests and production build on pull requests.
+The Geometry QA workflow runs the tests and production build on pull requests. Its separate Chromium job uploads geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots` artifact. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene.
 
 For browser verification, check both a wide desktop view and a narrow touch layout, play through ramps and traffic, open and close each modal, switch all quality presets, test mute and pause behavior, and confirm that a finished run updates the saved personal best. Automated simulation tests do not replace visual inspection or a playthrough.
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createBeamGeometry, createColumnCanopyGeometry } from './mesh.js';
+import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from './mesh.js';
 import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
@@ -77,6 +77,9 @@ class Batch {
     for (let i = 0; i < p.count; i++) cols.set([c.r, c.g, c.b], i * 3);
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     this.solid.push(geo);
+  }
+  surface(x, y, z, width, depth, tone) {
+    this.flat.push(createSlopeDecalGeometry(x, y + this.levelY, z, width, depth, ROAD_GRADE, tone));
   }
   canopy(columns, cellSize, x, z) {
     const geo = createColumnCanopyGeometry(columns, cellSize, x, z);
@@ -159,7 +162,7 @@ function tree(b, x, z, r, scale = 1, flowering = false, baseHeight = 0) {
     const px = x + between(r, -2.5, 2.5), pz = z + between(r, -2.4, 2.4);
     if (baseHeight && Math.abs(px) < 6.75) continue;
     const surface = baseHeight && Math.abs(px) < 9.2 ? SIDEWALK_SURFACE_HEIGHT : 0.17;
-    b.box(px, surface + 0.012, pz, 0.1, 0.016, 0.14, '#efc1c3', {slope: true, flat: true});
+    b.surface(px, surface + 0.012, pz, 0.1, 0.14, '#efc1c3');
   }
 }
 function palm(b, x, z, r, scale = 1) {
@@ -471,30 +474,32 @@ function makeBlock(index, material, flatMaterial) {
     b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
     // Fine paving joints, not a large checkerboard texture.
-    for (let z = 0; z < BLOCK; z += 1.2) b.box(side * 7.9, 0.283, z, 2.5, 0.012, 0.024, '#babda7', {slope: true, flat: true});
-    b.box(side * 7.82, 0.284, 18, 0.023, 0.013, BLOCK, '#bebea8', {slope: true, flat: true});
+    for (let z = 0; z < BLOCK; z += 1.2) b.surface(side * 7.9, SIDEWALK_SURFACE_HEIGHT + 0.006, z, 2.5, 0.024, '#babda7');
+    b.surface(side * 7.82, SIDEWALK_SURFACE_HEIGHT + 0.009, 18, 0.023, BLOCK, '#bebea8');
   }
   b.box(0, ROAD_SURFACE_HEIGHT - 0.08, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
   // Narrow gutters anchor the street in the miniature world.
   for (const side of [-1, 1]) {
-    b.box(side * 6.2, 0.077, 18, 0.32, 0.015, BLOCK, C.roadDark, {slope: true, flat: true});
-    b.box(side * 5.82, 0.085, 18, 0.08, 0.018, BLOCK, '#d7d7c0', {slope: true, flat: true});
+    b.surface(side * 6.2, ROAD_SURFACE_HEIGHT + 0.005, 18, 0.32, BLOCK, C.roadDark);
+    b.surface(side * 5.82, ROAD_SURFACE_HEIGHT + 0.012, 18, 0.08, BLOCK, '#d7d7c0');
     for (let z = 3; z < BLOCK; z += 15) {
-      b.box(side * 6.15, 0.09, z, 0.42, 0.02, 0.65, '#536b73', {slope: true, flat: true});
-      for (let i = 0; i < 4; i++) b.box(side * 6.15, 0.105, z - 0.23 + i * 0.15, 0.35, 0.012, 0.045, '#95a29b', {slope: true, flat: true});
+      b.surface(side * 6.15, ROAD_SURFACE_HEIGHT + 0.014, z, 0.42, 0.65, '#536b73');
+      for (let i = 0; i < 4; i++) b.surface(side * 6.15, ROAD_SURFACE_HEIGHT + 0.018, z - 0.23 + i * 0.15, 0.35, 0.045, '#95a29b');
     }
   }
   for (let z = 0; z < BLOCK; z += 6) {
-    b.box(-0.12, 0.085, z + 1.5, 0.10, 0.025, 2.65, '#e5c991', {slope: true, flat: true});
-    b.box(0.12, 0.085, z + 1.5, 0.10, 0.025, 2.65, '#e5c991', {slope: true, flat: true});
+    b.surface(-0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991');
+    b.surface(0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991');
   }
   for (let i = 0; i < 135; i++) {
     const x = between(r, -5.6, 5.6), z = between(r, 0.1, 35.9);
-    b.box(x, 0.082, z, between(r, 0.025, 0.09), 0.008, between(r, 0.04, 0.13), r() > 0.4 ? C.roadLight : C.roadDark, {slope: true, flat: true});
+    const width = between(r, 0.025, 0.09), depth = between(r, 0.04, 0.13);
+    const light = r() > 0.4;
+    b.surface(x, ROAD_SURFACE_HEIGHT + (light ? 0.006 : 0.003), z, width, depth, light ? C.roadLight : C.roadDark);
   }
   // A regularly spaced, quiet pedestrian crossing.
   if ((index % 3 + 3) % 3 === 1) {
-    for (let x = -5.2; x < 5.7; x += 1.05) b.box(x, 0.11, 1.8, 0.64, 0.03, 2.4, '#eae4cb', {slope: true, flat: true});
+    for (let x = -5.2; x < 5.7; x += 1.05) b.surface(x, ROAD_SURFACE_HEIGHT + 0.020, 1.8, 0.64, 2.4, '#eae4cb');
     for (const side of [-1, 1]) {
       b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
       b.box(side * 7.0, 1.35, 4.0, 0.09, 2.5, 0.09, C.iron);
@@ -552,7 +557,7 @@ function makeBlock(index, material, flatMaterial) {
     }
     // Service lane and ornamental roadside hedges.
     b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#a1aa99', {slope: true, flat: true});
-    for (let z = 1; z < BLOCK; z += 4) b.box(side * 33.7, 0.11, z, 0.08, 0.015, 1.15, '#d6d8bb', {slope: true, flat: true});
+    for (let z = 1; z < BLOCK; z += 4) b.surface(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT + 0.006, z, 0.08, 1.15, '#d6d8bb');
     b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
   }
   // On the seaward side, a little promenade and luminous turquoise water.
@@ -562,7 +567,7 @@ function makeBlock(index, material, flatMaterial) {
   b.box(56.8, -0.68, 18, 25.5, 0.15, BLOCK, '#80b6b2', {slope: true, flat: true});
   b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#a2c7bc', {slope: true, flat: true});
   b.box(46.6, -0.623, 18, 1.8, 0.05, BLOCK, '#91c0b8', {slope: true, flat: true});
-  for (let i = 0; i < 35; i++) b.box(between(r, 45.5, 68), -0.578, between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.015, 0.09, i % 3 ? '#abd1c6' : '#c9dfca', {slope: true, flat: true});
+  for (let i = 0; i < 35; i++) b.surface(between(r, 45.5, 68), -0.588 + (i % 3 ? 0 : 0.003), between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.09, i % 3 ? '#abd1c6' : '#c9dfca');
   for (let z = 4; z < BLOCK; z += 10) {
     palm(b, 40.3, z, r, 0.95);
     bench(b, 38.2, z + 2.3, 0, 0.195);

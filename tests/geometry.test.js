@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
 import { CityWorld } from '../src/world.js';
-import { createBeamGeometry, createColumnCanopyGeometry } from '../src/mesh.js';
+import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from '../src/mesh.js';
 import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X, ROAD_ANGLE, RAMP_SURFACE_ANGLE, SKATER_SCALE, SKATER_DECK_PIVOT, skaterContactOffset } from '../src/geometry.js';
 
 function rayHeight(root, x, z) {
@@ -243,4 +243,32 @@ test('city and actor primitives have no degenerate or reversed triangles', () =>
     world.dispose();
     for (const actor of actors) actor.traverse((mesh) => mesh.geometry?.dispose());
   }
+});
+
+test('slope decals emit exactly two upward triangles with no hidden sides', () => {
+  const decal = createSlopeDecalGeometry(2,ROAD_SURFACE_HEIGHT+0.01,18,0.5,2,ROAD_GRADE,'#e5c991');
+  assert.equal(decal.index.count,6);
+  assert.equal(decal.attributes.position.count,4);
+  checkTriangles(decal,'road marking');
+  const normal = new THREE.Vector3().fromBufferAttribute(decal.attributes.normal,0);
+  assert.ok(Math.abs(normal.y - Math.cos(ROAD_ANGLE)) < 1e-6);
+  const mesh = new THREE.Mesh(decal,new THREE.MeshBasicMaterial());
+  assert.ok(Math.abs(rayHeight(mesh,2,18)-groundHeight(18)-ROAD_SURFACE_HEIGHT-0.01)<1e-6);
+  assert.equal(new THREE.Raycaster(new THREE.Vector3(2,groundHeight(18)-1,18),new THREE.Vector3(0,1,0)).intersectObject(mesh).length,0);
+  decal.dispose(); mesh.material.dispose();
+});
+
+test('initial city geometry stays within the triangle, vertex and batch budgets', () => {
+  const world = new CityWorld(new THREE.Scene());
+  try {
+    let triangles=0, vertices=0, meshes=0;
+    for (const block of world.blocks.values()) for (const mesh of block.children) {
+      triangles += mesh.geometry.index.count/3;
+      vertices += mesh.geometry.attributes.position.count;
+      meshes++;
+    }
+    assert.equal(meshes,12);
+    assert.ok(triangles<265000,`city triangle budget exceeded: ${triangles}`);
+    assert.ok(vertices<530000,`city vertex budget exceeded: ${vertices}`);
+  } finally { world.dispose(); }
 });
