@@ -1,24 +1,97 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="theme-color" content="#173c38">
-<meta name="description" content="Little board. Big downhill. An adorable voxel skating game. Carve through Sunshine Hills, dodge cars, catch air, and find your flow.">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>Endless Sk8 — Good days roll downhill.</title>
-</head><body><main id="app">
-<div id="game-view" aria-label="The downhill skating game in a miniature voxel city"></div><div class="scene-shade" aria-hidden="true"></div>
-<header class="topbar">
-<a class="brand" href="#" id="home-button" aria-label="Endless Sk8 home"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M16 6c1-3 5-4 7-2l10 10c3 3 3 6 0 9L23 33c-3 3-6 3-9 0L4 23c-2-2-1-6 2-7Z" fill="currentColor"/><path d="m12 26 14-14M14 14l12 12" stroke="#173c38" stroke-width="2.5" stroke-linecap="round"/><circle cx="9" cy="10" r="3"/><circle cx="30" cy="31" r="3"/></svg></span><span class="brand-wordmark">endless<span>sk8<span class="brand-dot">.</span></span></span></a>
-<div class="topbar-caption">SMALL BOARD. <span>BIG WORLD.</span></div>
-<div class="topbar-actions"><div class="personal-best"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z"/></svg><span>PERSONAL BEST<strong id="best-distance">0 m</strong></span></div>
-<button class="icon-button" id="sound-button" aria-label="Mute sound" title="Sound"><svg id="sound-icon" viewBox="0 0 24 24"><path d="M11 4 6 8H3v8h3l5 4V4Z"/><path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button>
-<button class="icon-button" id="settings-button" aria-label="Open settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><path d="M8 4v6m8 4v6" stroke-width="4"/></svg></button>
-<button class="icon-button" id="pause-button" aria-label="Pause game" title="Pause (P)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button></div></header>
-<section class="hud" id="hud" aria-label="Run statistics" hidden><div class="hud-stat score-stat"><span class="stat-label">YOUR RUN</span><strong id="score-value">000000</strong><div class="score-meta"><span id="distance-value">0 m</span><span class="hud-divider"></span><span id="coins-value">0 coins</span></div></div><div class="hud-separator"></div><div class="speed-stat"><div><strong id="speed-value">0</strong><span>km/h</span></div><div class="speed-track"><i id="speed-meter"></i></div></div><div class="lives" id="lives" aria-label="3 hearts"><span>♥</span><span>♥</span><span>♥</span></div></section>
-<section class="welcome" id="welcome"><div class="eyebrow"><i></i> WELCOME TO SUNSHINE HILLS</div><h1>Good days<br>roll <em>downhill.</em></h1><p>A little board. A lovely neighborhood.<br>Absolutely no intention of slowing down.</p><div class="play-row"><button class="primary-button" id="play-button"><span>Let’s roll</span><svg viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></svg></button><button class="how-button" id="help-button" aria-label="How to play"><span>?</span></button></div><div class="keyboard-hint">or press <kbd>SPACE</kbd> to drop in</div><div class="board-picker"><span>MAKE IT YOURS</span><div role="group" aria-label="Choose a board color"><button class="color-dot selected" data-color="#ec846b" style="--swatch:#ec846b" aria-label="Coral board" aria-pressed="true"></button><button class="color-dot" data-color="#87c9ba" style="--swatch:#87c9ba" aria-label="Mint board" aria-pressed="false"></button><button class="color-dot" data-color="#e7bc62" style="--swatch:#e7bc62" aria-label="Honey board" aria-pressed="false"></button><button class="color-dot" data-color="#ac9cce" style="--swatch:#ac9cce" aria-label="Lavender board" aria-pressed="false"></button></div></div></section>
-<aside class="location-card" id="location-card" aria-label="Current neighborhood"><div class="location-art" aria-hidden="true"><svg viewBox="0 0 160 78"><path d="M0 61 30 40 58 52 98 19 160 47V78H0Z" fill="#7aa593"/><path d="m0 72 39-20 29 9 33-25 59 28v14H0Z" fill="#a9c4a3"/><path d="m78 78-7-17 27-13-5-14 25-15" fill="none" stroke="#f2eacb" stroke-width="7"/><path d="m78 78-7-17 27-13-5-14 25-15" fill="none" stroke="#d0ae77" stroke-width="1" stroke-dasharray="3 4"/><circle cx="98" cy="48" r="5" fill="#ed8e6b" stroke="#f9f5e7" stroke-width="2"/><circle cx="24" cy="18" r="9" fill="#e6c87c"/></svg><span>FREE RIDE</span></div><div class="location-copy"><div class="location-label"><span id="district-label">SUNSHINE HILLS</span><span class="weather-icon">☀</span></div><div class="location-description">The scenic route. Every time.</div><div class="location-bottom"><span id="altitude-label">642 m above the everyday</span><span>∞</span></div></div></aside>
-<div id="trick-toast" class="trick-toast" role="status" aria-live="polite"><span id="trick-label"></span><strong id="trick-points"></strong></div><div id="combo" class="combo" hidden><span>IN THE FLOW</span><strong id="combo-value">× 1</strong></div><div class="player-tag" id="player-tag" aria-hidden="true"><span>YOU</span><i></i></div>
-<footer class="bottom-bar"><div class="controls-hint"><span><kbd>A</kbd><kbd>D</kbd> <span>carve</span></span><i></i><span><kbd>SPACE</kbd> <span>ollie / trick</span></span><i></i><span><kbd>S</kbd> <span>brake</span></span><i></i><span><kbd>SHIFT</kbd> <span>tuck</span></span></div><div class="footer-note"><span class="sun-dot"></span> ALWAYS A GOOD DAY TO SKATE</div><button class="camera-button" id="camera-button" aria-label="Change overhead camera zoom"><svg viewBox="0 0 20 20"><path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/></svg><span id="camera-label">EXTRA WIDE</span></button></footer>
-<div class="mobile-controls" id="mobile-controls" hidden><div class="steering-controls"><button data-control="left" aria-label="Steer left">‹</button><button data-control="right" aria-label="Steer right">›</button></div><div class="action-controls"><button data-control="brake" aria-label="Brake">BRAKE</button><button data-control="jump" class="jump-control" aria-label="Ollie or trick">OLLIE</button></div></div>
-<div class="modal-backdrop" id="modal-backdrop" hidden><section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1"><button class="modal-close icon-button" id="modal-close" aria-label="Close dialog"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div id="modal-content"></div></section></div>
-<div class="loading" id="loading"><div class="loading-brand">endless sk8<span>.</span></div><div class="loading-track"><i></i></div><p>Putting a little sunshine on your street…</p></div>
-<div class="error-panel" id="error-panel" hidden><h2>A little bump in the road.</h2><p id="error-message">The game needs WebGL to render its tiny world. Please enable hardware acceleration or try a current browser.</p><button class="primary-button" onclick="location.reload()">Try again</button></div>
-</main><script type="module" src="/src/main.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#202d27">
+  <meta name="description" content="Endless Sk8 — carve through Sunshine Hills, dodge traffic, catch air, and beat your best run.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Endless Sk8 — Downhill free ride</title>
+</head>
+<body>
+<main id="app" class="is-ready">
+  <div id="game-view" tabindex="-1" aria-label="Downhill skating course"></div>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#" id="home-button" aria-label="Endless Sk8 home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="12" y="2" width="16" height="36" rx="8" transform="rotate(35 20 20)" fill="currentColor"/><path d="M13 29 27 11" stroke="#f4f0e4" stroke-width="2.4" stroke-linecap="round"/><circle cx="13" cy="28" r="2" fill="#f4f0e4"/><circle cx="27" cy="12" r="2" fill="#f4f0e4"/></svg>
+      <span>endless<span class="brand-accent">sk8</span><span class="brand-dot">.</span></span>
+    </a>
+    <div class="topbar-actions">
+      <button class="icon-button utility" id="sound-button" aria-label="Mute sound" title="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 8H3v8h3l5 4V4Z"/><path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m15 9 6 6m0-6-6 6"/></svg>
+      </button>
+      <button class="icon-button utility" id="camera-button" aria-label="Switch camera view" title="Camera view">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+        <span class="utility-label" id="camera-label">Wide</span>
+      </button>
+      <button class="icon-button utility" id="settings-button" aria-label="Open settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><path class="slider-marks" d="M9 3v6m6 0v6m-6 0v6"/></svg>
+      </button>
+      <button class="icon-button pause-button" id="pause-button" aria-label="Pause game" title="Pause (P)" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14" stroke-width="3"/></svg>
+        <span class="utility-label">Pause</span>
+      </button>
+    </div>
+  </header>
+  <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-content">
+      <div class="eyebrow"><span class="status-dot"></span> FREE RIDE <span class="eyebrow-sep">/</span> SUNSHINE HILLS</div>
+      <h1 id="welcome-title">Good days.<br>Big <em>downhill.</em></h1>
+      <p class="welcome-intro">Carve through the city, collect sun coins and catch air. How far can you go?</p>
+      <div class="welcome-actions">
+        <button class="primary-button" id="play-button">Let's roll <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z"/></svg></button>
+        <button class="secondary-button help-button" id="help-button">How to play</button>
+      </div>
+      <p class="keyboard-hint">Press <kbd>Space</kbd> to start</p>
+      <div class="rider-picker">
+        <span id="rider-color-label">Rider color</span>
+        <div class="swatches" role="group" aria-labelledby="rider-color-label">
+          <button class="color-dot" data-color="#ec846b" style="--swatch:#ec846b" aria-label="Coral rider" aria-pressed="true" title="Coral"></button>
+          <button class="color-dot" data-color="#87c9ba" style="--swatch:#87c9ba" aria-label="Mint rider" aria-pressed="false" title="Mint"></button>
+          <button class="color-dot" data-color="#e7bc62" style="--swatch:#e7bc62" aria-label="Honey rider" aria-pressed="false" title="Honey"></button>
+          <button class="color-dot" data-color="#ac9cce" style="--swatch:#ac9cce" aria-label="Lavender rider" aria-pressed="false" title="Lavender"></button>
+        </div>
+      </div>
+      <div class="record-strip" aria-label="Personal records">
+        <div><span>Best distance</span><strong id="best-distance">—</strong></div>
+        <div><span>Best score</span><strong id="best-score">—</strong></div>
+      </div>
+    </div>
+    <div class="welcome-foot"><span>ENDLESS DOWNHILL</span><span>01 / FREE RIDE</span></div>
+  </section>
+  <section class="hud" id="hud" aria-label="Run statistics" hidden>
+    <div class="hud-stat hud-score"><span class="stat-label">Score</span><strong id="score-value">0</strong></div>
+    <div class="hud-stat hud-distance"><span class="stat-label">Distance</span><strong id="distance-value">0 m</strong></div>
+    <div class="hud-stat hud-coins"><span class="stat-label">Coins</span><strong id="coins-value">0</strong></div>
+    <div class="hud-stat hud-speed"><span class="stat-label">Speed</span><div class="speed-number"><strong id="speed-value">0</strong><span>km/h</span></div><div class="speed-track" aria-hidden="true"><i id="speed-meter"></i></div></div>
+    <div class="hud-stat hud-health"><span class="stat-label">Hearts</span><div class="lives" id="lives" role="img" aria-label="3 hearts remaining"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div></div>
+    <div id="combo" class="combo" hidden><span>Combo</span><strong id="combo-value">×1</strong></div>
+  </section>
+  <div id="trick-toast" class="trick-toast" role="status" aria-live="polite" aria-atomic="true" hidden><span id="trick-label"></span><strong id="trick-points" hidden></strong></div>
+  <div class="player-tag" id="player-tag" aria-hidden="true" hidden><span>YOU</span><i></i></div>
+  <footer class="controls-hint" id="controls-hint" hidden aria-label="Keyboard controls">
+    <span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Ollie / flip</span><span><kbd>S</kbd> Brake</span><span><kbd>Shift</kbd> Tuck</span><span><kbd>P</kbd> Pause</span>
+  </footer>
+  <div class="mobile-controls" id="mobile-controls" hidden aria-label="Touch controls">
+    <div class="steering-controls">
+      <button data-control="left" aria-label="Steer left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button data-control="right" aria-label="Steer right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <div class="action-controls">
+      <div class="speed-controls"><button data-control="tuck" aria-label="Tuck for speed">Tuck</button><button data-control="brake" aria-label="Brake">Brake</button></div>
+      <button data-control="jump" class="jump-control" aria-label="Ollie or kickflip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg><span>Ollie</span></button>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+      <button class="icon-button modal-close" id="modal-close" aria-label="Close dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <div id="modal-content"></div>
+    </section>
+  </div>
+  <div class="loading" id="loading" role="status"><div class="loading-brand">endless<span>sk8.</span></div><div class="loading-track" aria-hidden="true"><i></i></div><p>Loading Sunshine Hills…</p></div>
+  <section class="error-panel" id="error-panel" role="alert" hidden><h2>Unable to load the game</h2><p id="error-message">Endless Sk8 requires a browser with WebGL 2 and hardware acceleration.</p><button class="primary-button" id="reload-button">Reload game</button></section>
+  <noscript><div class="error-panel">Enable JavaScript to play Endless Sk8.</div></noscript>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

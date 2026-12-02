@@ -65,3 +65,7 @@ Run 46869923889 passed all 34 canonical tests, the production build, and all sev
 ## GitHub Pages deployment
 
 The public game is published from the Vite production build, not the source tree. The Pages workflow verifies the built entry point and all linked assets at the deployed project URL, including relative asset URLs and JavaScript/CSS content types. It runs on pushes to main and supports manual redeployment. A successful deployment and live smoke check are required to claim the public site is working.
+
+## Interface and UX pass
+
+Rebuilt the start layout, HUD, settings, pause/result dialogs, and touch controls. The menu and game viewport occupy separate regions; active HUD stats share a single readable strip. Removed the decorative mock map/altitude panel and redundant slogans. The game now has an explicit tuck touch control, device-specific help, independent touch pointer tracking, short jump tap latching, correct native keyboard activation, modal focus/inert handling, pause/settings back navigation, and separate best-score/distance records. The renderer sizes to the actual game container and uses a closer portrait camera. Browser assertions now check responsive bounds, minimum touch targets, HUD overlap, menu clipping, focus restoration, nested pause navigation, rider color persistence, and mobile layouts at 390×844, 320×568 and 844×390. CI results must pass before publishing.

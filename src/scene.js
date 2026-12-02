@@ -24,6 +24,7 @@ const filmShader = {
 export class SkateScene {
   constructor(container, settings) {
     this.settings = settings;
+    this.container = container;
     this.time = 0;
     this.frame = 0;
     this.cameraZ = 0;
@@ -128,10 +129,12 @@ export class SkateScene {
   }
 
   resize() {
-    this.width=window.innerWidth;this.height=window.innerHeight;
+    this.width=Math.max(1,this.container.clientWidth);this.height=Math.max(1,this.container.clientHeight);
     const aspect=this.width/this.height;
-    this.viewHeight=this.settings.zoom==='extra'?76:61;
-    if(aspect<.8)this.viewHeight*=1.06;
+    // Portrait play needs a readable rider and road, not the desktop shot
+    // cropped into a narrow column. The preview still shows the city.
+    this.viewHeight=aspect<.75?(this.settings.zoom==='extra'?52:42):(this.settings.zoom==='extra'?76:61);
+    this.viewHeight=Math.max(this.viewHeight,18/aspect);
     this.camera.left=-this.viewHeight*aspect/2;this.camera.right=this.viewHeight*aspect/2;
     this.camera.top=this.viewHeight/2;this.camera.bottom=-this.viewHeight/2;
     this.camera.updateProjectionMatrix();
@@ -155,20 +158,22 @@ export class SkateScene {
   }
 
   event(event) {
+    // Kickflip is gameplay feedback, not an optional particle effect.
+    if(event.type==='trick')this.flipTime=.6;
     if(this.settings.motion===false)return;
     const p=this.position.set(event.x,groundHeight(event.z)+(event.y||.3)+.2,event.z);
     if(event.type==='coin')this.particles.burst(p,'#ffe2a1',9,1.7);
     if(event.type==='ramp'){this.particles.burst(p,'#e4f2cc',25,3);this.landing=.15;}
     if(event.type==='land'){this.particles.burst(p,event.kickflip?'#d1f3bb':'#e4d8bc',event.kickflip?30:16,2.4);this.landing=.25;}
     if(event.type==='near-miss')this.particles.burst(p,'#fff0b0',15,3);
-    if(event.type==='trick')this.flipTime=.6;
     if(event.type==='hit'){this.particles.burst(p,'#f2af8d',28,4.1);this.shake=.35;}
   }
 
   update(dt,state,input) {
-    this.time+=dt;this.frame++;
+    this.frame++;
     const moving=state.phase==='playing';
-    const animdt=state.phase==='paused'?0:dt;
+    const animdt=state.phase==='paused'||state.phase==='crashed'?0:dt;
+    this.time+=animdt;
     this.world.update(state.z,dt);
     // The fallback terrain follows the endless course rather than ending at
     // the fixed plane's original far edge after a sufficiently long run.
@@ -230,7 +235,7 @@ export class SkateScene {
       bird.userData.wings[1].rotation.z=-Math.sin(t*4.3+p)*.32;
     }
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-dt*10));
-    const drift=!moving&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
+    const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
     const z=this.cameraZ+12;
     const y=groundHeight(z);
     this.shake=Math.max(0,this.shake-dt);
