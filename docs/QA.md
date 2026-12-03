@@ -83,3 +83,12 @@ All 44 Node tests and the production build passed locally and in the first rende
 That visual review led to a focused refinement: stronger broad material variation, more natural clay and vegetation colors, distinct grass, softer baked pane highlights, richer reflected cloud structure, and deeper water. Performance captures also exposed diagonal self-shadow bands; shadow bias now scales with map resolution to address that issue while retaining finer contact at Cinematic quality. Current validation and the final captures are linked from [PR #4](https://github.com/dovvnloading/Endless-Sk8/pull/4).
 
 Browser CI checks correctness on a software renderer. It does not establish frame rates on physical phones, tablets, or desktop GPUs. No physical-device performance benchmark or gamepad hardware test is claimed. The procedural textures, HDR source, and quality changes add no network asset dependency.
+
+
+## Living-world pass — December 2, 2026
+
+Added deterministic weather/time/seasons, wet and snowy material responses, bounded precipitation and night illumination, solid rider contacts, collision-aware traffic, and separated ambient neighbors. Expanded tests use actual model bounds and world raycasts rather than only nominal lane positions. The initial six-block city remains twelve merged meshes (259,440 triangles).
+
+Local verification: the Node suite and Vite production build pass. Traffic stress checks cover multiple seeds over several kilometres, and fixed particle buffers are checked at distant world coordinates. The browser workflow now exercises night, rainy asphalt, winter roofs, autumn foliage, all quality presets, climate controls and paused navigation, while preserving shader diagnostics and render budgets.
+
+The interactive browser available in this editing session has WebGL disabled (context creation reports GL_VENDOR/GL_RENDERER Disabled). The managed local preview relay is also unavailable. These are verification limitations, not a claim that the game fails on a WebGL-capable device. Current shader/visual validation must come from the repository's Geometry QA workflow and its captured images. No physical-device frame-rate or gamepad benchmark is claimed.

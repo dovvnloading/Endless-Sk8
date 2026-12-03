@@ -17,6 +17,8 @@ export const SURFACE_PROFILES = Object.freeze({
   water:      { roughness: .16, metalness: 0,   scale: .25,  variation: .12, bump: .003, roughnessVariation: .05 },
   ground:     { roughness: .98, metalness: 0,   scale: .7,   variation: .38, bump: .012, roughnessVariation: .06 },
   grass:      { roughness: .97, metalness: 0,   scale: 1.2,  variation: .43, bump: .014, roughnessVariation: .08 },
+  lamp:       { roughness: .24, metalness: 0,   scale: 1,    variation: .025,bump: .0002,roughnessVariation: .02 },
+  window:     { roughness: .12, metalness: .08, scale: .5,   variation: .025,bump: .0003,roughnessVariation: .035 },
 });
 Object.values(SURFACE_PROFILES).forEach(Object.freeze);
 export const SURFACE_TYPES = Object.freeze(Object.fromEntries(Object.keys(SURFACE_PROFILES).map((kind, id) => [kind, id])));
@@ -76,6 +78,27 @@ function getDetailTexture() {
 }
 const surfaceTime = { value: 0 };
 export function setSurfaceTime(time) { surfaceTime.value = Number.isFinite(time) ? time : 0; }
+// Every batched material shares these small uniforms. Weather and seasons can
+// change continuously without rebuilding the city or allocating more meshes.
+const surfaceWeather = { value: new THREE.Vector3(0, 0, 0) };
+const surfaceSeasons = { value: new THREE.Vector4(0, 1, 0, 0) };
+const surfaceSkySecondary = { value: null };
+const surfaceSkyBlend = { value: 0 };
+export const SURFACE_SEASONS = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
+const finiteUnit = value => Number.isFinite(value) ? THREE.MathUtils.clamp(value, 0, 1) : 0;
+export function setSurfaceEnvironment({ wetness = 0, snow = 0, night = 0, season = 'summer', seasonWeights } = {}) {
+  surfaceWeather.value.set(finiteUnit(wetness), finiteUnit(snow), finiteUnit(night));
+  const weights = Array.isArray(seasonWeights) && seasonWeights.length === 4
+    ? seasonWeights.map(finiteUnit) : SURFACE_SEASONS.map(name => Number(name === season));
+  const sum = weights.reduce((total, value) => total + value, 0);
+  surfaceSeasons.value.fromArray(sum > 0 ? weights.map(value => value / sum) : [0, 1, 0, 0]);
+}
+// Both PMREMs share the same atlas dimensions and sampling rotation. Blend the
+// filtered HDR radiance, before BRDF evaluation and the single tone-map pass.
+export function setSurfaceSky(texture, blend = 0) {
+  surfaceSkySecondary.value = texture?.isTexture ? texture : null;
+  surfaceSkyBlend.value = surfaceSkySecondary.value ? finiteUnit(blend) : 0;
+}
 // Final renderer teardown only. Retain the CPU object shared by cached actor
 // materials so a later renderer can upload the same deterministic data again.
 export function disposeSurfaceResources() { detailTexture?.dispose(); }
@@ -100,6 +123,10 @@ const fragmentDeclarations = /* glsl */`
   uniform vec4 surfaceProfiles[${Object.keys(SURFACE_PROFILES).length}];
   uniform float surfaceTime;
   uniform float surfaceWorldSpace;
+  uniform vec3 surfaceWeather;
+  uniform vec4 surfaceSeasons;
+  uniform sampler2D surfaceSkySecondary;
+  uniform float surfaceSkyBlend;
   vec4 sampleSurface(vec3 p, vec3 weights) {
     return texture2D(surfaceNoise, p.yz) * weights.x
          + texture2D(surfaceNoise, p.xz) * weights.y
@@ -114,7 +141,24 @@ const fragmentDeclarations = /* glsl */`
     vec3 gradient = sign(determinant) * (dFdx(height) * rx + dFdy(height) * ry);
     return normalize(max(abs(determinant), 1e-8) * viewNormal - gradient);
   }
+  // Physical-sized threads and scratches fade when a pixel covers the whole
+  // feature. This keeps fine detail from shimmering in the overhead view.
+  float surfaceStripe(float phase, float halfWidth) {
+    float footprint = max(fwidth(phase), .0001);
+    float distanceToLine = abs(fract(phase) - .5);
+    return (1.0 - smoothstep(halfWidth - footprint, halfWidth + footprint, distanceToLine))
+      * (1.0 - smoothstep(.2, .5, footprint));
+  }
 `;
+const surfaceSkySampling = /* glsl */`
+  #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+    vec4 sampleSurfaceSky(const in vec3 direction, const in float roughness) {
+      vec4 primarySky = textureCubeUV(envMap, direction, roughness);
+      if (surfaceSkyBlend <= 0.0) return primarySky;
+      return mix(primarySky, textureCubeUV(surfaceSkySecondary, direction, roughness), surfaceSkyBlend);
+    }
+  #endif
+` + THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('textureCubeUV( envMap,', 'sampleSurfaceSky(');
 const surfaceColour = /* glsl */`
   int surfaceId = int(clamp(floor(vSurface.x + .5), 0.0, ${Object.keys(SURFACE_PROFILES).length - 1}.0));
   vec4 profile = surfaceProfiles[surfaceId];
@@ -138,10 +182,19 @@ const surfaceColour = /* glsl */`
   diffuseColor.rgb *= 1.0 + variation;
   float surfaceHeight = relief * profile.z * detail;
   float surfaceRoughnessShift = 0.0;
+  float surfacePuddle = 0.0;
+  float surfaceSnow = 0.0;
+  float surfaceDamp = 0.0;
   if (surfaceId == 0) {
     float aggregate = smoothstep(.58, .77, grain.r);
     diffuseColor.rgb *= .91 + aggregate * .20 + weather.g * .10;
     surfaceHeight += aggregate * .004 * detail;
+    // Fine tar-filled fissures sit among the stones instead of displacing
+    // the road. The same filtered texture fixes them to the asphalt.
+    float hairline = (1.0 - smoothstep(.012, .028, abs(grain.g - .48)))
+      * smoothstep(.48, .67, weather.g);
+    diffuseColor.rgb *= 1.0 - hairline * .12 * detail;
+    surfaceHeight -= hairline * .002 * detail;
     if (surfaceWorldSpace > .5) {
       float acrossStreet = abs(vSurfacePosition.x);
       float mainRoad = 1.0 - smoothstep(6.25, 6.65, acrossStreet);
@@ -154,6 +207,9 @@ const surfaceColour = /* glsl */`
   }
   if (surfaceId == 1) {
     diffuseColor.rgb *= mix(vec3(.94, .96, .98), vec3(1.05, 1.04, 1.02), weather.g);
+    float pores = 1.0 - smoothstep(.14, .32, grain.r);
+    diffuseColor.rgb *= 1.0 - pores * .13 * detail;
+    surfaceHeight -= pores * .004 * detail;
   }
   if (masonryWall) {
     float rainStains = smoothstep(.46, .75, weather.g) * .075;
@@ -170,12 +226,31 @@ const surfaceColour = /* glsl */`
   }
   if (surfaceId == 4) {
     float growth = (grain.g - .5) * .55 + (grain.r - .5) * .12;
+    float fibre = surfaceStripe((vSurfacePosition.x + vSurfacePosition.z) * 24.0 + grain.g * 2.0, .12);
     diffuseColor.rgb *= 1.0 + growth * detail;
-    surfaceHeight += growth * .009 * detail;
+    diffuseColor.rgb *= 1.0 - fibre * .065 * detail;
+    surfaceHeight += (growth * .009 - fibre * .0015) * detail;
+  }
+  if (surfaceId == 6) {
+    float brushed = surfaceStripe((vSurfacePosition.x + vSurfacePosition.y) * 65.0 + grain.b, .08);
+    surfaceRoughnessShift += brushed * .045 * detail;
+    surfaceHeight += brushed * .0003 * detail;
+  }
+  if (surfaceId == 8) {
+    float rubberGrain = 1.0 - smoothstep(.2, .44, grain.r);
+    diffuseColor.rgb *= 1.0 - rubberGrain * .09 * detail;
+    surfaceHeight -= rubberGrain * .002 * detail;
+  }
+  if (surfaceId == 9) {
+    float warp = surfaceStripe((vSurfacePosition.x + vSurfacePosition.z) * 70.0, .18);
+    float weft = surfaceStripe(vSurfacePosition.y * 70.0, .18);
+    float weave = warp * .55 + weft * .45;
+    diffuseColor.rgb *= 1.0 - weave * .07 * detail;
+    surfaceHeight += weave * .0007 * detail;
   }
   // Opaque architectural glazing preserves sorting and shadow behavior; its
   // smooth dielectric response reflects the scene's sky environment.
-  if (surfaceId == 7) diffuseColor.rgb *= .88 + weather.b * .08;
+  if (surfaceId == 7 || surfaceId == 16) diffuseColor.rgb *= .88 + weather.b * .08;
   if (surfaceId == 12) {
     vec2 sea = vSurfacePosition.xz;
     float ripple = sin((sea.x * 108.0 + sea.y * 37.0) * .0157079633 + surfaceTime * .75) * .032
@@ -189,6 +264,65 @@ const surfaceColour = /* glsl */`
     diffuseColor.rgb *= mix(vec3(.90, 1.025, .86), vec3(1.09, 1.025, .79), dryGrass);
     diffuseColor.rgb *= 1.0 + (grain.g - .5) * .16;
     surfaceHeight += (grain.r - .5) * .012 * detail;
+  }
+  if (surfaceId == 5) {
+    float luminance = max(dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)), .012);
+    // Existing pink crowns blossom in spring, then become green foliage.
+    float blossom = smoothstep(1.08, 1.45, diffuseColor.r / max(diffuseColor.g, .01));
+    vec3 summerLeaves = mix(diffuseColor.rgb, luminance * vec3(.64, 1.18, .54), blossom);
+    vec3 springLeaves = mix(summerLeaves * vec3(.94, 1.09, .87), diffuseColor.rgb, blossom);
+    vec3 autumnLeaves = luminance * mix(vec3(1.78, .60, .12), vec3(1.77, 1.12, .28), weather.b);
+    vec3 winterLeaves = mix(summerLeaves, luminance * vec3(.83, .96, .89), .67);
+    diffuseColor.rgb = springLeaves * surfaceSeasons.x + summerLeaves * surfaceSeasons.y
+      + autumnLeaves * surfaceSeasons.z + winterLeaves * surfaceSeasons.w;
+  }
+  if (surfaceId == 14) {
+    diffuseColor.rgb *= vec3(.94, 1.10, .83) * surfaceSeasons.x + vec3(1.0) * surfaceSeasons.y
+      + vec3(1.27, 1.03, .69) * surfaceSeasons.z + vec3(.91, .99, 1.01) * surfaceSeasons.w;
+  }
+  float upward = smoothstep(.45, .92, surfaceNormal.y);
+  // Wetness affects porous outdoor surfaces and painted vehicles. Skin,
+  // clothing, coins and opaque glass keep their own material response.
+  if (surfaceId == 0 || surfaceId == 1 || surfaceId == 2 || surfaceId == 3 ||
+      surfaceId == 4 || surfaceId == 11 || surfaceId == 13 || surfaceId == 14) {
+    surfaceDamp = surfaceWeather.x * (.26 + upward * .74);
+    if (surfaceWorldSpace < .5 && surfaceId != 4 && surfaceId != 11) surfaceDamp = 0.0;
+    diffuseColor.rgb *= 1.0 - surfaceDamp * (surfaceId == 0 ? .31 : .16);
+    surfaceRoughnessShift -= surfaceDamp * .22;
+  }
+  if (surfaceId == 0 && surfaceWorldSpace > .5) {
+    float roadside = smoothstep(3.8, 6.15, abs(vSurfacePosition.x));
+    float basin = weather.g + grain.b * .18 + roadside * .10;
+    surfacePuddle = smoothstep(.57, .74, basin) * surfaceWeather.x * upward;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .73, surfacePuddle);
+    surfaceHeight *= 1.0 - surfacePuddle * .92;
+    // Tiny rings only perturb the reflective finish; geometry stays solid.
+    surfaceHeight += sin(grain.b * 55.0 - surfaceTime * 7.0) * .0008 * surfacePuddle;
+  }
+  if (surfaceWorldSpace > .5 && surfaceId != 7 && surfaceId != 12 && surfaceId != 15 && surfaceId != 16) {
+    float shelter = smoothstep(.22, .58, weather.b + surfaceWeather.y * .48);
+    surfaceSnow = surfaceWeather.y * upward * shelter;
+    // Leave tracks through the road visible. Snow gathers at the curb and
+    // on roofs and tree crowns rather than obscuring the entire racing line.
+    if (abs(vSurfacePosition.x) < 6.5 && vSurfaceElevation < .18) {
+      float trackOffset = (abs(vSurfacePosition.x) - 3.2) * 1.5;
+      float wheelTrack = exp(-trackOffset * trackOffset);
+      surfaceSnow *= .54 - wheelTrack * .32;
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.83, .89, .95) * (.94 + grain.g * .10), surfaceSnow);
+    surfaceHeight = mix(surfaceHeight, (grain.r - .5) * .008, surfaceSnow);
+  }
+`;
+
+const surfaceEmission = /* glsl */`
+  if (surfaceId == 15) {
+    totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 2.8;
+  }
+  if (surfaceId == 16 && surfaceWorldSpace > .5 && vSurfaceElevation > .9) {
+    // Irregular lit windows avoid a uniformly glowing building. The field
+    // is world-fixed and has no per-frame random flicker.
+    float occupiedWindow = smoothstep(.35, .54, weather.g);
+    totalEmissiveRadiance += vec3(1.0, .57, .23) * occupiedWindow * surfaceWeather.z * .72;
   }
 `;
 
@@ -209,6 +343,7 @@ export function createSurfaceMaterial(kind, options = {}) {
   const uniforms = {
     surfaceNoise: { value: getDetailTexture() }, surfaceProfiles: { value: profiles },
     surfaceResponse: { value: response }, surfaceWorldSpace: { value: worldSpace ? 1 : 0 }, surfaceTime,
+    surfaceWeather, surfaceSeasons, surfaceSkySecondary, surfaceSkyBlend,
   };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
@@ -231,16 +366,20 @@ export function createSurfaceMaterial(kind, options = {}) {
       `);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + fragmentDeclarations)
+      .replace('#include <envmap_physical_pars_fragment>', surfaceSkySampling)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + surfaceColour)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * vSurface.y + (grain.g - .5) * profile.w * detail + surfaceRoughnessShift, .045, 1.0);
+        roughnessFactor = mix(roughnessFactor, .13, surfacePuddle);
+        roughnessFactor = mix(roughnessFactor, .91, surfaceSnow);
       `)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = clamp(metalnessFactor * vSurface.z, 0.0, 1.0);
       `)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = surfaceBump(normal, surfaceHeight);');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = surfaceBump(normal, surfaceHeight);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v2-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v4-${mixed ? 'mixed' : 'single'}`;
   return material;
 }

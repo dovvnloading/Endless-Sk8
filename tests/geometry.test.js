@@ -110,6 +110,53 @@ test('street furniture and tree crowns stay out of the rider and walking corrido
   }
 });
 
+test('full pedestrian, dog and parked-car envelopes remain free of solid scenery along every block', () => {
+  const world = new CityWorld(new THREE.Scene());
+  // Envelopes include groceries, arm width, the dog's offset, wing mirrors
+  // and vehicle roofs. Inspect triangles, not only vertices: a wide face may
+  // cross a corridor even when all of its vertices lie outside the path.
+  const corridors = [
+    {name: 'pedestrian and dog', minX: 6.77, maxX: 7.89, minY: .325, maxY: 1.75},
+    {name: 'service-lane car', minX: 32.53, maxX: 34.87, minY: .13, maxY: 1.95},
+  ];
+  try {
+    for (const [blockIndex, block] of world.blocks) for (const mesh of block.children) {
+      if (!mesh.castShadow) continue;
+      const positions = mesh.geometry.attributes.position, indices = mesh.geometry.index;
+      for (let i = 0; i < indices.count; i += 3) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let corner = 0; corner < 3; corner++) {
+          const vertex = indices.getX(i + corner);
+          const x = Math.abs(positions.getX(vertex));
+          const y = positions.getY(vertex) - groundHeight(positions.getZ(vertex));
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+        for (const corridor of corridors) {
+          assert.ok(maxX <= corridor.minX || minX >= corridor.maxX || maxY <= corridor.minY || minY >= corridor.maxY,
+            `${corridor.name} obstruction in block ${blockIndex}: x=${minX}..${maxX}, y=${minY}..${maxY}`);
+        }
+      }
+    }
+  } finally { world.dispose(); }
+});
+
+test('street light anchors follow pooled geometry through long seeks and restart', () => {
+  const world = new CityWorld(new THREE.Scene());
+  try {
+    for (const z of [0, 34567, -722, 0]) {
+      world.update(z);
+      const lights = world.getStreetLights(z, 90);
+      assert.ok(lights.length >= 16 && lights.length <= 24);
+      for (const light of lights) {
+        assert.ok(Math.abs(light.z - z) <= 90);
+        assert.ok(Math.abs(Math.abs(light.x) - 7.57) < 1e-8);
+        assert.ok(Math.abs(light.y - groundHeight(light.z) - 3.75) < 1e-8);
+      }
+    }
+  } finally { world.dispose(); }
+});
+
 test('multi-block seeks and reset preserve deterministic pooled geometry', () => {
   const scene = new THREE.Scene();
   const world = new CityWorld(scene);

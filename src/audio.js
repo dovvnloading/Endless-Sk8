@@ -85,6 +85,8 @@ export class GameAudio {
     this.brownNoise = this.makeNoise(2.7, true);
     this.wheels = this.noiseLoop(this.brownNoise, 'bandpass', 630, 0.8);
     this.wind = this.noiseLoop(this.brownNoise, 'lowpass', 700, 0.25);
+    this.rain = this.noiseLoop(this.whiteNoise, 'lowpass', 2100, 0.35);
+    this.rain.gain.connect(this.master);
     this.wind.gain.connect(this.master);
     this.wheels.gain.connect(this.master);
   }
@@ -148,6 +150,7 @@ export class GameAudio {
       this.stopScheduler();
       this.wheels.gain.gain.setTargetAtTime(0, time, 0.045);
       this.wind.gain.gain.setTargetAtTime(0, time, 0.1);
+      this.rain.gain.gain.setTargetAtTime(0, time, 0.1);
     }
   }
 
@@ -253,15 +256,18 @@ export class GameAudio {
     if (note) this.piano(note[1], time, 0.9, 0.072);
   }
 
-  update(dt, speed, grounded = true) {
+  update(dt, speed, grounded = true, environment = {}) {
     if (!this.context || this.disposed || !this.playing || this.hidden || this.muted) return;
     const time = this.context.currentTime;
     const normalized = Math.max(0, Math.min(1, (Number(speed) || 0) / 32));
-    this.wheels.gain.gain.setTargetAtTime(grounded ? 0.025 + normalized * 0.1 : 0.003, time, 0.08);
-    this.wheels.filter.frequency.setTargetAtTime(360 + normalized * 1000, time, 0.15);
+    const snow=environment.snowCover||0,wet=environment.wetness||0,rain=environment.rain||0;
+    this.wheels.gain.gain.setTargetAtTime(grounded ? (0.025 + normalized * 0.1)*(1-snow*.35) : 0.003, time, 0.08);
+    this.wheels.filter.frequency.setTargetAtTime((360 + normalized * 1000)*(1-snow*.3)+wet*160, time, 0.15);
     this.wheels.source.playbackRate.setTargetAtTime(0.7 + normalized * 0.75, time, 0.15);
-    this.wind.gain.gain.setTargetAtTime(normalized * normalized * 0.095, time, 0.2);
+    this.wind.gain.gain.setTargetAtTime(normalized * normalized * 0.095+(environment.wind||0)*.012, time, 0.2);
     this.wind.filter.frequency.setTargetAtTime(320 + normalized * 1050, time, 0.25);
+    this.rain.gain.gain.setTargetAtTime(rain*.043,time,.5);
+    this.rain.filter.frequency.setTargetAtTime(1700+rain*1700,time,.6);
   }
 
   play(eventType) {

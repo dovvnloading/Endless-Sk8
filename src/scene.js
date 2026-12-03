@@ -6,10 +6,17 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld } from './world.js';
-import { createSurfaceMaterial, setSurfaceTime, disposeSurfaceResources } from './materials.js';
-import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture } from './lighting.js';
+import { createSurfaceMaterial, setSurfaceTime, setSurfaceEnvironment, setSurfaceSky, disposeSurfaceResources } from './materials.js';
+import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture, skyBlendForEnvironment, orientSkyToLight } from './lighting.js';
 import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
 import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
+
+import { EnvironmentController } from './environment.js';
+import { WeatherEffects } from './weather.js';
+import { NeighborhoodLife } from './neighborhood.js';
+import { NightLights } from './night-lights.js';
+
+const DEFAULT_ATMOSPHERE = new EnvironmentController({timeOfDay:'day',weather:'clear',season:'summer'}).state;
 
 const filmShader = {
   uniforms: { tDiffuse: { value: null }, time: { value: 0 }, strength: { value: 1 } },
@@ -47,11 +54,17 @@ export class SkateScene {
     this.camera = new THREE.OrthographicCamera(-60, 60, 36, -36, .1, 500);
     this.camera.up.set(0, 1, 0);
     this.environmentTarget = createDaylightEnvironment(this.renderer);
+    this.skyTargets=new Map([['day',this.environmentTarget]]);
+    this.sunDirection=SUN_DIRECTION.clone();
+    this.skyRotationQuaternion=new THREE.Quaternion();
+    this.skyBlend={from:'day',to:'day',blend:0};
+    this.lightColors={day:new THREE.Color('#fff0d6'),dusk:new THREE.Color('#ffb179'),night:new THREE.Color('#afc7ed'),skyDay:new THREE.Color('#b9cbd1'),skyDusk:new THREE.Color('#d8ae9e'),skyNight:new THREE.Color('#172a43'),skyCloud:new THREE.Color('#9aa8b5'),fillDay:new THREE.Color('#c4dcf2'),fillNight:new THREE.Color('#839fc6')};
     this.scene.environment = this.environmentTarget.texture;
     this.scene.environmentIntensity = .64;
     // The filtered sky provides most of the ambient light. A small ground
     // bounce keeps shadowed faces readable without flattening the sunlight.
-    this.scene.add(new THREE.HemisphereLight('#c4dcf2', '#999575', .22));
+    this.fillLight=new THREE.HemisphereLight('#c4dcf2','#999575',.22);
+    this.scene.add(this.fillLight);
     this.sun = new THREE.DirectionalLight('#fff0d6', 3.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -69,6 +82,9 @@ export class SkateScene {
     this.scene.add(base);
     this.base = base;
     this.world = new CityWorld(this.scene);
+    this.weather=new WeatherEffects(this.scene);
+    this.nightLights=new NightLights(this.scene);
+    this.neighborhood=new NeighborhoodLife();
     this.skater = createSkater(settings.color);
     this.skater.scale.setScalar(SKATER_SCALE);
     this.scene.add(this.skater);
@@ -89,17 +105,14 @@ export class SkateScene {
     for (const [x,y,z,w,h,d,c] of coneParts) { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),createSurfaceMaterial(y<.1?'rubber':'paint',{color:c,roughness:y<.1?.88:.48}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;cone.add(m); }
     this.templates.set('cone',cone);
     this.neighbors=[];
-    for(let i=0;i<6;i++){
+    for(let i=0;i<this.neighborhood.pedestrians.length;i++){
       const neighbor=createPedestrian(i%4);
-      neighbor.userData.walkOffset=i*24-65;
-      neighbor.userData.side=i%2?1:-1;
       this.scene.add(neighbor);this.neighbors.push(neighbor);
     }
     this.dog=createDog();this.scene.add(this.dog);
     this.parkedCars=[];
-    for(let i=0;i<4;i++){
-      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6'][i],i%3);
-      car.userData.parkOffset=i*35-51;car.userData.side=i%2?1:-1;
+    for(let i=0;i<this.neighborhood.parkedCars.length;i++){
+      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6'][i%4],i%3);
       car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
     }
     this.birds = [];
@@ -124,7 +137,7 @@ export class SkateScene {
       'vec3( 1.0 - occlusion )', 'vec3( 1.0 - occlusion * 0.58 )');
     // The normal override treats transparent meshes as opaque. Decorative
     // contact quads and particles must not become solid AO occluders.
-    const overlays=[this.halo,this.contactShadow,this.particles.mesh];
+    const overlays=[this.halo,this.contactShadow,this.particles.mesh,...this.weather.overlays,...this.nightLights.overlays];
     const overlayVisibility=new Array(overlays.length);
     const renderAO=this.ao.render.bind(this.ao);
     this.ao.render=(...args)=>{
@@ -189,6 +202,7 @@ export class SkateScene {
 
   reset() {
     this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
+    this.neighborhood.reset();this.weather.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
     for(const particle of this.particles.particles){particle.age=particle.life;}
@@ -207,12 +221,13 @@ export class SkateScene {
     if(event.type==='hit'){this.particles.burst(p,'#f2af8d',28,4.1);this.shake=.35;}
   }
 
-  update(dt,state,input) {
+  update(dt,state,input,atmosphere=DEFAULT_ATMOSPHERE) {
     this.frame++;
     const moving=state.phase==='playing';
     const animdt=state.phase==='paused'||state.phase==='crashed'?0:dt;
     this.time+=animdt;
-    this.world.update(state.z,dt);
+    this.world.update(state.z,animdt);
+    this.updateAtmosphere(atmosphere);
     // The fallback terrain follows the endless course rather than ending at
     // the fixed plane's original far edge after a sufficiently long run.
     this.base.position.set(0,groundHeight(state.z)-.9,state.z);
@@ -222,16 +237,16 @@ export class SkateScene {
     const flipProgress=this.flipTime>0?1-this.flipTime/.6:0;
     poseSkater(this.skater,{pitch,lean,tuck:input.tuck,brake:input.brake,landing:this.landing,flipProgress});
     this.skater.position.set(state.x,groundHeight(state.z)+ROAD_SURFACE_HEIGHT+state.y+skaterContactOffset(pitch,this.skater.rotation.z),state.z);
-    this.skater.userData.leftArm.rotation.z=Math.sin(this.time*3)*.035+Math.abs(lean)*.4;
-    this.skater.userData.rightArm.rotation.z=-Math.sin(this.time*3)*.035-Math.abs(lean)*.4;
-    this.skater.visible=state.invincible<=0||Math.sin(this.time*22)>-.4;
+    this.skater.userData.leftArm.rotation.z=(this.settings.motion?Math.sin(this.time*3)*.035:0)+Math.abs(lean)*.4;
+    this.skater.userData.rightArm.rotation.z=(this.settings.motion?-Math.sin(this.time*3)*.035:0)-Math.abs(lean)*.4;
+    this.skater.visible=!moving||state.invincible<=0||Math.sin(this.time*22)>-.4;
     this.landing=Math.max(0,this.landing-animdt);
     this.contactShadow.position.set(state.x,groundHeight(state.z)+.095,state.z);
     this.contactShadow.scale.setScalar(1+state.y*.1);
     this.contactShadow.material.opacity=Math.max(.025,.32-state.y*.055);
     this.halo.position.set(state.x,groundHeight(state.z)+.105,state.z);
     this.halo.material.opacity=moving?.46:.7;
-    this.halo.scale.setScalar(1+Math.sin(this.time*2)*.035);
+    this.halo.scale.setScalar(1+(this.settings.motion?Math.sin(this.time*2)*.035:0));
     const active=new Set();
     for(const obj of state.objects){
       if(obj.collected||obj.z<state.z-55||obj.z>state.z+100)continue;
@@ -243,28 +258,41 @@ export class SkateScene {
       }
       mesh.position.set(obj.x,groundHeight(obj.z)+ROAD_SURFACE_HEIGHT,obj.z);
       if(obj.type==='coin'){
-        mesh.position.y+=obj.y??.85;mesh.position.y+=Math.sin(this.time*3.4+obj.id*.42)*.13;
-        mesh.rotation.y=this.time*.7+obj.id;
+        mesh.position.y+=obj.y??.85;mesh.position.y+=this.settings.motion?Math.sin(this.time*3.4+obj.id*.42)*.13:0;
+        mesh.rotation.y=(this.settings.motion?this.time*.7:0)+obj.id;
       }else {mesh.rotation.x=obj.type==='ramp'?0:ROAD_ANGLE;mesh.rotation.y=obj.type==='car'&&obj.direction<0?Math.PI:0;}
     }
     for(const [id,mesh] of this.objects){if(!active.has(id)){this.scene.remove(mesh);this.objects.delete(id);}}
     if(moving&&state.grounded&&this.settings.motion){
       this.trailTime+=dt;
-      if(this.trailTime>.034){this.trailTime=0;this.particles.trail(this.position.set(state.x,groundHeight(state.z)+.18,state.z-.75),input.brake?'#f9dfae':'#d9d4bf',input.brake?4:1);}
+      if(this.trailTime>.034){this.trailTime=0;this.particles.trail(this.position.set(state.x,groundHeight(state.z)+.18,state.z-.75),atmosphere.snowCover>.2?'#edf3f4':atmosphere.wetness>.25?'#b4d4e2':input.brake?'#f9dfae':'#d9d4bf',input.brake?4:1);}
     }
-    this.particles.update(animdt);
-    const lifeTime=this.settings.motion?this.time:0;
-    const wrapZ=(z)=>((z-state.z+72)%144+144)%144+state.z-72;
+    if(this.settings.motion) {
+      this.particles.mesh.visible=true;
+      this.particles.update(animdt);
+    } else if(this.particles.mesh.visible) {
+      // Clear old bursts as well as preventing new optional particles.
+      for(const particle of this.particles.particles)particle.age=particle.life;
+      this.particles.update(0);
+      this.particles.mesh.visible=false;
+    }
+    this.neighborhood.update(animdt,state.z,{active:state.phase!=='paused'&&state.phase!=='crashed',motion:this.settings.motion});
     for(let i=0;i<this.neighbors.length;i++){
-      const neighbor=this.neighbors[i],side=neighbor.userData.side;
-      const nz=wrapZ(neighbor.userData.walkOffset+lifeTime*.55*side);
-      neighbor.position.set(side*SIDEWALK_WALK_X,groundHeight(nz)+SIDEWALK_SURFACE_HEIGHT+Math.abs(Math.sin(lifeTime*4+i))*.025,nz);
-      neighbor.rotation.set(ROAD_ANGLE,side<0?Math.PI:0,Math.sin(lifeTime*4+i)*.025);
+      const neighbor=this.neighbors[i],person=this.neighborhood.pedestrians[i];
+      const gait=person.speed>0?Math.sin(person.stride):0;
+      neighbor.position.set(person.x,groundHeight(person.z)+SIDEWALK_SURFACE_HEIGHT+Math.abs(gait)*.018,person.z);
+      neighbor.rotation.set(ROAD_ANGLE,person.direction<0?Math.PI:0,gait*.013);
     }
-    const dogOwner=this.neighbors[2];
-    this.dog.position.set(dogOwner.userData.side*SIDEWALK_DOG_X,groundHeight(dogOwner.position.z+1.4)+SIDEWALK_SURFACE_HEIGHT,dogOwner.position.z+1.4);
-    this.dog.rotation.set(ROAD_ANGLE,Math.PI,0);
-    for(const car of this.parkedCars){const nz=wrapZ(car.userData.parkOffset);car.position.set(car.userData.side*33.7,groundHeight(nz)+SERVICE_LANE_SURFACE_HEIGHT,nz);car.rotation.x=ROAD_ANGLE;}
+    const dog=this.neighborhood.dog;
+    this.dog.position.set(dog.x,groundHeight(dog.z)+SIDEWALK_SURFACE_HEIGHT,dog.z);
+    this.dog.rotation.set(ROAD_ANGLE,dog.direction<0?Math.PI:0,0);
+    for(let i=0;i<this.parkedCars.length;i++){
+      const car=this.parkedCars[i],park=this.neighborhood.parkedCars[i];
+      car.position.set(park.x,groundHeight(park.z)+SERVICE_LANE_SURFACE_HEIGHT,park.z);car.rotation.x=ROAD_ANGLE;
+    }
+    this.weather.update(animdt,atmosphere,state.z,{motion:this.settings.motion,quality:this.settings.quality,
+      active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
+    this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
     for(let i=0;i<this.birds.length;i++){
       const bird=this.birds[i],p=bird.userData.phase,t=this.settings.motion?this.time:0;
       bird.position.set(28+Math.sin(t*.075+p)*26,groundHeight(state.z)+12+Math.sin(p)*2,state.z+Math.cos(t*.07+p)*52);
@@ -272,11 +300,11 @@ export class SkateScene {
       bird.userData.wings[0].rotation.z=Math.sin(t*4.3+p)*.32;
       bird.userData.wings[1].rotation.z=-Math.sin(t*4.3+p)*.32;
     }
-    this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-dt*10));
+    this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
     const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
     const z=this.cameraZ+12;
     const y=groundHeight(z);
-    this.shake=Math.max(0,this.shake-dt);
+    this.shake=Math.max(0,this.shake-animdt);
     const shake=this.settings.motion?Math.sin(this.time*100)*this.shake*.22:0;
     // Reduce diagonal drift in portrait so the road stays on screen for
     // longer; retain the original angled city view on wider displays.
@@ -287,17 +315,47 @@ export class SkateScene {
     // Snap the following light in its own image plane: shadows stay attached
     // to the tiny voxels instead of crawling as the camera moves downhill.
     this.shadowCenter.set(0,y,z);
+    this.shadowRight.set(0,1,0).cross(this.sunDirection).normalize();
+    this.shadowUp.crossVectors(this.sunDirection,this.shadowRight).normalize();
     const texel=160/this.sun.shadow.mapSize.x;
     const right=this.shadowCenter.dot(this.shadowRight),up=this.shadowCenter.dot(this.shadowUp);
     this.shadowCenter.addScaledVector(this.shadowRight,Math.round(right/texel)*texel-right);
     this.shadowCenter.addScaledVector(this.shadowUp,Math.round(up/texel)*texel-up);
     this.sun.target.position.copy(this.shadowCenter);
-    this.sun.position.copy(this.shadowCenter).addScaledVector(SUN_DIRECTION,105);
+    this.sun.position.copy(this.shadowCenter).addScaledVector(this.sunDirection,105);
     this.sun.target.updateMatrixWorld();
     this.film.uniforms.time.value=this.time;
     this.film.uniforms.strength.value=this.settings.motion?1:0;
     setSurfaceTime(this.settings.motion?this.time:0);
     this.composer.render();
+  }
+
+  updateAtmosphere(e) {
+    const night=e.night||0,day=e.daylight??1,dusk=e.dusk||0,cloud=e.cloud||0;
+    const palette=this.lightColors;
+    this.scene.background.copy(palette.skyDay).lerp(palette.skyDusk,dusk*.75).lerp(palette.skyNight,night);
+    if(night<.6)this.scene.background.lerp(palette.skyCloud,cloud*.5);
+    this.scene.fog.color.copy(this.scene.background);
+    // Keep the near road legible from the high camera, even in coastal fog.
+    this.scene.fog.near=105-(e.fog||0)*19;
+    this.scene.fog.far=255-(e.fog||0)*115-(e.rain||0)*30;
+    this.sun.color.copy(palette.day).lerp(palette.dusk,dusk).lerp(palette.night,night);
+    this.sun.intensity=(.48+day*2.92)*(1-cloud*.64);
+    this.fillLight.color.copy(palette.fillDay).lerp(palette.fillNight,night);
+    this.fillLight.intensity=.22+night*.18+cloud*.2;
+    const hour=e.hour??15.5,angle=(hour-6)/12*Math.PI;
+    this.sunDirection.set(Math.cos(angle)*.8,Math.max(.25,Math.sin(angle)),.43).normalize().lerp(SUN_DIRECTION,night).normalize();
+    orientSkyToLight(this.scene.environmentRotation,this.sunDirection,this.skyRotationQuaternion);
+    const sky=skyBlendForEnvironment(e,this.skyBlend);
+    for(const phase of [sky.from,sky.to]) {
+      if(!this.skyTargets.has(phase))this.skyTargets.set(phase,createDaylightEnvironment(this.renderer,phase));
+    }
+    this.scene.environment=this.skyTargets.get(sky.from).texture;
+    setSurfaceSky(this.skyTargets.get(sky.to).texture,sky.blend);
+    this.scene.environmentIntensity=(.64-night*.18)*(1-cloud*.28);
+    this.renderer.toneMappingExposure=.86+night*.16;
+    this.bloom.strength=.16+night*.15;
+    setSurfaceEnvironment({wetness:e.wetness||0,snow:e.snowCover||0,night,season:e.season||'summer',seasonWeights:e.seasonWeights});
   }
 
   playerScreen(state) {
@@ -306,7 +364,7 @@ export class SkateScene {
   }
   stats(){return {calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries};}
   dispose(){
-    this.world.dispose();this.particles.dispose();
+    this.world.dispose();this.particles.dispose();this.weather.dispose();this.nightLights.dispose();
     const geometries=new Set(),materials=new Set();
     const collect=root=>root.traverse(o=>{
       if(o.geometry)geometries.add(o.geometry);
@@ -315,7 +373,8 @@ export class SkateScene {
     collect(this.scene);for(const template of this.templates.values())collect(template);
     for(const geometry of geometries)geometry.dispose();
     for(const material of materials)material.dispose();
-    this.contactTexture.dispose();this.environmentTarget.dispose();this.sun.shadow.dispose();
+    setSurfaceSky(null);
+    this.contactTexture.dispose();for(const target of this.skyTargets.values())target.dispose();this.sun.shadow.dispose();
     // EffectComposer does not own/dispose its passes. r180 SSAOPass also
     // leaves its sample shader and noise texture to the caller.
     this.ao.ssaoMaterial.dispose();this.ao.noiseTexture.dispose();

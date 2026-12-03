@@ -196,8 +196,8 @@ export function createCar(colour = '#ebbd65', variant = 0) {
   b.box(0, 0.67, -1.84, 0.44, 0.12, 0.02, '#faf4d9');
   b.surface('metal', { roughness: 0.43 }).box(0, 0.81, 1.713, 0.64, 0.15, 0.025, '#486267');
   for (const x of [-0.67, 0.67]) {
-    b.surface('glass', { roughness: 0.16 }).box(x, 0.84, 1.717, 0.35, 0.24, 0.04, '#fff3be');
-    b.box(x, 0.8, -1.717, 0.3, 0.21, 0.04, '#db6c5c');
+    b.surface('lamp', { roughness: 0.16 }).box(x, 0.84, 1.717, 0.35, 0.24, 0.04, '#fff3be');
+    b.surface('glass', { roughness: 0.16 }).box(x, 0.8, -1.717, 0.3, 0.21, 0.04, '#db6c5c');
     b.box(x, 0.76, -1.742, 0.28, 0.055, 0.015, '#fff0cb');
   }
   for (const x of [-1, 1]) {

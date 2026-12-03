@@ -34,7 +34,8 @@ registerSurface('concrete', ['#8b9fa1', '#6f8c8f', '#9ab4b3', '#6d898e']);
 registerSurface('wood', [C.bark, C.wood, C.woodLight, '#b7976d', '#e8d7b8', '#f2e3c8', '#cda27b', '#aa9372', '#c59b73', '#e2c69b', '#b09070', '#a58a61', '#b99d78', '#b79571', '#d3b68b', '#b99572']);
 registerSurface('foliage', [...C.leaves, C.leafDark, '#72946a', '#749b68', '#8d9c70', '#90b77d', '#83ad78', '#5e966d', '#d7a5ad', '#e9b3bd', '#f2c5ca', '#ecc0bb']);
 registerSurface('metal', [C.iron, '#b8c0ac', '#536d70', '#a4b3a0', '#c9c7ba', '#899e9b', '#becbc0', '#abc0b7', '#7c9786', '#a9b3a0', '#b5c0aa', '#536b73', '#95a29b', '#efd68e']);
-registerSurface('glass', [C.window, C.windowLight, '#739497', '#72939b', '#507e8b']);
+registerSurface('window', [C.window, C.windowLight, '#739497', '#72939b']);
+registerSurface('glass', ['#507e8b']);
 registerSurface('rubber', ['#405b61', '#526b65', '#586a69']);
 registerSurface('paint', ['#d78e69', '#e3b17c', '#648c81', '#54796e', '#345b56', '#cee0ba', '#d99770', '#456f73', '#7d9482', '#8caf9b']);
 registerSurface('fabric', ['#dc987f', '#afc0ad', '#e6b381', '#a8c0ad', '#de9a90', '#d48368', '#789d86', '#d4af64', '#87aa9e', '#d88e79', '#d6947e']);
@@ -73,6 +74,7 @@ class Batch {
     this.levelY = 0;
     this.solid = [];
     this.flat = [];
+    this.streetLights = [];
   }
   box(x, y, z, w, h, d, tone, options = {}) {
     const geo = boxTemplate.clone();
@@ -125,6 +127,7 @@ class Batch {
   build(material, flatMaterial) {
     const group = new THREE.Group();
     group.position.set(0, groundHeight(this.origin), this.origin);
+    group.userData.streetLights = this.streetLights;
     for (const [parts, mat, casts] of [[this.solid, material, true], [this.flat, flatMaterial, false]]) {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts, false);
@@ -245,8 +248,9 @@ function lamp(b, x, z, side) {
   b.box(x, 0.31, z, 0.42, 0.35, 0.42, C.iron, {slope: true});
   b.box(x, 2.1, z, 0.14, 3.8, 0.14, C.iron);
   b.box(x - side * 0.55, 3.98, z, 1.1, 0.14, 0.14, C.iron);
-  b.box(x - side * 1.03, 3.86, z, 0.45, 0.21, 0.48, '#f0e1b6');
+  b.box(x - side * 1.03, 3.86, z, 0.45, 0.21, 0.48, '#f0e1b6', {surface: 'lamp'});
   b.box(x - side * 1.03, 4.0, z, 0.51, 0.1, 0.54, C.iron);
+  b.streetLights.push({x: x - side * 1.03, y: 3.75 + groundHeight(z), z});
   // A little hanging pennant makes the neighbourhood feel inhabited.
   b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
   b.box(x + side * 0.35, 3.32, z, 0.65, 0.08, 0.08, C.iron);
@@ -558,14 +562,31 @@ function makeBlock(index, material, flatMaterial) {
     const light = r() > 0.4;
     b.surface(x, ROAD_SURFACE_HEIGHT + (light ? 0.006 : 0.003), z, width, depth, light ? C.roadLight : C.roadDark);
   }
+  // Flush utility covers and patched asphalt add human-scale wear without
+  // adding obstacles, new draw calls or a repeating oversized texture.
+  const detailRandom = rng((index + 4013) * 3571);
+  const coverX = detailRandom() < .5 ? -4.9 : 4.9;
+  const coverZ = 8 + detailRandom() * 18;
+  b.surface(coverX, ROAD_SURFACE_HEIGHT + .009, coverZ, .93, 1.12, '#536b73', {roughness: .74});
+  b.surface(coverX, ROAD_SURFACE_HEIGHT + .011, coverZ, .79, .98, '#899e9b', {roughness: .79});
+  for (let i = 0; i < 6; i++) b.surface(coverX, ROAD_SURFACE_HEIGHT + .013, coverZ - .37 + i * .15,
+    .62, .025, '#536b73', {roughness: .74});
+  for (let i = 0; i < 3; i++) {
+    const patchX = (detailRandom() < .5 ? -1 : 1) * (4.6 + detailRandom() * .8);
+    const patchZ = 3 + detailRandom() * 30;
+    b.surface(patchX, ROAD_SURFACE_HEIGHT + .004, patchZ, .36 + detailRandom() * .68,
+      .6 + detailRandom() * 1.3, C.roadDark, {roughness: .86});
+  }
   // A regularly spaced, quiet pedestrian crossing.
   if ((index % 3 + 3) % 3 === 1) {
     for (let x = -5.2; x < 5.7; x += 1.05) b.surface(x, ROAD_SURFACE_HEIGHT + 0.020, 1.8, 0.64, 2.4, '#eae4cb', {surface: 'paint', roughness: .79, metalness: 0});
     for (const side of [-1, 1]) {
       b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
-      b.box(side * 7.0, 1.35, 4.0, 0.09, 2.5, 0.09, C.iron);
-      b.box(side * 7.0, 2.4, 4.0, 0.13, 0.65, 0.65, '#8caf9b');
-      b.box(side * 7.09, 2.42, 4.0, 0.025, 0.4, 0.4, '#f0e0b4');
+      // Signs belong in the fixture strip. The old curb-side post crossed
+      // the dog path and the outside edge of a pedestrian's grocery bag.
+      b.box(side * STREET_FURNITURE_X, 1.35, 2.6, 0.09, 2.5, 0.09, C.iron);
+      b.box(side * STREET_FURNITURE_X, 2.4, 2.6, 0.13, 0.65, 0.65, '#8caf9b');
+      b.box(side * (STREET_FURNITURE_X - .09), 2.42, 2.6, 0.025, 0.4, 0.4, '#f0e0b4');
     }
   }
   for (const side of [-1, 1]) {
@@ -696,6 +717,18 @@ export class CityWorld {
       }
       this.blocks.set(index, block);
     }
+  }
+  // These positions follow the actual pooled block transform, including
+  // long-distance seeks, rather than assuming a separately repeated layout.
+  getStreetLights(playerZ = 0, radius = 100) {
+    const lights = [];
+    for (const block of this.blocks.values()) {
+      for (const light of block.userData.streetLights) {
+        const z = light.z + block.position.z;
+        if (Math.abs(z - playerZ) <= radius) lights.push({x: light.x, y: light.y + block.position.y, z});
+      }
+    }
+    return lights;
   }
   dispose() {
     for (const group of this.blocks.values()) {

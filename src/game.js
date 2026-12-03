@@ -2,11 +2,13 @@
  * The simulation has no renderer or browser dependencies. Distances are metres,
  * time is seconds, and +z is downhill. Rendering can sample `state` every frame.
  */
-import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight, carClearanceHeight, CONE_CLEARANCE_HEIGHT } from './geometry.js';
+import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight } from './geometry.js';
+import { COLLISION, footprint, obstacleHeight, sweepBox } from './collision.js';
+import { canPlaceSolid, stepTraffic } from './traffic.js';
 
 export const GAME_CONFIG = Object.freeze({
   roadHalfWidth: 6.5,
-  riderLimit: 5.65,
+  riderLimit: 5.44,
   gravity: 17.5,
   maxSpeed: 24,
   maxFrameTime: 0.12,
@@ -29,34 +31,11 @@ function randomGenerator(seed) {
   };
 }
 
-// Swept relative motion against an expanded object box. Returning the complete
-// contact interval also lets a jumping rider clear a car without tunnelling.
-function segmentBox(x0, z0, x1, z1, halfWidth, halfLength) {
-  let enter = 0;
-  let exit = 1;
-  for (const [origin, delta, halfSize] of [
-    [x0, x1 - x0, halfWidth],
-    [z0, z1 - z0, halfLength],
-  ]) {
-    if (Math.abs(delta) < 1e-8) {
-      if (Math.abs(origin) > halfSize) return null;
-      continue;
-    }
-    let a = (-halfSize - origin) / delta;
-    let b = (halfSize - origin) / delta;
-    if (a > b) [a, b] = [b, a];
-    enter = Math.max(enter, a);
-    exit = Math.min(exit, b);
-    if (enter > exit) return null;
-  }
-  return { enter, exit };
-}
-
 // The deck occupies the same horizontal footprint as the rendered wedge.
 function rampSurfaceAt(objects, x, z) {
   let support = null;
   for (const ramp of objects) {
-    if (ramp.type !== 'ramp' || ramp.passed || Math.abs(x - ramp.x) > RAMP.halfWidth) continue;
+    if (ramp.type !== 'ramp' || Math.abs(x - ramp.x) > RAMP.halfWidth) continue;
     const localZ = z - ramp.z;
     if (localZ < -RAMP.halfLength || localZ > RAMP.halfLength) continue;
     const height = rampDeckHeight(localZ);
@@ -70,14 +49,21 @@ function rampSurfaceAt(objects, x, z) {
 // diagonal approach cannot bypass the side or trigger a phantom lip launch.
 function constrainRampSide(state, previous, dt) {
   const deltaX = state.x - previous.x;
-  if (Math.abs(deltaX) < 1e-8) return;
   for (const ramp of state.objects) {
-    if (ramp.type !== 'ramp' || ramp.passed) continue;
+    if (ramp.type !== 'ramp') continue;
     const side = Math.sign(previous.x - ramp.x);
     if (Math.abs(previous.x - ramp.x) <= RAMP.halfWidth) continue;
-    const edge = ramp.x + side * RAMP.halfWidth;
-    const t = (edge - previous.x) / deltaX;
-    if (t < 0 || t > 1) continue;
+    const edge = ramp.x + side * (RAMP.halfWidth + COLLISION.board.halfWidth);
+    // The deck/axles have width. A centre point just outside the wedge must
+    // not let half the board travel through its vertical side as it rises.
+    let t = 0;
+    if (Math.abs(previous.x - ramp.x) > RAMP.halfWidth + COLLISION.board.halfWidth) {
+      if (Math.abs(deltaX) < 1e-8) continue;
+      t = (edge - previous.x) / deltaX;
+      if (t < 0 || t > 1) continue;
+    } else if (Math.abs(state.x - ramp.x) >= RAMP.halfWidth + COLLISION.board.halfWidth) {
+      continue;
+    }
     const localZ = mix(previous.z, state.z, t) - ramp.z;
     if (localZ < -RAMP.halfLength || localZ >= RAMP.halfLength) continue;
     const elapsed = dt * t;
@@ -85,7 +71,7 @@ function constrainRampSide(state, previous, dt) {
       previous.y + state.vy * elapsed - 0.5 * GAME_CONFIG.gravity * elapsed * elapsed;
     // Allow a small, wheel-sized step at the shallow toe of the ramp.
     if (crossingY + 0.12 >= rampDeckHeight(localZ)) continue;
-    state.x = edge + side * 0.0001;
+    state.x = edge + side * COLLISION.skin;
     state.velocityX = 0;
     break;
   }
@@ -95,11 +81,17 @@ export class SkateGame {
   constructor({ onEvent = () => {}, seed = 8242026 } = {}) {
     this.onEvent = onEvent;
     this.seed = seed >>> 0;
+    this.environment = { grip: 1, visibility: 1 };
     this.reset();
   }
 
   get state() {
     return this._state;
+  }
+
+  setEnvironment({ grip = 1, visibility = 1 } = {}) {
+    this.environment.grip = Number.isFinite(grip) ? clamp(grip, 0.45, 1) : 1;
+    this.environment.visibility = Number.isFinite(visibility) ? clamp(visibility, 0.25, 1) : 1;
   }
 
   reset() {
@@ -191,6 +183,9 @@ export class SkateGame {
 
   _add(type, x, z, details = {}) {
     const object = { id: this.nextId++, type, x, z, variant: 0, ...details };
+    // The moving queue may have reached a future row before it is generated.
+    // Reserve full visible footprints rather than spawning inside traffic.
+    if (!canPlaceSolid(object, this._state.objects)) return null;
     this._state.objects.push(object);
     return object;
   }
@@ -238,9 +233,9 @@ export class SkateGame {
       // lead into the open lane; ramps never share a row with a blocking car.
       const safeLane = -occupiedSide * 3.05;
       if (this.row % 3 === 1) {
-        this._add('ramp', safeLane, z + 3.5);
+        const ramp = this._add('ramp', safeLane, z + 3.5);
         this._coins(safeLane, z - 6, 3, 2.8);
-        this._coins(safeLane, z + 8.5, 4, 3.5, 2.9);
+        this._coins(safeLane, z + 8.5, 4, 3.5, ramp ? 2.9 : 0.85);
       } else {
         const coinLane = this.row % 4 === 0 && !centreLane ? 0 : safeLane;
         this._coins(coinLane, z - 4, 4, 3.4);
@@ -337,6 +332,94 @@ export class SkateGame {
     }
   }
 
+  _resolveSolidContacts(previous) {
+    const s = this._state;
+    const resolved = new Set();
+    // Find the earliest swept contact, then recheck the remaining path after
+    // sliding along that face. Four contacts bound the work in a crowded row.
+    for (let iteration = 0; iteration < 4; iteration++) {
+      let first = null;
+      for (const object of s.objects) {
+        if (resolved.has(object) || (object.type !== 'car' && object.type !== 'cone')) continue;
+        const body = footprint(object);
+        const halfWidth = body.halfWidth + COLLISION.rider.halfWidth;
+        const halfLength = body.halfLength + COLLISION.rider.halfLength;
+        const contact = sweepBox(previous.x - object.x, previous.z - object.previousZ,
+          s.x - object.x, s.z - object.z, halfWidth, halfLength);
+        if (!contact) continue;
+        const height = obstacleHeight(object);
+        const lowest = Math.min(mix(previous.y, s.y, contact.enter), mix(previous.y, s.y, contact.exit));
+        const atRoof = object.type === 'car' && previous.y >= height - 1e-6 && s.y <= height + 1e-6;
+        if (lowest >= height && !atRoof) continue;
+        if (!first || contact.enter < first.contact.enter) first = { object, contact, halfWidth, halfLength, height };
+      }
+      if (!first) break;
+      const { object, contact, halfWidth, halfLength, height } = first;
+      resolved.add(object);
+      // A descending board meets a roof from above. It can ride off or ollie
+      // again; it must never fall through the cabin during the grace period.
+      const overRoof = Math.abs(s.x - object.x) < halfWidth && Math.abs(s.z - object.z) < halfLength;
+      if (object.type === 'car' && previous.y >= height - 1e-6 && s.y <= height && overRoof) {
+        this._land(height);
+        s.surfacePitch = ROAD_ANGLE;
+        continue;
+      }
+      if (contact.normalX) {
+        const outside = object.x + contact.normalX * (halfWidth + COLLISION.skin);
+        const bodyEdge = object.x + contact.normalX * halfWidth;
+        if (Math.abs(bodyEdge) < GAME_CONFIG.riderLimit) {
+          s.x = clamp(outside, -GAME_CONFIG.riderLimit, GAME_CONFIG.riderLimit);
+          if (s.velocityX * contact.normalX < 0) s.velocityX *= -0.12;
+        } else {
+          // There is no room between the vehicle and curb: stay behind its
+          // bumper instead of clamping the rider inside the side of the car.
+          contact.normalZ = Math.sign(previous.z - object.previousZ) || -1;
+          s.z = object.z + contact.normalZ * (halfLength + COLLISION.skin);
+          s.velocityX = 0;
+        }
+      } else {
+        s.z = object.z + contact.normalZ * (halfLength + COLLISION.skin);
+      }
+      if (!object.hit && s.invincible <= 0) this._hit(object);
+      if (contact.normalZ < 0) s.speed = Math.min(s.speed, Math.max(0, object.speed || 0));
+      if (s.phase === 'crashed') break;
+    }
+    // At a corner shared by two vehicles, resolving the second face can put
+    // the rider back into the first one. Pick the nearest free contact point
+    // from the local rectangle boundaries only when that conflict occurs.
+    // Usually the previous position is already the valid, closest solution.
+    const solids = s.objects.filter(object =>
+      (object.type === 'car' || object.type === 'cone') && s.y < obstacleHeight(object));
+    const clearAt = (x, z) => solids.every(object => {
+      const body = footprint(object);
+      return Math.abs(x - object.x) >= body.halfWidth + COLLISION.rider.halfWidth ||
+        Math.abs(z - object.z) >= body.halfLength + COLLISION.rider.halfLength;
+    });
+    if (clearAt(s.x, s.z)) return;
+    const xs = [s.x, previous.x, -GAME_CONFIG.riderLimit, GAME_CONFIG.riderLimit];
+    const zs = [s.z, previous.z];
+    for (const object of solids) {
+      if (Math.abs(object.z - s.z) > 10) continue;
+      const body = footprint(object);
+      for (const sign of [-1, 1]) {
+        const x = object.x + sign * (body.halfWidth + COLLISION.rider.halfWidth + COLLISION.skin);
+        if (Math.abs(x) <= GAME_CONFIG.riderLimit) xs.push(x);
+        zs.push(object.z + sign * (body.halfLength + COLLISION.rider.halfLength + COLLISION.skin));
+      }
+    }
+    let nearest = null;
+    for (const x of xs) for (const z of zs) {
+      const distance = (x - s.x) ** 2 + (z - s.z) ** 2;
+      if ((!nearest || distance < nearest.distance) && clearAt(x, z)) nearest = { x, z, distance };
+    }
+    if (nearest) {
+      s.x = nearest.x;
+      s.z = nearest.z;
+      s.velocityX = 0;
+      s.speed = 0;
+    }
+  }
+
   _step(dt, input) {
     const s = this._state;
     const previous = { x: s.x, z: s.z, y: s.y };
@@ -354,19 +437,20 @@ export class SkateGame {
     if (input.brake) targetSpeed = 5.8;
     if (this.impactSlowdown > 0) targetSpeed = 6;
     targetSpeed = Math.min(GAME_CONFIG.maxSpeed, targetSpeed);
-    s.speed += (targetSpeed - s.speed) * (1 - Math.exp(-dt * (input.brake ? 5 : 1.5)));
+    const grip = this.environment.grip;
+    s.speed += (targetSpeed - s.speed) * (1 - Math.exp(-dt * (input.brake ? 5 * grip : 1.5)));
 
     const steeringSpeed = (input.brake ? 7.1 : 8.6) * (s.grounded ? 1 : 0.83);
     const targetX = input.steer * steeringSpeed;
-    s.velocityX += (targetX - s.velocityX) * (1 - Math.exp(-dt * 10));
+    // Wet/snowy surfaces lengthen the response and braking distance without
+    // random sideways forces or removing the player's ability to steer.
+    s.velocityX += (targetX - s.velocityX) * (1 - Math.exp(-dt * 10 * (s.grounded ? grip : 1)));
     s.x += s.velocityX * dt;
     if (Math.abs(s.x) > GAME_CONFIG.riderLimit) {
       s.x = Math.sign(s.x) * GAME_CONFIG.riderLimit;
       s.velocityX = 0;
     }
     s.z += s.speed * dt;
-    s.distance = s.z;
-    s.score = Math.floor(s.distance * 2 + this.bonusScore);
 
     constrainRampSide(s, previous, dt);
     const support = rampSurfaceAt(s.objects, s.x, s.z);
@@ -420,10 +504,10 @@ export class SkateGame {
       }
     }
 
-    for (const object of s.objects) {
-      object.previousZ = object.z;
-      if (object.type === 'car') object.z += (object.speed || 0) * dt;
-    }
+    stepTraffic(s.objects, dt, this.environment, s);
+    this._resolveSolidContacts(previous);
+    s.distance = Math.max(s.distance, s.z);
+    s.score = Math.floor(s.distance * 2 + this.bonusScore);
 
     for (const object of s.objects) {
       if (object.collected || object.type === 'ramp') continue;
@@ -434,7 +518,7 @@ export class SkateGame {
       if (Math.min(Math.abs(z0), Math.abs(z1)) > 5 && z0 * z1 > 0) continue;
 
       if (object.type === 'coin') {
-        const contact = segmentBox(x0, z0, x1, z1, 0.88, 0.85);
+        const contact = sweepBox(x0, z0, x1, z1, 0.88, 0.85);
         if (!contact) continue;
         const riderY = mix(previous.y, s.y, (contact.enter + contact.exit) / 2) + 0.75;
         if (Math.abs(riderY - (object.y ?? 0.85)) > 1.5) continue;
@@ -446,17 +530,11 @@ export class SkateGame {
       }
 
       const isCar = object.type === 'car';
-      const contact = segmentBox(x0, z0, x1, z1, isCar ? 1.3 : 0.63, isCar ? 2.12 : 0.63);
-      if (contact && !object.hit && s.invincible <= 0) {
-        const lowest = Math.min(mix(previous.y, s.y, contact.enter), mix(previous.y, s.y, contact.exit));
-        if (lowest < (isCar ? carClearanceHeight(object.variant) : CONE_CLEARANCE_HEIGHT)) this._hit(object);
-      }
-
       if (isCar && z0 < 0 && z1 >= 0 && !object.passed) {
         object.passed = true;
         const t = clamp(-z0 / (z1 - z0 || 1), 0, 1);
         const clearance = Math.abs(mix(x0, x1, t));
-        if (!object.hit && s.invincible <= 0 && clearance > 1.3 && clearance < 2.25 && s.y < 1.2) {
+        if (!object.hit && s.invincible <= 0 && clearance > COLLISION.car.halfWidth + COLLISION.rider.halfWidth + 0.04 && clearance < COLLISION.car.halfWidth + COLLISION.rider.halfWidth + 0.85 && s.y < 1.2) {
           s.nearMisses++;
           const points = this._reward(75, 2);
           this._emit('near-miss', { label: 'CLOSE CALL', points, objectId: object.id });
