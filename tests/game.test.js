@@ -118,7 +118,7 @@ test('sufficient airborne clearance safely passes over a car', () => {
 });
 
 test('near-miss awards only once, while direct hit never awards close-call points', () => {
-  const { game, events } = isolatedGame([{ id: 1, type: 'car', x: 1.8, z: 4, speed: 0 }]);
+  const { game, events } = isolatedGame([{ id: 1, type: 'car', x: 2.45, z: 4, speed: 0 }]);
   advance(game, 1.3);
   assert.equal(game.state.nearMisses, 1);
   assert.equal(events.filter((e) => e.type === 'near-miss').length, 1);
@@ -163,8 +163,12 @@ test('long run keeps object count bounded and every traffic row has an open lane
   let maxObjects = 0;
   let sawCentreTraffic = false;
   for (let i = 0; i < 24000; i++) {
-    // An invulnerable test rider exercises generation over several kilometres.
+    // Keep the test rider above all traffic to exercise distant generation;
+    // invulnerability alone no longer disables physical contact.
     game.state.invincible = 100;
+    game.state.y = 10;
+    game.state.vy = 0;
+    game.state.grounded = false;
     game.update(1 / 60, { tuck: true });
     maxObjects = Math.max(maxObjects, game.state.objects.length);
     for (const car of game.state.objects.filter((o) => o.type === 'car')) {

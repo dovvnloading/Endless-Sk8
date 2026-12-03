@@ -5,7 +5,7 @@
 
 **Good days roll downhill.**
 
-An endless downhill skating game set in Sunshine Hills, a sunlit miniature neighborhood built from procedural voxel geometry. A distant, high overhead orthographic camera keeps the route and surrounding city in view: pastel homes, tiled roofs, balconies, storefront awnings, flower boxes, trees, bicycles, pocket parks, and a seaside promenade.
+An endless downhill skating game set in Sunshine Hills, a miniature neighborhood with changing weather, day and night, and four seasons, built from procedural voxel geometry. A distant, high overhead orthographic camera keeps the route and surrounding city in view: pastel homes, tiled roofs, balconies, storefront awnings, flower boxes, trees, bicycles, pocket parks, and a seaside promenade.
 
 The world is rendered in real time with Three.js. The skater, vehicles, ramps, scenery, particles, music, and sound effects are generated in code; the game does not depend on downloaded models, texture packs, or audio files.
 
@@ -25,11 +25,35 @@ Press **Space** or select **Let’s roll** to begin. Gravity moves the board dow
 | Pause / resume | **P** or **Esc** |
 | Restart during a run | **R** |
 
-Ramps launch the skater automatically. Each airtime can earn one kickflip, and a successful landing awards style points. Close calls and coin collections build the combo. Cars and cones cost a heart on contact; three impacts end the run. A short grace period after a hit prevents immediate repeat damage. Sufficient jump height lets the skater clear a vehicle, but a low ollie is not guaranteed to do so.
+Ramps launch the skater automatically. Each airtime can earn one kickflip, and a successful landing awards style points. Close calls and coin collections build the combo. Cars and cones cost a heart on contact; three impacts end the run. A short grace period prevents immediate repeat damage while solid contact still keeps the rider outside obstacles. Bumper impacts slow the rider and side contacts allow sliding away. Sufficient jump height clears a vehicle; descending onto a roof supports the board rather than letting it fall through the cabin.
 
 Touch devices display steering, brake, tuck, and ollie buttons. Release and tap the ollie button again in the air to kickflip. With a standard connected gamepad, use the left stick to steer, the bottom face button to ollie or kickflip, the left trigger to brake, the right trigger to tuck, and the menu/start button to pause. Controller availability depends on the browser's Gamepad API support and the controller's standard mapping.
 
 The main menu and pause menu include device-appropriate control instructions. The pause menu provides resume, settings, controls, restart, and return to the main menu. Settings include camera zoom, picture quality, sound, extra motion, a frame-rate display, and full screen where the browser permits it. Four rider colors are available before dropping in. The opening screen displays your best distance and score. Graphics default to Balanced on desktop and Performance on touch devices unless you have saved another choice.
+
+## Weather, light, and seasons
+
+Open **Ride conditions** using the small season/time control over the game, or from Pause or Settings. Choose one of four immediate presets—**Golden hour**, **Rainy night**, **Autumn cruise**, or **Winter day**—or combine the controls yourself:
+
+| Control | Choices |
+| --- | --- |
+| Time | Live six-minute day/night cycle, daylight, golden hour, night |
+| Weather | Changing skies, clear, rain, snow, coastal fog |
+| Season | All seasons, spring, summer, autumn, winter |
+
+The default starts on a clear summer afternoon. Automatic weather fronts vary with the season; seasonal cycling changes every five minutes of active time. Manual Snow remains available in any season. Choices persist in this browser. Pausing or hiding the game freezes the simulation and weather; a deliberate change in the paused conditions panel previews the chosen conditions immediately.
+
+Rain creates wind-blown streaks, road ripples, darker porous surfaces and reflective puddles. Wetness lingers and dries gradually. Winter adds frost and snow to upward surfaces while leaving clearer road tracks; snow accumulates and melts across transitions. Spring petals and autumn leaves drift through the open spaces. Foliage and grass palettes blend smoothly between seasons. Extra motion disables decorative precipitation and drifting particles while retaining the weather's lighting, surface appearance, and grip.
+
+Sunlight shifts direction and color through the day. Night has cooler ambient light, warm occupied windows, glowing street lamps, ground light pools and vehicle headlights. Brake lights show traffic slowing. Street lighting and weather particles have fixed budgets, and sky reflections are cached rather than regenerated every frame. The soundtrack gains a quiet rain layer; rolling and wind sounds follow the road conditions.
+
+Wet and snowy pavement slightly reduces steering response and braking grip. Traffic leaves more room and slows in poor visibility. The changes remain playable arcade skating rather than a rigid-body vehicle simulator.
+
+## Solid traffic and neighborhood movement
+
+Cars use shared dimensions that contain their bodies, mirrors and pitched geometry. Drivers keep following distance, brake behind slower traffic, ramps and cones, and use swept separation to prevent crossing through an obstacle during a stalled frame. Generation reserves the full footprint before placing a solid object. Recovery after a hit prevents repeated heart loss without turning obstacles into ghosts.
+
+Neighbors keep world-space positions, walk in a consistent direction on each narrow sidewalk, and match the pace of the person ahead. The dog has separate walking space in front of its owner. Actors recycle outside the visible neighborhood, choosing a clear position rather than stacking onto one another. Full pedestrian, dog and parked-car corridors are checked against actual world geometry; crossing signs sit in the street-furniture strip.
 
 ## Run locally
 
@@ -97,7 +121,11 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 
 | File | Responsibility |
 | --- | --- |
-| `src/game.js` | Renderer-independent simulation, seeded generation, skating physics, collisions, tricks, scoring, and run states |
+| `src/game.js` | Renderer-independent simulation, skating physics, swept solid rider contacts, tricks, scoring, and run states |
+| `src/collision.js` / `src/traffic.js` | Shared physical envelopes, safe placement, braking, headway and traffic separation |
+| `src/environment.js` / `src/weather.js` | Deterministic climate state and fixed-capacity rain, snow, seasonal drift and ripples |
+| `src/neighborhood.js` | Pedestrian following, dog spacing and parked-car recycling |
+| `src/night-lights.js` | Bounded street illumination, headlight pools and brake lamps |
 | `src/geometry.js` | Shared geometry dimensions, road grade, actor ground heights, ramp deck and clearance contracts |
 | `src/world.js` | Recycled voxel neighborhood chunks, buildings, vegetation, street furniture, parks, and waterfront |
 | `src/actors.js` | Skater, vehicle variants, wooden ramps, sun coins, and instanced particles |
@@ -122,14 +150,17 @@ Automated simulation and mesh tests cover:
 
 - Seeded reset and replay consistency, pause/resume behavior, and frozen end-of-run state.
 - Ramp ascent, automatic launch, landing rewards, edge-triggered ollies, and one kickflip per airtime.
-- Swept coin collection, scoring, combos, collision damage, and invincibility grace.
+- Swept coin collection, scoring, combos, collision damage, and solid separation during invincibility grace.
+- Traffic queues, oncoming cars, ramp/cone avoidance, mesh-contained collider envelopes, roof landing, weather grip and several kilometres without solid overlaps.
+- Deterministic climate cycles, paused manual previews, gradual drying, seasonal fronts, bounded particles, precipitation clearance and ripple occlusion.
+- Pedestrian following distances, dog clearance, complete walking/parking corridors and long-run ambient recycling.
 - Airborne vehicle clearance and single-award near misses.
 - Steering boundaries, braking, tuck speed limits, and invalid or stalled frame times.
 - Long-run generation over several kilometres, bounded object counts, and available routes through traffic.
 - Ramp side-entry and landing continuity, actor grounding, road and ocean raycasts, unobstructed walking corridors, and deterministic block recycling.
 - Mesh face winding and degeneracy, canopy hidden-face culling, connected beams, deck-centered flips, and wheel contact under lean.
 
-The Geometry QA workflow runs the tests and production build on pull requests. Its separate Chromium job uploads geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots` artifact. The render checks cover all three quality presets, explicitly fail on shader compilation errors, and preserve shader diagnostics on failure. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene; add `?quality=balanced` or `?quality=high` to inspect those presets.
+The Geometry QA workflow runs the tests and production build on pull requests. Its parallel Chromium jobs upload geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots-fixtures` and `geometry-screenshots-ui` artifacts. The render checks cover all three quality presets and night/rain/winter/autumn fixtures, explicitly fail on shader compilation errors, and preserve shader diagnostics on failure. They record draw-call and particle budgets, compare day/night luminance, and exercise desktop and mobile conditions controls. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene; add `?quality=balanced` or `?quality=high` to inspect those presets.
 
 For browser verification, check both a wide desktop view and a narrow touch layout, play through ramps and traffic, open and close each modal, switch all quality presets, test mute and pause behavior, and confirm that a finished run updates the saved personal best. Automated simulation tests do not replace visual inspection or a playthrough.
 

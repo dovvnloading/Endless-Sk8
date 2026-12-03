@@ -42,8 +42,8 @@ export function rampDeckHeight(localZ) {
   return fraction * RAMP.rise + RAMP.deckOffset;
 }
 
-// The horizontal collision boxes remain forgiving arcade hitboxes. Heights
-// conservatively include the roof accessories and the slight road pitch.
+// Collision heights conservatively include roof accessories relative to the
+// sloped road plane. Horizontal mesh envelopes are shared in collision.js.
 const CAR_CLEARANCE_HEIGHTS = [1.49, 1.71, 1.69];
 export const carClearanceHeight = (variant = 0) => CAR_CLEARANCE_HEIGHTS[Math.abs(Math.trunc(variant)) % 3];
 export const CONE_CLEARANCE_HEIGHT = 0.83;

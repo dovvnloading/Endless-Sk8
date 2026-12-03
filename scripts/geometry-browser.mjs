@@ -4,7 +4,10 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { WEATHER_BUDGETS } from '../src/weather.js';
 
+const suite = process.argv[2] ?? 'all';
+assert.ok(['all','fixtures','ui'].includes(suite),'Unknown QA suite: '+suite);
 const output = 'qa-captures';
 await mkdir(output,{recursive:true});
 const origin = 'http://127.0.0.1:4173';
@@ -21,9 +24,13 @@ async function prepare(page) {
     if((message.type()==='error' || shaderErrorPattern.test(message.text())) && !message.text().includes('favicon.ico')) {errors.push(message.text());console.error('Browser error:',message.text());}
   });
   await page.addInitScript(()=>{
-    localStorage.setItem('endless-sk8-settings',JSON.stringify({
-      quality:'performance',zoom:'extra',motion:false,muted:true,
-    }));
+    // Each new test context starts clean. Do not overwrite preferences on
+    // reload: persistence is part of the user-facing conditions contract.
+    if(!localStorage.getItem('endless-sk8-settings')){
+      localStorage.setItem('endless-sk8-settings',JSON.stringify({
+        quality:'performance',zoom:'extra',motion:false,muted:true,
+      }));
+    }
   });
 }
 async function prepareGame(page) {
@@ -53,6 +60,10 @@ async function assertLayout(page,phase) {
       if(!visible(el)||!inside(rect(el),within))issues.push('Outside layout: '+selector);
     };
     check('#game-view');
+    check('#conditions-button');
+    const conditions=document.querySelector('#conditions-button'),conditionsBox=rect(conditions);
+    if(conditionsBox.width<44||conditionsBox.height<44)issues.push('Small ride conditions target');
+    if(conditions.inert)issues.push('Ride conditions unexpectedly inert outside a dialog');
     const view=rect(document.querySelector('#game-view'));
     if(view.width<120||view.height<120)issues.push('Game viewport is too small');
     const actions=Array.from(document.querySelectorAll('.topbar-actions button')).filter(visible);
@@ -64,6 +75,7 @@ async function assertLayout(page,phase) {
       check('#welcome');check('#home-button');
       const menu=document.querySelector('#welcome'),box=rect(menu);
       if(intersects(box,view))issues.push('Menu covers the actual game viewport');
+      if(!inside(conditionsBox,view))issues.push('Ride conditions must remain in the world preview');
       for(const id of ['#play-button','#help-button']){
         const button=document.querySelector(id),b=rect(button);
         if(b.left<box.left||b.right>box.right||b.height<44)issues.push('Menu action clipped/small: '+id);
@@ -77,6 +89,18 @@ async function assertLayout(page,phase) {
       check('#hud');check('#pause-button');
       const hud=rect(document.querySelector('#hud'));
       for(const action of actions)if(intersects(hud,rect(action)))issues.push('HUD overlaps '+action.id);
+      if(intersects(hud,conditionsBox))issues.push('Ride conditions overlaps HUD');
+      if(innerWidth<=570&&innerHeight<=650&&innerHeight>innerWidth){
+        const pause=rect(document.querySelector('#pause-button'));
+        if(conditionsBox.width>54||conditionsBox.height>54)issues.push('Compact conditions control obscures the rider corridor');
+        if(conditionsBox.left<hud.right-1)issues.push('Compact conditions control intrudes into the road below HUD');
+        if(conditionsBox.top<pause.bottom+4)issues.push('Compact conditions control needs clearance below Pause');
+      }
+      for(const action of actions)if(intersects(conditionsBox,rect(action)))issues.push('Ride conditions overlaps '+action.id);
+      for(const selector of ['#controls-hint','#performance-meter']){
+        const element=document.querySelector(selector);
+        if(visible(element)&&intersects(conditionsBox,rect(element)))issues.push('Ride conditions overlaps '+selector);
+      }
       for(const stat of document.querySelectorAll('.hud-stat')){
         if(!inside(rect(stat),hud)||stat.scrollWidth>stat.clientWidth+2)issues.push('Clipped HUD stat: '+stat.className);
       }
@@ -86,6 +110,7 @@ async function assertLayout(page,phase) {
           const b=rect(button);
           if(!inside(b,viewport)||b.width<44||b.height<44)issues.push('Invalid touch target: '+button.dataset.control);
           if(intersects(hud,b))issues.push('Touch controls overlap HUD');
+          if(intersects(conditionsBox,b))issues.push('Ride conditions overlaps touch '+button.dataset.control);
         }
         const groups=[...touch.querySelectorAll('.steering-controls,.action-controls')];
         if(intersects(rect(groups[0]),rect(groups[1])))issues.push('Touch groups overlap');
@@ -101,7 +126,20 @@ async function checkModal(page,title) {
   await page.locator('#modal-backdrop').waitFor({state:'visible'});
   assert.equal(await page.locator('#modal-title').textContent(),title);
   assert.ok(await page.locator('#game-view').evaluate(el=>el.inert),'Background must be inert');
+  assert.ok(await page.locator('#conditions-button').evaluate(el=>el.inert),'Ride conditions must be inert behind a dialog');
   assert.ok(await page.locator('#modal').evaluate(el=>el.contains(document.activeElement)||el===document.activeElement),'Dialog must own focus');
+}
+async function checkConditionPreferences(page,expected) {
+  const values=await page.evaluate(()=>{
+    const saved=JSON.parse(localStorage.getItem('endless-sk8-settings'));
+    return {
+      selected:{timeOfDay:document.querySelector('#time-setting').value,
+        weather:document.querySelector('#weather-setting').value,season:document.querySelector('#season-setting').value},
+      saved:{timeOfDay:saved.timeOfDay,weather:saved.weather,season:saved.season},
+    };
+  });
+  assert.deepEqual(values.selected,expected,'conditions controls must reflect the chosen preset');
+  assert.deepEqual(values.saved,expected,'conditions choices must persist immediately');
 }
 async function capture(page,name) {
   const screenshot = await page.screenshot({path:`${output}/${name}.png`,timeout:90000});
@@ -125,10 +163,11 @@ async function capture(page,name) {
       sum+=l;sumSquares+=l*l;
     }
     const count=pixels.length/4;
-    return {colors:colors.size,contrast:Math.sqrt(Math.max(0,sumSquares/count-(sum/count)**2))};
+    return {colors:colors.size,luminance:sum/count,contrast:Math.sqrt(Math.max(0,sumSquares/count-(sum/count)**2))};
   },screenshot.toString('base64'));
   assert.ok(stats.colors>20&&stats.contrast>5,`${name}: blank or nearly uniform image ${JSON.stringify(stats)}`);
   console.log(name,JSON.stringify(stats));
+  return stats;
 }
 try {
   let ready=false;
@@ -139,17 +178,22 @@ try {
   assert.ok(ready,'Vite did not become ready');
   // CI uses software WebGL only; this flag enables Chromium's SwiftShader.
   browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  if(suite!=='ui') {
   const fixture=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
   activePage=fixture;
   await prepare(fixture);
   await fixture.goto(origin+'/tests/geometry-preview.html',{timeout:90000});
   await fixture.waitForFunction(()=>typeof window.renderGeometryCase==='function');
+  let daylightOverview;
+  const renderBudgets=[];
   for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','recycled']){
     const info=await fixture.evaluate(name=>window.renderGeometryCase(name,'performance'),name);
     assert.equal(info.blocks,6);
     assert.equal(info.shaderErrors,0);
     assert.equal(info.aoEnabled,false);
-    await capture(fixture,'mesh-'+name);
+    const image=await capture(fixture,'mesh-'+name);
+    if(name==='overview')daylightOverview=image;
+    renderBudgets.push(info);
   }
   // Software WebGL is intentionally bounded: only two views per enhanced
   // tier, with no animation loop. These exercise environment reflections,
@@ -163,14 +207,49 @@ try {
     assert.equal(info.aoWidth,Math.round(info.width*info.pixelRatio*aoScale));
     assert.equal(info.aoHeight,Math.round(info.height*info.pixelRatio*aoScale));
     await capture(fixture,`render-${quality}-${name}`);
+    renderBudgets.push(info);
   }
+  // Exercise every new lighting/material path on all tiers. The diagnostic
+  // page has no animation loop, keeping software WebGL cost predictable.
+  for(const quality of ['performance','balanced','high']) {
+    const names=quality==='performance'?['night','night-street','rain','winter','autumn','spring','fog','sunset']:['night','rain','winter','autumn'];
+    for(const name of names){
+      const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
+      assert.equal(info.shaderErrors,0,`${quality}/${name}: shader diagnostics`);
+      assert.equal(info.blocks,6,'climate must not allocate extra world blocks');
+      assert.equal(info.weatherBudget.overlays,4,'weather must keep a fixed set of overlay meshes');
+      assert.ok(info.renderBudget.calls<450,`${quality}/${name}: unbounded render calls ${info.renderBudget.calls}`);
+      const budget=WEATHER_BUDGETS[quality];
+      for(const field of ['rain','snow','drift','splashes']){
+        assert.ok(info.weatherBudget[field]<=budget[field],`${quality}/${name}: exceeded ${field} budget`);
+      }
+      if(name==='rain'){
+        assert.equal(info.environment.weather,'rain');assert.ok(info.environment.wetness>.95);
+        assert.equal(info.weatherBudget.rain,budget.rain);assert.equal(info.weatherBudget.splashes,budget.splashes);
+      }
+      if(name==='winter'){
+        assert.equal(info.environment.season,'winter');assert.ok(info.environment.snow>.9);
+        assert.equal(info.weatherBudget.snow,budget.snow);
+      }
+      if(name==='autumn')assert.equal(info.weatherBudget.drift,budget.drift);
+      const image=await capture(fixture,`climate-${quality}-${name}`);
+      if(name==='night'&&quality==='performance'){
+        assert.ok(info.environment.night>.99);
+        assert.ok(image.luminance<daylightOverview.luminance*.94,'night must visibly change the daylight exposure');
+      }
+      renderBudgets.push(info);
+    }
+  }
+  await writeFile(`${output}/render-budgets.json`,JSON.stringify(renderBudgets,null,2));
   // Returning to the lightweight tier verifies live render-target changes.
   const restored=await fixture.evaluate(()=>window.renderGeometryCase('overview','performance'));
   assert.equal(restored.shaderErrors,0);
   assert.equal(restored.aoEnabled,false);
   assert.deepEqual(errors,[],'fixture browser or WebGL errors');
   await fixture.close();
+  }
 
+  if(suite!=='fixtures') {
   const page=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
   activePage=page;
   await prepareGame(page);
@@ -195,6 +274,38 @@ try {
   await page.locator('#zoom-setting').selectOption('wide');
   await page.locator('#fps-setting').check();
   await capture(page,'desktop-settings');
+  await page.locator('[data-action="conditions"]').click();
+  await checkModal(page,'Ride conditions');
+  const presets={
+    'golden-hour':{timeOfDay:'sunset',weather:'clear',season:'summer'},
+    'rainy-night':{timeOfDay:'night',weather:'rain',season:'spring'},
+    'autumn-cruise':{timeOfDay:'sunset',weather:'clear',season:'autumn'},
+    'winter-morning':{timeOfDay:'day',weather:'snow',season:'winter'},
+  };
+  // Paused edits apply immediately, so all four presets can be checked
+  // without waiting for live weather animation or taking four screenshots.
+  for(const [preset,expected] of Object.entries(presets)){
+    await page.locator(`[data-preset="${preset}"]`).click();
+    await checkConditionPreferences(page,expected);
+    assert.equal(await page.locator('[data-preset][aria-pressed="true"]').count(),1);
+    assert.equal(await page.locator(`[data-preset="${preset}"]`).getAttribute('aria-pressed'),'true');
+    assert.ok(await page.locator('#app').evaluate(el=>el.classList.contains('is-paused')));
+    assert.equal(await page.locator('#distance-value').textContent(),pausedDistance);
+  }
+  // A fixed Night setting would appear frozen even if a paused climate
+  // incorrectly advanced. Use both cycles and Auto for this regression.
+  await page.locator('#time-setting').selectOption('cycle');
+  await page.locator('#weather-setting').selectOption('auto');
+  await page.locator('#season-setting').selectOption('cycle');
+  const pausedClimate=await page.locator('#conditions-preview').textContent();
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#conditions-preview').textContent(),pausedClimate,'paused climate clock and road conditions must freeze');
+  assert.equal(await page.locator('#distance-value').textContent(),pausedDistance,'conditions edits must keep the run paused');
+  await page.locator('[data-preset="rainy-night"]').click();
+  await capture(page,'desktop-conditions');
+  await page.locator('#modal-close').click();
+  await checkModal(page,'Settings');
+  assert.ok(await page.locator('[data-action="conditions"]').evaluate(el=>document.activeElement===el),'nested back navigation must restore the Settings entry focus');
   await page.locator('[data-action="close"]').click();
   await checkModal(page,'Paused');
   assert.equal(await page.locator('#distance-value').textContent(),pausedDistance,'Settings must not resume a paused ride');
@@ -209,6 +320,16 @@ try {
   await page.locator('[data-action="home"]').click();
   await page.locator('#welcome').waitFor({state:'visible'});
   await assertLayout(page,'ready');
+  await page.reload({timeout:90000});
+  await page.locator('#loading').waitFor({state:'hidden'});
+  assert.ok(await page.locator('#error-panel').isHidden(),'game could not reload saved conditions');
+  await page.locator('#conditions-button').click();
+  await checkModal(page,'Ride conditions');
+  await checkConditionPreferences(page,presets['rainy-night']);
+  assert.ok((await page.locator('#conditions-title').textContent()).startsWith('Spring'));
+  assert.ok((await page.locator('#conditions-detail').textContent()).includes('Wet road'));
+  await page.locator('#modal-close').click();
+  assert.ok(await page.locator('#conditions-button').evaluate(el=>!el.inert&&document.activeElement===el),'closing from the menu must restore the conditions button focus');
   await page.close();
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
@@ -216,12 +337,24 @@ try {
   await prepareGame(mobile);
   await assertLayout(mobile,'ready');
   await capture(mobile,'mobile-ready');
+  await mobile.locator('#conditions-button').tap();
+  await checkModal(mobile,'Ride conditions');
+  await mobile.locator('#modal-close').tap();
+  assert.ok(await mobile.locator('#conditions-button').evaluate(el=>!el.inert),'mobile menu conditions must be reachable again after closing');
   await startGame(mobile);
   await mobile.locator('#mobile-controls').waitFor({state:'visible'});
   await assertLayout(mobile,'playing');
   assert.equal(await mobile.locator('[data-control]').count(),5);
   assert.ok(await mobile.locator('#controls-hint').isHidden(),'Touch must not display keyboard hints');
   await capture(mobile,'mobile-playing');
+  await mobile.locator('#conditions-button').tap();
+  await checkModal(mobile,'Ride conditions');
+  assert.ok(await mobile.locator('#app').evaluate(el=>el.classList.contains('is-paused')),'mobile conditions must pause an active ride');
+  await mobile.locator('#weather-setting').selectOption('rain');
+  assert.equal(await mobile.evaluate(()=>JSON.parse(localStorage.getItem('endless-sk8-settings')).weather),'rain');
+  await mobile.locator('#modal-close').tap();
+  await mobile.locator('#mobile-controls').waitFor({state:'visible'});
+  assert.ok(await mobile.locator('#app').evaluate(el=>el.classList.contains('is-playing')&&!el.classList.contains('is-paused')),'closing mobile conditions must resume the ride');
   await mobile.setViewportSize({width:320,height:568});
   await assertLayout(mobile,'playing');
   await capture(mobile,'mobile-small-playing');
@@ -244,6 +377,7 @@ try {
   await mobile.locator('#play-button').scrollIntoViewIfNeeded();
   await mobile.close();
   assert.deepEqual(errors,[],'browser or WebGL errors');
+  }
 } catch(error) {
   // Preserve the actual UI state and browser errors when any smoke assertion
   // fails, rather than leaving a timeout with no indication of game phase.

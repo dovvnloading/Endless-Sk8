@@ -13,8 +13,38 @@ export function qualityPreset(quality) {
   return QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
 }
 
+/** Select two cached skies with a continuous handoff at the sunset boundary. */
+export function skyBlendForEnvironment(environment, result = {}) {
+  const height = Number.isFinite(environment.sunHeight) ? environment.sunHeight
+    : Math.sin(((environment.hour ?? 15.5) - 6) / 24 * Math.PI * 2);
+  if (height >= .12) {
+    result.from = 'day'; result.to = 'sunset';
+    result.blend = 1 - THREE.MathUtils.smoothstep(height, .12, .45);
+  } else {
+    result.from = 'sunset'; result.to = 'night';
+    result.blend = THREE.MathUtils.clamp(environment.night ?? (1 - THREE.MathUtils.smoothstep(height, -.18, .12)), 0, 1);
+  }
+  // At the endpoints use one sample. The next interval begins at the exact
+  // same texture, so changing the primary sampler does not change radiance.
+  if (result.blend === 0) result.to = result.from;
+  if (result.blend === 1) { result.from = result.to; result.blend = 0; }
+  return result;
+}
+
+/** Match the cached HDR disc to the actual sun/moon using r180's PMREM convention. */
+export function orientSkyToLight(rotation, lightDirection, quaternion = new THREE.Quaternion()) {
+  // The shader transforms a world lookup direction into texture space, so
+  // its rotation maps the live light direction back onto the stored HDR disc.
+  quaternion.setFromUnitVectors(lightDirection, SUN_DIRECTION);
+  rotation.setFromQuaternion(quaternion, 'XYZ');
+  // WebGLMaterials negates every Euler component for render-target PMREMs.
+  // Negate here so its actual shader matrix is the sampling rotation above.
+  rotation.set(-rotation.x, -rotation.y, -rotation.z, 'XYZ');
+  return rotation;
+}
+
 /** An asset-free coastal HDR sky, prefiltered once for roughness-aware IBL. */
-export function createSkyTexture(width = 512, height = 256) {
+export function createSkyTexture(width = 512, height = 256, phase = 'day') {
   const data = new Float32Array(width * height * 4);
   const zenith = new THREE.Color('#819fb9').multiplyScalar(1.35);
   const horizon = new THREE.Color('#e8e4db').multiplyScalar(1.3);
@@ -22,6 +52,7 @@ export function createSkyTexture(width = 512, height = 256) {
   const cloudLight = new THREE.Color('#fff7e9').multiplyScalar(1.85);
   const distantLand = new THREE.Color('#647468').multiplyScalar(.58);
   const sunlight = new THREE.Color('#fff0d4');
+  const nightColor = new THREE.Color('#415579'), sunsetTint = new THREE.Color('#ffc39b');
   const direction = new THREE.Vector3(), color = new THREE.Color();
   for (let y = 0; y < height; y++) {
     const latitude = ((y + .5) / height - .5) * Math.PI;
@@ -52,20 +83,29 @@ export function createSkyTexture(width = 512, height = 256) {
       color.r += sunlight.r * glow;
       color.g += sunlight.g * glow;
       color.b += sunlight.b * glow;
+      if (phase === 'night') {
+        color.copy(nightColor).multiplyScalar(.25 + Math.max(up, 0) * .18);
+        const moon = Math.pow(Math.max(0, direction.dot(SUN_DIRECTION)), 1800) * 2.5;
+        color.r += moon * .65; color.g += moon * .78; color.b += moon;
+      } else if (phase === 'sunset') {
+        color.multiply(sunsetTint);
+        color.r += Math.pow(1 - Math.abs(up), 4) * .12;
+        color.multiplyScalar(.7);
+      }
       const i = (y * width + x) * 4;
       data[i] = color.r; data[i + 1] = color.g; data[i + 2] = color.b; data[i + 3] = 1;
     }
   }
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
-  texture.name = 'Coastal daylight HDR';
+  texture.name = `Coastal ${phase} HDR`;
   texture.mapping = THREE.EquirectangularReflectionMapping;
   texture.colorSpace = THREE.LinearSRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
 }
 
-export function createDaylightEnvironment(renderer) {
-  const source = createSkyTexture();
+export function createDaylightEnvironment(renderer, phase = 'day') {
+  const source = createSkyTexture(512, 256, phase);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const environment = pmrem.fromEquirectangular(source);
   source.dispose();

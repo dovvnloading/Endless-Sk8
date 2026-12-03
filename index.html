@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#202d27">
-  <meta name="description" content="Endless Sk8 — carve through Sunshine Hills, dodge traffic, catch air, and beat your best run.">
+  <meta name="description" content="Endless Sk8 — carve through changing seasons, glowing nights and rainy streets. Dodge traffic, catch air, and beat your best run.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>Endless Sk8 — Downhill free ride</title>
 </head>
@@ -37,7 +37,7 @@
     <div class="welcome-content">
       <div class="eyebrow"><span class="status-dot"></span> SUNSHINE HILLS <span class="eyebrow-sep">/</span> FREE RIDE</div>
       <h1 id="welcome-title">Skate<br> <em>downhill.</em></h1>
-      <p class="welcome-intro">Carve through the city, collect sun coins and catch air. How far can you go?</p>
+      <p class="welcome-intro">Chase the light through changing seasons. Collect coins, catch air and find your line.</p>
       <div class="welcome-actions">
         <button class="primary-button" id="play-button">Let's roll <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z"/></svg></button>
         <button class="secondary-button help-button" id="help-button">How to play</button>
@@ -66,6 +66,11 @@
     <div class="hud-stat hud-health"><span class="stat-label">Hearts</span><div class="lives" id="lives" role="img" aria-label="3 hearts remaining"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div></div>
     <div id="combo" class="combo" hidden><span>Combo</span><strong id="combo-value">×1</strong></div>
   </section>
+  <button class="conditions-button" id="conditions-button" aria-label="Open ride conditions" title="Ride conditions">
+    <svg id="conditions-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    <span><strong id="conditions-title">Summer · 15:30</strong><small id="conditions-detail">Clear · Dry road</small></span>
+    <svg class="conditions-adjust" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 17h14M9 4v6m6 4v6"/></svg>
+  </button>
   <div id="trick-toast" class="trick-toast" role="status" aria-live="polite" aria-atomic="true" hidden><span id="trick-label"></span><strong id="trick-points" hidden></strong></div>
   <div class="player-tag" id="player-tag" aria-hidden="true" hidden><span>YOU</span><i></i></div>
   <footer class="controls-hint" id="controls-hint" hidden aria-label="Keyboard controls">
