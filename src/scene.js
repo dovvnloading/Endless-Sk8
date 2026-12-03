@@ -9,7 +9,7 @@ import { CityWorld } from './world.js';
 import { createSurfaceMaterial, setSurfaceTime, setSurfaceEnvironment, setSurfaceSky, disposeSurfaceResources } from './materials.js';
 import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture, skyBlendForEnvironment, orientSkyToLight } from './lighting.js';
 import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
-import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog, ParticleSystem } from './actors.js';
+import { createSkater, poseSkater, createCar, createRamp, createCoin, setCoinLighting, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 import { EnvironmentController } from './environment.js';
 import { WeatherEffects } from './weather.js';
@@ -355,6 +355,7 @@ export class SkateScene {
     this.scene.environmentIntensity=(.64-night*.18)*(1-cloud*.28);
     this.renderer.toneMappingExposure=.86+night*.16;
     this.bloom.strength=.16+night*.15;
+    setCoinLighting(night);
     setSurfaceEnvironment({wetness:e.wetness||0,snow:e.snowCover||0,night,season:e.season||'summer',seasonWeights:e.seasonWeights});
   }
 

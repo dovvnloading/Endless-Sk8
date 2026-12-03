@@ -294,7 +294,7 @@ function showSettings(fromPause=false) {
 function showConditions({fromPause=false,fromSettings=false}={}) {
   const returnTo=fromSettings?{kind:'settings',fromPause}:null;
   const closeLabel=fromSettings?'Back to settings':fromPause?'Back to pause':game.state.phase==='ready'?'Done':'Resume ride';
-  openModal('conditions',`<h2>Ride conditions</h2><p>A different light, a different line. Choose a mood or make it your own.</p>
+  openModal('conditions',`<h2>Ride conditions</h2><p>Choose the light, weather and season for your ride.</p>
     <div class="condition-presets" role="group" aria-label="Ride presets">
       ${Object.entries(conditionPresets).map(([id,preset])=>`<button class="condition-preset" data-action="condition-preset" data-preset="${id}" aria-pressed="false"><span class="preset-swatch" aria-hidden="true"></span><strong>${preset.title}</strong><small>${preset.detail}</small></button>`).join('')}
     </div>

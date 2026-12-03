@@ -9,6 +9,10 @@ const actorMaterial = createSurfaceMaterial('mixed', { vertexColors: true });
 actorMaterial.name = 'Voxel actor surfaces';
 const gold = createSurfaceMaterial('mixed', { vertexColors: true, emissive: '#d58b28', emissiveIntensity: 0.045 });
 gold.name = 'Brushed gold tokens';
+export function setCoinLighting(night = 0) {
+  const darkness = Number.isFinite(night) ? THREE.MathUtils.clamp(night, 0, 1) : 0;
+  gold.emissiveIntensity = .045 + darkness * .275;
+}
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const tempColor = new THREE.Color();
 const tempMatrix = new THREE.Matrix4();

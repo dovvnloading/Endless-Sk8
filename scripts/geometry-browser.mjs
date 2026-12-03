@@ -6,6 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { WEATHER_BUDGETS } from '../src/weather.js';
 
+const suite = process.argv[2] ?? 'all';
+assert.ok(['all','fixtures','ui'].includes(suite),'Unknown QA suite: '+suite);
 const output = 'qa-captures';
 await mkdir(output,{recursive:true});
 const origin = 'http://127.0.0.1:4173';
@@ -88,6 +90,12 @@ async function assertLayout(page,phase) {
       const hud=rect(document.querySelector('#hud'));
       for(const action of actions)if(intersects(hud,rect(action)))issues.push('HUD overlaps '+action.id);
       if(intersects(hud,conditionsBox))issues.push('Ride conditions overlaps HUD');
+      if(innerWidth<=570&&innerHeight<=650&&innerHeight>innerWidth){
+        const pause=rect(document.querySelector('#pause-button'));
+        if(conditionsBox.width>54||conditionsBox.height>54)issues.push('Compact conditions control obscures the rider corridor');
+        if(conditionsBox.left<hud.right-1)issues.push('Compact conditions control intrudes into the road below HUD');
+        if(conditionsBox.top<pause.bottom+4)issues.push('Compact conditions control needs clearance below Pause');
+      }
       for(const action of actions)if(intersects(conditionsBox,rect(action)))issues.push('Ride conditions overlaps '+action.id);
       for(const selector of ['#controls-hint','#performance-meter']){
         const element=document.querySelector(selector);
@@ -170,6 +178,7 @@ try {
   assert.ok(ready,'Vite did not become ready');
   // CI uses software WebGL only; this flag enables Chromium's SwiftShader.
   browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  if(suite!=='ui') {
   const fixture=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
   activePage=fixture;
   await prepare(fixture);
@@ -238,7 +247,9 @@ try {
   assert.equal(restored.aoEnabled,false);
   assert.deepEqual(errors,[],'fixture browser or WebGL errors');
   await fixture.close();
+  }
 
+  if(suite!=='fixtures') {
   const page=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
   activePage=page;
   await prepareGame(page);
@@ -366,6 +377,7 @@ try {
   await mobile.locator('#play-button').scrollIntoViewIfNeeded();
   await mobile.close();
   assert.deepEqual(errors,[],'browser or WebGL errors');
+  }
 } catch(error) {
   // Preserve the actual UI state and browser errors when any smoke assertion
   // fails, rather than leaving a timeout with no indication of game phase.
