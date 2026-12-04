@@ -15,19 +15,10 @@ import { EnvironmentController } from './environment.js';
 import { WeatherEffects } from './weather.js';
 import { NeighborhoodLife } from './neighborhood.js';
 import { NightLights } from './night-lights.js';
+import { createOpticsShader, filmShader, updateCinematicUniforms } from './cinematic.js';
+import { AtmosphericMotes } from './atmosphere-fx.js';
 
 const DEFAULT_ATMOSPHERE = new EnvironmentController({timeOfDay:'day',weather:'clear',season:'summer'}).state;
-
-const filmShader = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, strength: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform float strength; varying vec2 vUv;
-    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
-    vec2 p=vUv-.5;float vignette=smoothstep(.25,.83,length(p*vec2(.86,1.)));
-    c*=1.-vignette*.11;
-    float n=fract(sin(dot(vUv+fract(time)*.01,vec2(12.9898,78.233)))*43758.5453)-.5;
-    c+=n*.0025*strength;float luminance=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(luminance),c,1.015);c=(c-.5)*1.02+.5;gl_FragColor=vec4(max(c,vec3(0.)),1.);}`,
-};
 
 export class SkateScene {
   constructor(container, settings) {
@@ -84,6 +75,7 @@ export class SkateScene {
     this.world = new CityWorld(this.scene);
     this.weather=new WeatherEffects(this.scene);
     this.nightLights=new NightLights(this.scene);
+    this.motes=new AtmosphericMotes(this.scene);
     this.neighborhood=new NeighborhoodLife();
     this.skater = createSkater(settings.color);
     this.skater.scale.setScalar(SKATER_SCALE);
@@ -134,10 +126,10 @@ export class SkateScene {
     this.ao.kernelRadius=1.15;this.ao.minDistance=.00008;this.ao.maxDistance=.009;
     // Local occlusion grounds edges without blackening sunlit façades.
     this.ao.ssaoMaterial.fragmentShader=this.ao.ssaoMaterial.fragmentShader.replace(
-      'vec3( 1.0 - occlusion )', 'vec3( 1.0 - occlusion * 0.58 )');
+      'vec3( 1.0 - occlusion )', 'vec3( 1.0 - occlusion * 0.64 )');
     // The normal override treats transparent meshes as opaque. Decorative
     // contact quads and particles must not become solid AO occluders.
-    const overlays=[this.halo,this.contactShadow,this.particles.mesh,...this.weather.overlays,...this.nightLights.overlays];
+    const overlays=[this.halo,this.contactShadow,this.particles.mesh,this.motes.mesh,...this.weather.overlays,...this.nightLights.overlays];
     const overlayVisibility=new Array(overlays.length);
     const renderAO=this.ao.render.bind(this.ao);
     this.ao.render=(...args)=>{
@@ -146,8 +138,15 @@ export class SkateScene {
       finally{overlays.forEach((mesh,i)=>{mesh.visible=overlayVisibility[i];});}
     };
     this.composer.addPass(this.ao);
-    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.16,.45,1.25);
+    this.bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.23,.55,1.18);
+    // A wide, warm shoulder with neutral tight highlights avoids a white veil.
+    this.bloom.bloomTintColors[3].set(1.,.94,.87);
+    this.bloom.bloomTintColors[4].set(1.,.88,.76);
     this.composer.addPass(this.bloom);
+    // Passing a material preserves live render-target references: the plain
+    // shader-object constructor clones uniforms, losing target textures.
+    this.optics=new ShaderPass(new THREE.ShaderMaterial(createOpticsShader(this.bloom)));
+    this.composer.addPass(this.optics);
     this.composer.addPass(new OutputPass());
     this.film=new ShaderPass(filmShader);this.composer.addPass(this.film);
     this.projected = new THREE.Vector3();
@@ -161,6 +160,7 @@ export class SkateScene {
     const preset=qualityPreset(quality);
     this.ao.enabled=preset.aoScale>0;
     this.bloom.enabled=preset.bloom;
+    this.optics.enabled=preset.bloom&&this.settings.lensEffects!==false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,preset.pixelRatio));
     this.renderer.shadowMap.enabled=true;
     const size=Math.min(preset.shadows,this.renderer.capabilities.maxTextureSize);
@@ -186,6 +186,9 @@ export class SkateScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(this.width,this.height);
     this.composer.setSize(this.width,this.height);
+    const ratio=this.renderer.getPixelRatio();
+    this.film.uniforms.resolution.value.set(Math.round(this.width*ratio),Math.round(this.height*ratio));
+    this.optics.uniforms.resolution.value.copy(this.film.uniforms.resolution.value);
     const aoScale=qualityPreset(this.settings.quality).aoScale;
     if(aoScale>0){
       const ratio=this.renderer.getPixelRatio()*aoScale;
@@ -293,6 +296,7 @@ export class SkateScene {
     this.weather.update(animdt,atmosphere,state.z,{motion:this.settings.motion,quality:this.settings.quality,
       active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
     this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
+    this.motes.update(this.time,atmosphere,state.z,this.settings,this.renderer.getPixelRatio());
     for(let i=0;i<this.birds.length;i++){
       const bird=this.birds[i],p=bird.userData.phase,t=this.settings.motion?this.time:0;
       bird.position.set(28+Math.sin(t*.075+p)*26,groundHeight(state.z)+12+Math.sin(p)*2,state.z+Math.cos(t*.07+p)*52);
@@ -324,8 +328,7 @@ export class SkateScene {
     this.sun.target.position.copy(this.shadowCenter);
     this.sun.position.copy(this.shadowCenter).addScaledVector(this.sunDirection,105);
     this.sun.target.updateMatrixWorld();
-    this.film.uniforms.time.value=this.time;
-    this.film.uniforms.strength.value=this.settings.motion?1:0;
+    updateCinematicUniforms(this.optics,this.film,this.settings,atmosphere,this.time);
     setSurfaceTime(this.settings.motion?this.time:0);
     this.composer.render();
   }
@@ -340,9 +343,9 @@ export class SkateScene {
     this.scene.fog.near=105-(e.fog||0)*19;
     this.scene.fog.far=255-(e.fog||0)*115-(e.rain||0)*30;
     this.sun.color.copy(palette.day).lerp(palette.dusk,dusk).lerp(palette.night,night);
-    this.sun.intensity=(.48+day*2.92)*(1-cloud*.64);
+    this.sun.intensity=(.48+day*3.12)*(1-cloud*.64);
     this.fillLight.color.copy(palette.fillDay).lerp(palette.fillNight,night);
-    this.fillLight.intensity=.22+night*.18+cloud*.2;
+    this.fillLight.intensity=.17+night*.23+cloud*.24;
     const hour=e.hour??15.5,angle=(hour-6)/12*Math.PI;
     this.sunDirection.set(Math.cos(angle)*.8,Math.max(.25,Math.sin(angle)),.43).normalize().lerp(SUN_DIRECTION,night).normalize();
     orientSkyToLight(this.scene.environmentRotation,this.sunDirection,this.skyRotationQuaternion);
@@ -352,9 +355,9 @@ export class SkateScene {
     }
     this.scene.environment=this.skyTargets.get(sky.from).texture;
     setSurfaceSky(this.skyTargets.get(sky.to).texture,sky.blend);
-    this.scene.environmentIntensity=(.64-night*.18)*(1-cloud*.28);
-    this.renderer.toneMappingExposure=.86+night*.16;
-    this.bloom.strength=.16+night*.15;
+    this.scene.environmentIntensity=(.59-night*.13)*(1-cloud*.28);
+    this.renderer.toneMappingExposure=.88+night*.14;
+    this.bloom.strength=.23+night*.12+dusk*.025;
     setCoinLighting(night);
     setSurfaceEnvironment({wetness:e.wetness||0,snow:e.snowCover||0,night,season:e.season||'summer',seasonWeights:e.seasonWeights});
   }
@@ -365,7 +368,7 @@ export class SkateScene {
   }
   stats(){return {calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries};}
   dispose(){
-    this.world.dispose();this.particles.dispose();this.weather.dispose();this.nightLights.dispose();
+    this.world.dispose();this.particles.dispose();this.weather.dispose();this.nightLights.dispose();this.motes.dispose();
     const geometries=new Set(),materials=new Set();
     const collect=root=>root.traverse(o=>{
       if(o.geometry)geometries.add(o.geometry);
@@ -379,6 +382,8 @@ export class SkateScene {
     // EffectComposer does not own/dispose its passes. r180 SSAOPass also
     // leaves its sample shader and noise texture to the caller.
     this.ao.ssaoMaterial.dispose();this.ao.noiseTexture.dispose();
+    // r180's bloom pass also omits its highlight-extraction material.
+    this.bloom.materialHighPassFilter.dispose();
     for(const pass of this.composer.passes)pass.dispose?.();
     this.composer.dispose();disposeSurfaceResources();this.renderer.dispose();
   }

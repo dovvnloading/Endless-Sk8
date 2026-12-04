@@ -174,6 +174,10 @@ export class WeatherEffects {
   }
 
   dispose() {
-    for (const mesh of this.overlays) { this.scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
+    for (const mesh of this.overlays) {
+      this.scene.remove(mesh);
+      if (mesh.isInstancedMesh) mesh.dispose();
+      mesh.geometry.dispose();mesh.material.dispose();
+    }
   }
 }

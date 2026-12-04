@@ -24,7 +24,9 @@ const WEATHER_TARGETS = Object.freeze({
   snow: { rain: 0, snowfall: 1, fog: .32, cloud: .82, wind: .62 },
   fog: { rain: 0, snowfall: 0, fog: 1, cloud: .68, wind: .16 },
 });
-const FIXED_HOURS = Object.freeze({ day: 13, sunset: 18, night: .5 });
+// Golden hour needs a low sun that still illuminates the street. At 18:00
+// the sun is already on the horizon and the sky has begun blending to night.
+const FIXED_HOURS = Object.freeze({ day: 13, sunset: 17.25, night: .5 });
 
 export function formatEnvironmentTime(hour) {
   const minutes = Math.round(wrap(hour, 24) * 60) % 1440;

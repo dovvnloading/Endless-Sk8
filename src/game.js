@@ -328,7 +328,6 @@ export class SkateGame {
     if (s.lives <= 0) {
       s.phase = 'crashed';
       s.speed = 0;
-      this._emit('gameover', { label: 'WHAT A RIDE', score: s.score, distance: s.distance, coins: s.coins });
     }
   }
 
@@ -508,6 +507,13 @@ export class SkateGame {
     this._resolveSolidContacts(previous);
     s.distance = Math.max(s.distance, s.z);
     s.score = Math.floor(s.distance * 2 + this.bonusScore);
+    // End-screen listeners save records synchronously. Publish only after
+    // contact separation and the final distance/score have settled, and do
+    // not award collectibles after the fatal impact in this substep.
+    if (s.phase === 'crashed') {
+      this._emit('gameover', { label: 'WHAT A RIDE', score: s.score, distance: s.distance, coins: s.coins });
+      return;
+    }
 
     for (const object of s.objects) {
       if (object.collected || object.type === 'ramp') continue;

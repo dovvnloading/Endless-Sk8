@@ -1,5 +1,60 @@
 # Verification record
 
+## Cinematic lighting and visual QA — December 4, 2026
+
+The current work is in [PR #6](https://github.com/dovvnloading/Endless-Sk8/pull/6). It preserves the overhead voxel city and adds a coordinated optical finish: source-driven glare and dispersed lens reflections, warm highlight halation, finer bloom, a subtle coastal grade, luminance-aware film grain, and bounded backlit dust. The existing HDR bloom pyramid supplies the optical pass; no second scene render or downloaded visual assets are required.
+
+Material refinements add filtered mineral flecks to asphalt, small pores and speckles to concrete/plaster, more varied paint and water response, and smoother reflective wet surfaces. Night lamps and headlights gain depth-tested halos and small diffraction stars. Wet roads carry amber, cool-white, and red reflections in a fixed instanced batch. Only the original four nearby street lamps use real point lights.
+
+### Findings and corrections
+
+- **Golden hour was too dark.** The previous 18:00 fixed preset already contained a substantial night contribution. The preset now holds at 17:15, retaining low, warm sunlight and readable buildings without raising nighttime exposure.
+- **Night gameplay needed clearer focal points.** The rider has a modest normal-shaped, diffuse-colored night fill, and pickups transition to brighter warm-gold emission. Daytime colors and the existing mesh/draw-call counts are retained.
+- **Reduced motion briefly animated the viewport under the menu.** A positive transition duration on every element implicitly transitioned layout properties. Complete transition removal now makes menu and canvas bounds change together. The browser layout assertion remains strict.
+- **Fatal-hit records could precede the settled frame.** Game over is now emitted after collision correction, distance, and score have settled. Coin rewards cannot occur after the fatal contact. The regression checks both object ordering cases.
+- **A lost graphics context left the animation loop running.** The fatal-error path cancels the scheduled frame, stops audio/input, and focuses the reload action. The browser scenario loses the context during an active ride, verifies the stopped loop, reloads, and starts another ride.
+- **Some effect buffers were not explicitly released.** Instanced particle/weather/light meshes now dispose their instance buffers in addition to geometry and materials. Postprocessing cleanup also releases the omitted bloom extraction material. Teardown assertions track the actual disposal events.
+
+The interface uses warmer paper texture, etched sun artwork, a quieter serif accent, tactile controls, and clearer dark HUD/dialog surfaces. The new **Lens & film effects** setting persists separately from **Extra motion**. Performance skips the expensive lens scattering, bloom, ambient occlusion, motes, and wet-light reflection pass; reduced motion freezes the decorative effect clock and removes CSS transitions.
+
+### Verification
+
+- **87 Node tests pass**, including fixed allocation budgets, distant-world recycling, live bloom texture references, quality/lens transitions, motion settings, fatal scoring, and GPU disposal.
+- **The production build passes**, and the compiled HTML, JavaScript, CSS, and favicon pass the project-subpath smoke check used for GitHub Pages.
+- The first Chromium run passed all scene fixtures and shader diagnostics. Visual inspection found the golden-hour and night-readability issues above; its UI run caught the reduced-motion layout issue.
+- [Geometry QA 47348572277](https://github.com/dovvnloading/Endless-Sk8/actions/runs/47348572277) passed the test/build job, all **39 scene captures**, and all **11 UI/recovery captures**. Inspection confirmed the golden-hour refinement, clear small-screen layouts, working touch ollies, and recovery to a playable state.
+- The last visual refinement preserves the embossed sun and amber rim within glowing coins. Final source verification **passed all three jobs** in [Geometry QA 47350108488](https://github.com/dovvnloading/Endless-Sk8/actions/runs/47350108488) against `d57707048f1ced0dbc553e4c7a085156493defca`: 87 Node tests, the production build, 39 scene captures with zero shader errors, and 11 UI/recovery captures. The gallery below comes from that run. Subsequent documentation and screenshot additions leave the verified runtime source unchanged.
+
+Measured full-frame rendering work, including shadows and postprocessing, stays bounded:
+
+| Tier | Maximum captured draw calls | Maximum visible dust motes | Wet-road light reflections |
+| --- | ---: | ---: | --- |
+| Performance | 120 | 0 | Disabled |
+| Balanced | 249 | 64 | Enabled |
+| Cinematic | 249 | 120 | Enabled |
+
+The city remains six recycled blocks and twelve merged world batches. Halo and reflection allocations remain fixed at 144 and 96 instances respectively; these captures used at most 30 halos and 26 reflections. The [complete render-budget report](visual-render-budgets.json) records each fixture. Draw-call counts describe rendering work; physical-device frame rate remains unmeasured.
+
+Browser fixtures exercise Performance, Balanced, and Cinematic across daylight, material close-ups, night streets, rain, rainy night, winter, autumn, golden hour, and a golden-hour street close-up. Geometry views also cover ramps, kickflips, rooftops, waterfronts, and a distant recycled city. The diagnostic page is excluded from the production build.
+
+UI checks cover desktop navigation, modal focus and inert state, preference persistence, pause/resume/restart, climate controls, touch targets, a real touch ollie with landing feedback, compact portrait and landscape layouts, and context-loss recovery. These run in Chromium with software WebGL. They establish correctness and provide reviewable images; they do not establish frame rate on physical phones, Safari compatibility, or physical controller behavior.
+
+### Captured visual gallery
+
+These are actual game captures from the verification workflow. The three scene close-ups use Cinematic quality; the interface smoke capture uses Performance. The close-up cameras are diagnostic fixtures, while normal play retains the overhead camera.
+
+| Golden hour | Rainy night |
+| --- | --- |
+| ![Warm low sunlight across the street](visual-golden-hour.png) | ![Warm lamps, cool rain, wet reflections, and readable gold pickups](visual-rainy-night.png) |
+
+| Surface detail | Opening menu |
+| --- | --- |
+| ![Filtered plaster pores, roof wear, and wood grain](visual-material-detail.png) | ![Paper-textured menu and separate unobstructed game viewport](visual-menu.png) |
+
+## Earlier verification history
+
+The sections below record previous passes and their verification limits at the time. The current pass and evidence are above.
+
 ## Automated checks
 
 The Vite production build succeeds. All twelve Node simulation tests pass, covering deterministic replay (including impacts), reset, pause/resume, ramp launch and landing, edge-triggered ollies and kickflips, swept coin and traffic collisions, jumping over vehicles, near misses, three-heart game over, steering/speed limits, and a run longer than six kilometres with bounded object counts.
