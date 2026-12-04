@@ -144,6 +144,35 @@ test('third impact ends the run and subsequent updates leave it frozen', () => {
   assert.equal(game.state.phase, 'playing');
 });
 
+test('fatal contact publishes settled records and cannot award coins after gameover', () => {
+  for (const coinFirst of [true, false]) {
+    const records = [];
+    const game = new SkateGame({ onEvent: event => {
+      records.push({ event, score: game.state.score, distance: game.state.distance, coins: game.state.coins });
+    } });
+    game.start();
+    game.nextRow = Infinity;
+    const coin = { id: 1, type: 'coin', x: 0, z: 100.6, y: .85 };
+    const car = { id: 2, type: 'car', x: 0, z: 103.62, speed: 0 };
+    Object.assign(game.state, {
+      lives: 1, z: 100.49, distance: 100.49, score: 200, speed: 24,
+      objects: coinFirst ? [coin, car] : [car, coin],
+    });
+
+    game.update(1 / 90);
+
+    assert.equal(game.state.phase, 'crashed');
+    assert.equal(game.state.score, 201, 'the final contact position contributes to the record');
+    assert.equal(game.state.coins, 0, 'a fatal impact ends collectible processing');
+    assert.deepEqual(records.map(({ event }) => event.type), ['hit', 'gameover']);
+    const published = records.at(-1);
+    for (const key of ['score', 'distance', 'coins']) {
+      assert.equal(published.event[key], game.state[key], `gameover ${key} matches the final state`);
+      assert.equal(published[key], game.state[key], `synchronous record readers see final ${key}`);
+    }
+  }
+});
+
 test('steering remains inside the road, braking slows, and tuck stays bounded', () => {
   const { game } = isolatedGame();
   advance(game, 3, { steer: 1 });

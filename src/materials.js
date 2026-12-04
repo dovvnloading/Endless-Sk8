@@ -8,17 +8,17 @@ export const SURFACE_PROFILES = Object.freeze({
   terracotta: { roughness: .79, metalness: 0,   scale: 1.25, variation: .32, bump: .007, roughnessVariation: .16 },
   wood:       { roughness: .81, metalness: 0,   scale: 1.0,  variation: .32, bump: .006, roughnessVariation: .13 },
   foliage:    { roughness: .86, metalness: 0,   scale: .85,  variation: .21, bump: .005, roughnessVariation: .08 },
-  metal:      { roughness: .30, metalness: .9,  scale: 1.8,  variation: .07, bump: .001, roughnessVariation: .10 },
-  glass:      { roughness: .12, metalness: .08, scale: .5,   variation: .025,bump: .0003,roughnessVariation: .035 },
+  metal:      { roughness: .27, metalness: .9,  scale: 1.8,  variation: .07, bump: .001, roughnessVariation: .10 },
+  glass:      { roughness: .095,metalness: .08, scale: .5,   variation: .025,bump: .0003,roughnessVariation: .025 },
   rubber:     { roughness: .91, metalness: 0,   scale: 2.5,  variation: .15, bump: .004, roughnessVariation: .07 },
   fabric:     { roughness: .96, metalness: 0,   scale: 2.0,  variation: .12, bump: .003, roughnessVariation: .05 },
   skin:       { roughness: .75, metalness: 0,   scale: 2.5,  variation: .04, bump: .0007,roughnessVariation: .04 },
-  paint:      { roughness: .34, metalness: .12, scale: 1.5,  variation: .055,bump: .0008,roughnessVariation: .06 },
-  water:      { roughness: .16, metalness: 0,   scale: .25,  variation: .12, bump: .003, roughnessVariation: .05 },
+  paint:      { roughness: .30, metalness: .12, scale: 1.5,  variation: .055,bump: .0008,roughnessVariation: .06 },
+  water:      { roughness: .13, metalness: 0,   scale: .25,  variation: .12, bump: .003, roughnessVariation: .05 },
   ground:     { roughness: .98, metalness: 0,   scale: .7,   variation: .38, bump: .012, roughnessVariation: .06 },
   grass:      { roughness: .97, metalness: 0,   scale: 1.2,  variation: .43, bump: .014, roughnessVariation: .08 },
   lamp:       { roughness: .24, metalness: 0,   scale: 1,    variation: .025,bump: .0002,roughnessVariation: .02 },
-  window:     { roughness: .12, metalness: .08, scale: .5,   variation: .025,bump: .0003,roughnessVariation: .035 },
+  window:     { roughness: .095,metalness: .08, scale: .5,   variation: .025,bump: .0003,roughnessVariation: .025 },
 });
 Object.values(SURFACE_PROFILES).forEach(Object.freeze);
 export const SURFACE_TYPES = Object.freeze(Object.fromEntries(Object.keys(SURFACE_PROFILES).map((kind, id) => [kind, id])));
@@ -187,8 +187,12 @@ const surfaceColour = /* glsl */`
   float surfaceDamp = 0.0;
   if (surfaceId == 0) {
     float aggregate = smoothstep(.58, .77, grain.r);
-    diffuseColor.rgb *= .91 + aggregate * .20 + weather.g * .10;
+    diffuseColor.rgb *= .91 + aggregate * .23 + weather.g * .10;
     surfaceHeight += aggregate * .004 * detail;
+    // Mica in individual aggregate stones catches light as the camera moves.
+    // The mipmapped alpha channel averages away before a grain is subpixel.
+    float mica = smoothstep(.63, .85, grain.a) * aggregate * detail;
+    surfaceRoughnessShift -= mica * .11;
     // Fine tar-filled fissures sit among the stones instead of displacing
     // the road. The same filtered texture fixes them to the asphalt.
     float hairline = (1.0 - smoothstep(.012, .028, abs(grain.g - .48)))
@@ -210,6 +214,7 @@ const surfaceColour = /* glsl */`
     float pores = 1.0 - smoothstep(.14, .32, grain.r);
     diffuseColor.rgb *= 1.0 - pores * .13 * detail;
     surfaceHeight -= pores * .004 * detail;
+    surfaceRoughnessShift += (pores - .12) * .055 * detail;
   }
   if (masonryWall) {
     float rainStains = smoothstep(.46, .75, weather.g) * .075;
@@ -218,6 +223,9 @@ const surfaceColour = /* glsl */`
   if (surfaceId == 2 && surfaceWorldSpace > .5) {
     float footWeathering = 1.0 - smoothstep(.2, 1.25, vSurfaceElevation);
     diffuseColor.rgb *= 1.0 - footWeathering * (.045 + weather.g * .065);
+    float limeSpeckle = smoothstep(.61, .79, grain.r) * detail;
+    diffuseColor.rgb *= 1.0 + limeSpeckle * .045;
+    surfaceHeight += limeSpeckle * .0018;
   }
   if (surfaceId == 3) {
     float firing = clamp(grain.g + (weather.b - .5) * .35, 0.0, 1.0);
@@ -235,6 +243,7 @@ const surfaceColour = /* glsl */`
     float brushed = surfaceStripe((vSurfacePosition.x + vSurfacePosition.y) * 65.0 + grain.b, .08);
     surfaceRoughnessShift += brushed * .045 * detail;
     surfaceHeight += brushed * .0003 * detail;
+    surfaceRoughnessShift += (weather.g - .5) * .045 * detail;
   }
   if (surfaceId == 8) {
     float rubberGrain = 1.0 - smoothstep(.2, .44, grain.r);
@@ -250,14 +259,26 @@ const surfaceColour = /* glsl */`
   }
   // Opaque architectural glazing preserves sorting and shadow behavior; its
   // smooth dielectric response reflects the scene's sky environment.
-  if (surfaceId == 7 || surfaceId == 16) diffuseColor.rgb *= .88 + weather.b * .08;
+  if (surfaceId == 7 || surfaceId == 16) {
+    diffuseColor.rgb *= .88 + weather.b * .08;
+    // Broad polishing variation keeps glazing clear while breaking up a
+    // perfectly uniform reflection; it never adds a fake emissive glint.
+    surfaceRoughnessShift += (weather.g - .5) * .035;
+    surfaceHeight *= .45;
+  }
+  if (surfaceId == 11) {
+    float paintFlake = smoothstep(.62, .84, grain.a) * detail;
+    surfaceRoughnessShift -= paintFlake * .045;
+    diffuseColor.rgb *= 1.0 + paintFlake * .018;
+  }
   if (surfaceId == 12) {
     vec2 sea = vSurfacePosition.xz;
     float ripple = sin((sea.x * 108.0 + sea.y * 37.0) * .0157079633 + surfaceTime * .75) * .032
-                 + sin((sea.x * 47.0 - sea.y * 86.0) * .0157079633 + surfaceTime * .48) * .016;
+                 + sin((sea.x * 47.0 - sea.y * 86.0) * .0157079633 + surfaceTime * .48) * .016
+                 + sin((sea.x * 31.0 - sea.y * 164.0) * .0157079633 - surfaceTime * .61) * .008;
     surfaceHeight += ripple;
     diffuseColor.rgb *= .87 + weather.g * .18;
-    surfaceRoughnessShift += (weather.g - .5) * .12;
+    surfaceRoughnessShift += (weather.g - .5) * .10;
   }
   if (surfaceId == 14) {
     float dryGrass = smoothstep(.42, .72, weather.g) * .65;
@@ -293,11 +314,13 @@ const surfaceColour = /* glsl */`
   if (surfaceId == 0 && surfaceWorldSpace > .5) {
     float roadside = smoothstep(3.8, 6.15, abs(vSurfacePosition.x));
     float basin = weather.g + grain.b * .18 + roadside * .10;
-    surfacePuddle = smoothstep(.57, .74, basin) * surfaceWeather.x * upward;
+    surfacePuddle = smoothstep(.54, .73, basin) * surfaceWeather.x * upward;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .73, surfacePuddle);
     surfaceHeight *= 1.0 - surfacePuddle * .92;
     // Tiny rings only perturb the reflective finish; geometry stays solid.
-    surfaceHeight += sin(grain.b * 55.0 - surfaceTime * 7.0) * .0008 * surfacePuddle;
+    float rainPhase = grain.b * 55.0 - surfaceTime * 7.0;
+    float resolvedRipple = 1.0 - smoothstep(1.5, 4.0, fwidth(rainPhase));
+    surfaceHeight += sin(rainPhase) * .0011 * surfacePuddle * resolvedRipple;
   }
   if (surfaceWorldSpace > .5 && surfaceId != 7 && surfaceId != 12 && surfaceId != 15 && surfaceId != 16) {
     float shelter = smoothstep(.22, .58, weather.b + surfaceWeather.y * .48);
@@ -316,13 +339,14 @@ const surfaceColour = /* glsl */`
 
 const surfaceEmission = /* glsl */`
   if (surfaceId == 15) {
-    totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 2.8;
+    totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 3.6;
   }
   if (surfaceId == 16 && surfaceWorldSpace > .5 && vSurfaceElevation > .9) {
     // Irregular lit windows avoid a uniformly glowing building. The field
     // is world-fixed and has no per-frame random flicker.
     float occupiedWindow = smoothstep(.35, .54, weather.g);
-    totalEmissiveRadiance += vec3(1.0, .57, .23) * occupiedWindow * surfaceWeather.z * .72;
+    vec3 windowWarmth = mix(vec3(1.0, .49, .18), vec3(1.0, .70, .36), weather.b);
+    totalEmissiveRadiance += windowWarmth * occupiedWindow * surfaceWeather.z * 1.05;
   }
 `;
 
@@ -370,7 +394,7 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + surfaceColour)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * vSurface.y + (grain.g - .5) * profile.w * detail + surfaceRoughnessShift, .045, 1.0);
-        roughnessFactor = mix(roughnessFactor, .13, surfacePuddle);
+        roughnessFactor = mix(roughnessFactor, .085 + grain.g * .035, surfacePuddle);
         roughnessFactor = mix(roughnessFactor, .91, surfaceSnow);
       `)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
@@ -380,6 +404,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v4-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v5-${mixed ? 'mixed' : 'single'}`;
   return material;
 }

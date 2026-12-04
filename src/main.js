@@ -20,6 +20,7 @@ const settings = {
   zoom: ['extra','wide'].includes(saved.zoom) ? saved.zoom : 'extra',
   color: colors.includes(saved.color) ? saved.color : colors[0],
   motion: typeof saved.motion === 'boolean' ? saved.motion : !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  lensEffects: typeof saved.lensEffects === 'boolean' ? saved.lensEffects : true,
   muted: !!saved.muted, showFps: !!saved.showFps,
   timeOfDay: TIMES_OF_DAY.includes(saved.timeOfDay) ? saved.timeOfDay : 'cycle',
   weather: WEATHER_TYPES.includes(saved.weather) ? saved.weather : 'auto',
@@ -36,6 +37,7 @@ let jumpPulse = false, gamepadJump = false, gamepadMenu = false, padStartLatch =
 let modalKind = '', modalFromPause = false, resumeOnClose = false, previousFocus = null;
 let conditionsReturn = null;
 let currentLayout = '';
+let animationFrame = 0, fatalError = false;
 const frameMeter = new FrameMeter();
 const perf = document.createElement('div');
 perf.id = 'performance-meter'; perf.hidden = true; app.appendChild(perf);
@@ -61,6 +63,7 @@ const roadCondition = atmosphere => atmosphere.snowCover > .25 ? 'Snow cover' : 
 function syncConditions() {
   if (!environment) return;
   const atmosphere = environment.state;
+  app.dataset.light = atmosphere.night > .5 ? 'night' : atmosphere.dusk > .4 ? 'golden' : 'day';
   const season = atmosphere.season[0].toUpperCase() + atmosphere.season.slice(1);
   const title = `${season} · ${atmosphere.timeLabel}`;
   const detail = `${weatherNames[atmosphere.weather]} · ${roadCondition(atmosphere)}`;
@@ -98,6 +101,12 @@ function applyConditions(values) {
 }
 
 function showError(error) {
+  if (fatalError) return;
+  fatalError = true;
+  cancelAnimationFrame(animationFrame);
+  if (game?.state.phase === 'playing') game.pause();
+  audio?.setPlaying(false);
+  clearInputs(); clearToast();
   console.error(error);
   $('loading').hidden = true;
   $('error-panel').hidden = false;
@@ -126,6 +135,8 @@ function toast(label, detail = '', duration = 1250, kind = 'trick') {
   toastTimer = setTimeout(clearToast,duration);
 }
 function syncPreferences() {
+  app.classList.toggle('is-still', !settings.motion);
+  app.dataset.quality = settings.quality;
   $('sound-button').setAttribute('aria-label',settings.muted?'Unmute sound':'Mute sound');
   $('sound-button').setAttribute('aria-pressed',String(!settings.muted));
   $('sound-button').title = settings.muted?'Unmute sound':'Mute sound';
@@ -274,9 +285,10 @@ function showHelp(fromPause=false) {
 }
 function showSettings(fromPause=false) {
   openModal('settings',`<h2>Settings</h2><p>Changes are saved on this device.</p>
-    <label class="settings-row"><span>Graphics<small>Performance reduces effects and render resolution.</small></span><select class="setting-select" id="quality-setting"><option value="high">Cinematic</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>
+    <label class="settings-row"><span>Picture quality<small>Cinematic brings out the finest light and detail.</small></span><select class="setting-select" id="quality-setting"><option value="high">Cinematic</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>
     <label class="settings-row"><span>Camera<small>Choose how much of the city you see.</small></span><select class="setting-select" id="zoom-setting"><option value="extra">Extra wide</option><option value="wide">Wide</option></select></label>
     <label class="settings-row"><span>Sound &amp; music</span><input class="toggle" id="sound-setting" type="checkbox"></label>
+    <label class="settings-row"><span>Lens &amp; film effects<small>Soft glare, lens flare and fine photographic grain.</small></span><input class="toggle" id="lens-setting" type="checkbox"></label>
     <label class="settings-row"><span>Extra motion<small>Particles, ambient animation and camera shake.</small></span><input class="toggle" id="motion-setting" type="checkbox"></label>
     <label class="settings-row"><span>FPS counter</span><input class="toggle" id="fps-setting" type="checkbox"></label>
     <div class="modal-actions">${modalAction('conditions','Ride conditions')}${modalAction('close',fromPause?'Back to pause':'Done',true)}${document.fullscreenEnabled?modalAction('fullscreen',document.fullscreenElement?'Exit full screen':'Enter full screen'):''}</div>`,fromPause);
@@ -284,11 +296,13 @@ function showSettings(fromPause=false) {
   $('zoom-setting').value=settings.zoom;
   $('sound-setting').checked=!settings.muted;
   $('motion-setting').checked=settings.motion;
+  $('lens-setting').checked=settings.lensEffects;
   $('fps-setting').checked=settings.showFps;
-  $('quality-setting').onchange=e=>{scene.setQuality(e.target.value);persistSettings();};
+  $('quality-setting').onchange=e=>{scene.setQuality(e.target.value);syncPreferences();persistSettings();};
   $('zoom-setting').onchange=e=>{settings.zoom=e.target.value;scene.resize();syncPreferences();persistSettings();};
   $('sound-setting').onchange=e=>{settings.muted=!e.target.checked;syncPreferences();unlockAudio();persistSettings();};
-  $('motion-setting').onchange=e=>{settings.motion=e.target.checked;persistSettings();};
+  $('motion-setting').onchange=e=>{settings.motion=e.target.checked;syncPreferences();persistSettings();};
+  $('lens-setting').onchange=e=>{settings.lensEffects=e.target.checked;persistSettings();};
   $('fps-setting').onchange=e=>{settings.showFps=e.target.checked;syncPreferences();persistSettings();};
 }
 function showConditions({fromPause=false,fromSettings=false}={}) {
@@ -357,26 +371,32 @@ function inputState() {
   return input;
 }
 function frame(now) {
-  const realDt=Math.max(0,(now-lastTime)/1000),dt=Math.min(realDt,.075);
-  lastTime=now;
-  if(!document.hidden) {
-    const input=inputState();
-    const atmosphere=environment.update(dt,{active:game.state.phase==='ready'||game.state.phase==='playing'});
-    game.setEnvironment(atmosphere);
-    game.update(dt,input);
-    const {refreshHud,fps}=frameMeter.record(realDt);
-    if(refreshHud){updateHud();syncConditions();}
-    if(fps!==null)perf.textContent=`${fps} FPS`;
-    scene.update(dt,game.state,input,atmosphere);
-    audio.update(dt,game.state.speed,game.state.grounded,atmosphere);
-    if(!$('player-tag').hidden) {
-      const p=scene.playerScreen(game.state);
-      const view=$('game-view').getBoundingClientRect();
-      $('player-tag').style.left=`${p.x+view.left}px`;
-      $('player-tag').style.top=`${p.y+view.top}px`;
+  if (fatalError) return;
+  try {
+    const realDt=Math.max(0,(now-lastTime)/1000),dt=Math.min(realDt,.075);
+    lastTime=now;
+    if(!document.hidden) {
+      const input=inputState();
+      const atmosphere=environment.update(dt,{active:game.state.phase==='ready'||game.state.phase==='playing'});
+      game.setEnvironment(atmosphere);
+      game.update(dt,input);
+      const {refreshHud,fps}=frameMeter.record(realDt);
+      if(refreshHud){updateHud();syncConditions();}
+      if(fps!==null)perf.textContent=`${fps} FPS`;
+      scene.update(dt,game.state,input,atmosphere);
+      audio.update(dt,game.state.speed,game.state.grounded,atmosphere);
+      if(!$('player-tag').hidden) {
+        const p=scene.playerScreen(game.state);
+        const view=$('game-view').getBoundingClientRect();
+        $('player-tag').style.left=`${p.x+view.left}px`;
+        $('player-tag').style.top=`${p.y+view.top}px`;
+      }
     }
+    animationFrame=requestAnimationFrame(frame);
+  } catch (error) {
+    $('error-message').textContent='The scene could not be drawn. Reload the game to try again.';
+    showError(error);
   }
-  requestAnimationFrame(frame);
 }
 function bindTouch() {
   document.querySelectorAll('[data-control]').forEach(button=>{
@@ -462,8 +482,8 @@ async function init() {
     if(settings.color!==button.dataset.color){scene.setColor(button.dataset.color);syncPreferences();persistSettings();}
   });
   bindTouch();bindKeyboard();
-  addEventListener('resize',()=>{syncPhase();scene.resize();});
-  const resizeObserver=new ResizeObserver(()=>scene.resize());
+  addEventListener('resize',()=>{if(!fatalError){syncPhase();scene.resize();}});
+  const resizeObserver=new ResizeObserver(()=>{if(!fatalError)scene.resize();});
   resizeObserver.observe($('game-view'));
   scene.renderer.domElement.addEventListener('webglcontextlost',e=>{
     e.preventDefault();if(game.state.phase==='playing')game.pause();audio.setPlaying(false);clearInputs();
@@ -472,6 +492,6 @@ async function init() {
   });
   game.setEnvironment(environment.state);
   syncPreferences();syncPhase();scene.update(0,game.state,{},environment.state);updateHud();syncConditions();
-  $('loading').hidden=true;lastTime=performance.now();requestAnimationFrame(frame);
+  $('loading').hidden=true;lastTime=performance.now();animationFrame=requestAnimationFrame(frame);
 }
 init().catch(showError);

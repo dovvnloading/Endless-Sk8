@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#202d27">
+  <meta name="theme-color" content="#203c37">
   <meta name="description" content="Endless Sk8 — carve through changing seasons, glowing nights and rainy streets. Dodge traffic, catch air, and beat your best run.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>Endless Sk8 — Downhill free ride</title>
@@ -36,8 +36,11 @@
   <section class="welcome" id="welcome" aria-labelledby="welcome-title">
     <div class="welcome-content">
       <div class="eyebrow"><span class="status-dot"></span> SUNSHINE HILLS <span class="eyebrow-sep">/</span> FREE RIDE</div>
-      <h1 id="welcome-title">Skate<br> <em>downhill.</em></h1>
-      <p class="welcome-intro">Chase the light through changing seasons. Collect coins, catch air and find your line.</p>
+      <div class="welcome-heading">
+        <svg class="sun-sketch" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="19"/><circle cx="52" cy="52" r="28" stroke-dasharray="1 7"/><path d="M52 7v12m0 66v12M7 52h12m66 0h12M20 20l9 9m46 46 9 9M20 84l9-9m46-46 9-9"/><path d="M10 66c23-5 31 7 51 3s25-2 36-5"/></svg>
+        <h1 id="welcome-title">Skate<br> <em>downhill.</em></h1>
+      </div>
+      <p class="welcome-intro">A little board. A beautiful world.<br>Chase the light, catch some air, and find your line.</p>
       <div class="welcome-actions">
         <button class="primary-button" id="play-button">Let's roll <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z"/></svg></button>
         <button class="secondary-button help-button" id="help-button">How to play</button>
@@ -56,8 +59,10 @@
         <div><span>Best distance</span><strong id="best-distance">—</strong></div>
         <div><span>Best score</span><strong id="best-score">—</strong></div>
       </div>
+      <div class="welcome-signoff" aria-hidden="true"><span class="signoff-line"></span><span>GOOD DAYS ROLL DOWNHILL</span><svg viewBox="0 0 24 24"><path d="M4 13c3-5 5-5 8 0s5 5 8 0M4 13c3 5 5 5 8 0s5-5 8 0"/></svg></div>
     </div>
   </section>
+  <div class="scene-caption" aria-hidden="true"><span class="caption-rule"></span><div><span>THE SCENIC ROUTE</span><strong>Sunshine Hills</strong></div></div>
   <section class="hud" id="hud" aria-label="Run statistics" hidden>
     <div class="hud-stat hud-score"><span class="stat-label">Score</span><strong id="score-value">0</strong></div>
     <div class="hud-stat hud-distance"><span class="stat-label">Distance</span><strong id="distance-value">0 m</strong></div>
