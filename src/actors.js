@@ -9,14 +9,14 @@ const actorMaterial = createSurfaceMaterial('mixed', { vertexColors: true });
 actorMaterial.name = 'Voxel actor surfaces';
 const riderMaterial = createSurfaceMaterial('mixed', { vertexColors: true, nightFill: .18 });
 riderMaterial.name = 'Readable rider surfaces';
-const gold = createSurfaceMaterial('mixed', { vertexColors: true, emissive: '#d58b28', emissiveIntensity: 0.045 });
+const gold = createSurfaceMaterial('mixed', { vertexColors: true, emissive: '#d58b28', emissiveIntensity: 0.045, emissionDetail: 1 });
 gold.name = 'Brushed gold tokens';
 const goldDayEmission = new THREE.Color('#d58b28');
 const goldNightEmission = new THREE.Color('#ffd582');
 export function setCoinLighting(night = 0) {
   const darkness = Number.isFinite(night) ? THREE.MathUtils.clamp(night, 0, 1) : 0;
   gold.emissive.copy(goldDayEmission).lerp(goldNightEmission, darkness);
-  gold.emissiveIntensity = .045 + darkness * 1.25;
+  gold.emissiveIntensity = .045 + darkness * .9;
 }
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const tempColor = new THREE.Color();
