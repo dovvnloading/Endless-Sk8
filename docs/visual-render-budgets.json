@@ -1,0 +1,1598 @@
+[
+  {
+    "name": "overview",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 115,
+      "triangles": 534110,
+      "geometries": 53,
+      "textures": 6
+    }
+  },
+  {
+    "name": "ramp",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 88,
+      "triangles": 442820,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "kickflip",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 85,
+      "triangles": 439622,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "roof",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 78,
+      "triangles": 483354,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "waterfront",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 75,
+      "triangles": 440182,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "street",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 73,
+      "triangles": 482342,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "materials",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 77,
+      "triangles": 483006,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "recycled",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 8,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 53,
+      "triangles": 520570,
+      "geometries": 56,
+      "textures": 6
+    }
+  },
+  {
+    "name": "overview",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 20,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 242,
+      "triangles": 1068153,
+      "geometries": 56,
+      "textures": 22
+    }
+  },
+  {
+    "name": "materials",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 20,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 169,
+      "triangles": 966027,
+      "geometries": 56,
+      "textures": 22
+    }
+  },
+  {
+    "name": "overview",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 20,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 242,
+      "triangles": 1068153,
+      "geometries": 56,
+      "textures": 22
+    }
+  },
+  {
+    "name": "materials",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 20,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 169,
+      "triangles": 966027,
+      "geometries": 56,
+      "textures": 22
+    }
+  },
+  {
+    "name": "night",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 28,
+      "reflections": 0
+    },
+    "programs": 24,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 120,
+      "triangles": 534606,
+      "geometries": 60,
+      "textures": 23
+    }
+  },
+  {
+    "name": "night-street",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 30,
+      "reflections": 0
+    },
+    "programs": 24,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 102,
+      "triangles": 486372,
+      "geometries": 60,
+      "textures": 23
+    }
+  },
+  {
+    "name": "rain",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 26,
+      "reflections": 0
+    },
+    "programs": 28,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "rain",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 1,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 384,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 24,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 102,
+      "triangles": 491996,
+      "geometries": 63,
+      "textures": 23
+    }
+  },
+  {
+    "name": "rainy-night",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 30,
+      "reflections": 0
+    },
+    "programs": 28,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "spring",
+      "weather": "rain",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 1,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 384,
+      "snow": 0,
+      "drift": 13,
+      "splashes": 24,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 112,
+      "triangles": 537118,
+      "geometries": 64,
+      "textures": 23
+    }
+  },
+  {
+    "name": "winter",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 26,
+      "reflections": 0
+    },
+    "programs": 29,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "winter",
+      "weather": "snow",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.2,
+      "snow": 0.94
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 256,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 83,
+      "triangles": 488854,
+      "geometries": 65,
+      "textures": 23
+    }
+  },
+  {
+    "name": "autumn",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 29,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "autumn",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 24,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 118,
+      "triangles": 539606,
+      "geometries": 65,
+      "textures": 23
+    }
+  },
+  {
+    "name": "spring",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 29,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "spring",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 13,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 93,
+      "triangles": 490624,
+      "geometries": 65,
+      "textures": 23
+    }
+  },
+  {
+    "name": "fog",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 24,
+      "reflections": 0
+    },
+    "programs": 29,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "autumn",
+      "weather": "fog",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.08,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 118,
+      "triangles": 534202,
+      "geometries": 65,
+      "textures": 23
+    }
+  },
+  {
+    "name": "sunset",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 29,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "sunset",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 113,
+      "triangles": 533102,
+      "geometries": 65,
+      "textures": 24
+    }
+  },
+  {
+    "name": "sunset-street",
+    "quality": "performance",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": false,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 1024,
+    "opticsEnabled": false,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 29,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "sunset",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 101,
+      "triangles": 535278,
+      "geometries": 65,
+      "textures": 24
+    }
+  },
+  {
+    "name": "night",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 28,
+      "reflections": 0
+    },
+    "programs": 35,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 249,
+      "triangles": 1069045,
+      "geometries": 65,
+      "textures": 24
+    }
+  },
+  {
+    "name": "night-street",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 30,
+      "reflections": 0
+    },
+    "programs": 35,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 213,
+      "triangles": 972569,
+      "geometries": 65,
+      "textures": 24
+    }
+  },
+  {
+    "name": "rain",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 26,
+      "reflections": 24
+    },
+    "programs": 39,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "rain",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 1,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 768,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 48,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 210,
+      "triangles": 978473,
+      "geometries": 66,
+      "textures": 24
+    }
+  },
+  {
+    "name": "rainy-night",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 30,
+      "reflections": 26
+    },
+    "programs": 39,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "spring",
+      "weather": "rain",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 1,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 768,
+      "snow": 0,
+      "drift": 35,
+      "splashes": 48,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 228,
+      "triangles": 1068749,
+      "geometries": 66,
+      "textures": 24
+    }
+  },
+  {
+    "name": "winter",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 26,
+      "reflections": 24
+    },
+    "programs": 39,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "winter",
+      "weather": "snow",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.2,
+      "snow": 0.94
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 512,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 177,
+      "triangles": 972271,
+      "geometries": 66,
+      "textures": 24
+    }
+  },
+  {
+    "name": "autumn",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 64,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "autumn",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 64,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 246,
+      "triangles": 1073809,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "sunset",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "sunset",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 238,
+      "triangles": 1066137,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "sunset-street",
+    "quality": "balanced",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 500,
+    "aoHeight": 350,
+    "shadowSize": 2048,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 64,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "sunset",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 214,
+      "triangles": 1065089,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "night",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 28,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 249,
+      "triangles": 1069045,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "night-street",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 30,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 213,
+      "triangles": 972569,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "rain",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 26,
+      "reflections": 24
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "rain",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 1,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 1152,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 72,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 210,
+      "triangles": 979433,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "rainy-night",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 30,
+      "reflections": 26
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "spring",
+      "weather": "rain",
+      "timeOfDay": "night",
+      "night": 1,
+      "wetness": 1,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 1152,
+      "snow": 0,
+      "drift": 53,
+      "splashes": 72,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 228,
+      "triangles": 1069781,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "winter",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 26,
+      "reflections": 24
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "winter",
+      "weather": "snow",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.2,
+      "snow": 0.94
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 768,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 177,
+      "triangles": 972271,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "autumn",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 120,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "autumn",
+      "weather": "clear",
+      "timeOfDay": "day",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 96,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 246,
+      "triangles": 1073937,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "sunset",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 0,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "sunset",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 238,
+      "triangles": 1066137,
+      "geometries": 67,
+      "textures": 24
+    }
+  },
+  {
+    "name": "sunset-street",
+    "quality": "high",
+    "blocks": 6,
+    "width": 1000,
+    "height": 700,
+    "pixelRatio": 1,
+    "aoEnabled": true,
+    "aoWidth": 1000,
+    "aoHeight": 700,
+    "shadowSize": 4096,
+    "opticsEnabled": true,
+    "lensEffects": true,
+    "motes": 120,
+    "lightBudget": {
+      "halos": 0,
+      "reflections": 0
+    },
+    "programs": 40,
+    "shaderErrors": 0,
+    "environment": {
+      "season": "summer",
+      "weather": "clear",
+      "timeOfDay": "sunset",
+      "night": 0,
+      "wetness": 0.0028000000000000004,
+      "snow": 0
+    },
+    "weatherBudget": {
+      "rain": 0,
+      "snow": 0,
+      "drift": 0,
+      "splashes": 0,
+      "overlays": 4
+    },
+    "renderBudget": {
+      "calls": 214,
+      "triangles": 1065089,
+      "geometries": 67,
+      "textures": 24
+    }
+  }
+]

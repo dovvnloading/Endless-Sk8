@@ -1,7 +1,9 @@
 # Endless Sk8
 
 
-![Endless Sk8 — the extra-wide overhead view of Sunshine Hills](docs/sunshine-hills.jpg)
+![Golden hour in Sunshine Hills — an actual Cinematic-quality game render](docs/visual-golden-hour.png)
+
+[View the visual gallery and QA record](docs/QA.md#cinematic-lighting-and-visual-qa--december-4-2026)
 
 **Good days roll downhill.**
 
