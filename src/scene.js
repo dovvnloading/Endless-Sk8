@@ -382,6 +382,8 @@ export class SkateScene {
     // EffectComposer does not own/dispose its passes. r180 SSAOPass also
     // leaves its sample shader and noise texture to the caller.
     this.ao.ssaoMaterial.dispose();this.ao.noiseTexture.dispose();
+    // r180's bloom pass also omits its highlight-extraction material.
+    this.bloom.materialHighPassFilter.dispose();
     for(const pass of this.composer.passes)pass.dispose?.();
     this.composer.dispose();disposeSurfaceResources();this.renderer.dispose();
   }

@@ -370,7 +370,10 @@ kbd { display: inline-flex; min-width: 25px; min-height: 23px; padding: 3px 6px;
   .condition-preset strong { font-size: 13px; }
   .condition-setting .setting-select { width: 143px; min-width: 143px; }
 }
-.is-still *, .is-still *::before, .is-still *::after { transition-duration: .01ms !important; }
+/* A positive duration on every element implicitly transitions `all`, even
+   the game viewport's left/bottom insets. Disable transitions completely so
+   returning to the menu changes its reserved canvas area in the same frame. */
+.is-still *, .is-still *::before, .is-still *::after { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *,*::before,*::after { animation-duration: .01ms !important; transition: none !important; scroll-behavior: auto !important; }
 }

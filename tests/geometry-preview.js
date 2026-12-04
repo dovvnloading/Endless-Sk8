@@ -56,6 +56,8 @@ const cases = {
     environment:{season:'spring'}, motion:true},
   fog: {z:0, environment:{weather:'fog',season:'autumn'}},
   sunset: {z:0, environment:{timeOfDay:'sunset'}},
+  'sunset-street': {z:18.4, target:[-3.4,1.6,18.4], offset:[10,13,14], height:23,
+    environment:{timeOfDay:'sunset'}, motion:true},
 };
 window.renderGeometryCase = (name, quality = initialQuality, {lensEffects=true} = {}) => {
   const spec = cases[name];

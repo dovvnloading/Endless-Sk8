@@ -124,6 +124,7 @@ const fragmentDeclarations = /* glsl */`
   uniform float surfaceTime;
   uniform float surfaceWorldSpace;
   uniform vec3 surfaceWeather;
+  uniform float surfaceNightFill;
   uniform vec4 surfaceSeasons;
   uniform sampler2D surfaceSkySecondary;
   uniform float surfaceSkyBlend;
@@ -338,6 +339,12 @@ const surfaceColour = /* glsl */`
 `;
 
 const surfaceEmission = /* glsl */`
+  // A small, diffuse-colored moon fill is reserved for the playable rider.
+  // Face-normal modulation preserves the voxel form and dark grip tape;
+  // it adds neither a light nor an extra draw call, and vanishes in daylight.
+  float nightFillShape = .42 + .58 * max(0., dot(surfaceNormal, normalize(vec3(-.35, .88, .32))));
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(.83, .9, 1.)
+    * surfaceNightFill * surfaceWeather.z * nightFillShape;
   if (surfaceId == 15) {
     totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 3.6;
   }
@@ -354,7 +361,7 @@ const surfaceEmission = /* glsl */`
  * World coordinates keep adjacent recycled terrain continuous; object
  * coordinates keep textures attached to cars, riders and spinning boards. */
 export function createSurfaceMaterial(kind, options = {}) {
-  const { worldSpace = false, detailStrength = 1, onBeforeCompile: previousCompile, ...materialOptions } = options;
+  const { worldSpace = false, detailStrength = 1, nightFill = 0, onBeforeCompile: previousCompile, ...materialOptions } = options;
   const mixed = kind === 'mixed';
   const values = mixed ? [0, 1, 1, detailStrength] : surfaceValues(kind, { ...materialOptions, detailStrength });
   const material = new THREE.MeshStandardMaterial({ roughness: mixed ? 1 : values[1], metalness: mixed ? 1 : values[2], ...materialOptions });
@@ -367,6 +374,7 @@ export function createSurfaceMaterial(kind, options = {}) {
   const uniforms = {
     surfaceNoise: { value: getDetailTexture() }, surfaceProfiles: { value: profiles },
     surfaceResponse: { value: response }, surfaceWorldSpace: { value: worldSpace ? 1 : 0 }, surfaceTime,
+    surfaceNightFill: { value: finiteUnit(nightFill) },
     surfaceWeather, surfaceSeasons, surfaceSkySecondary, surfaceSkyBlend,
   };
   material.onBeforeCompile = shader => {
@@ -404,6 +412,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v5-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v6-${mixed ? 'mixed' : 'single'}`;
   return material;
 }

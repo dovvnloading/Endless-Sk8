@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { NightLights, NIGHT_LIGHT_BUDGET } from '../src/night-lights.js';
+import { WeatherEffects } from '../src/weather.js';
+import { ParticleSystem } from '../src/actors.js';
 import { groundHeight, ROAD_SURFACE_HEIGHT } from '../src/geometry.js';
 
 test('night glow and wet reflections stay within fixed buffers across a long run', () => {
@@ -63,14 +65,25 @@ test('changing lighting and quality clears stale halos and road reflections imme
   } finally {lights.dispose();}
 });
 
-test('new light effect geometry and materials release their GPU resources on teardown', () => {
-  const lights=new NightLights(new THREE.Scene());
-  const released=[];
-  for(const mesh of [lights.halos,lights.reflections]){
-    mesh.geometry.addEventListener('dispose',()=>released.push(mesh.geometry.uuid));
-    mesh.material.addEventListener('dispose',()=>released.push(mesh.material.uuid));
+test('light, weather and particle teardown releases instance buffers as well as geometry and materials', () => {
+  const scene=new THREE.Scene();
+  const lights=new NightLights(scene),weather=new WeatherEffects(scene),particles=new ParticleSystem(scene,8);
+  const meshes=[lights.pools,lights.beams,lights.brakes,lights.halos,lights.reflections,...weather.overlays,particles.mesh];
+  const released=new Map();
+  const resources=new Set();
+  for(const mesh of meshes){
+    resources.add(mesh.geometry);resources.add(mesh.material);
+    // r180's WebGLObjects only deletes instance attributes in response to
+    // the object's dispose event; a geometry event is insufficient.
+    if(mesh.isInstancedMesh)resources.add(mesh);
   }
-  lights.dispose();
-  assert.equal(released.length,4);
-  assert.equal(new Set(released).size,4);
+  for(const resource of resources)resource.addEventListener('dispose',()=>{
+    released.set(resource,(released.get(resource)||0)+1);
+  });
+  lights.dispose();weather.dispose();particles.dispose();
+  assert.equal(scene.children.length,0);
+  assert.equal(meshes.filter(mesh=>mesh.isInstancedMesh).length,8);
+  for(const resource of resources){
+    assert.equal(released.get(resource),1,`${resource.constructor.name} must be disposed exactly once`);
+  }
 });

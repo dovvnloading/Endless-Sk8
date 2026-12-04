@@ -216,7 +216,7 @@ try {
   // Exercise every new lighting/material path on all tiers. The diagnostic
   // page has no animation loop, keeping software WebGL cost predictable.
   for(const quality of ['performance','balanced','high']) {
-    const names=quality==='performance'?['night','night-street','rain','rainy-night','winter','autumn','spring','fog','sunset']:['night','night-street','rain','rainy-night','winter','autumn','sunset'];
+    const names=quality==='performance'?['night','night-street','rain','rainy-night','winter','autumn','spring','fog','sunset','sunset-street']:['night','night-street','rain','rainy-night','winter','autumn','sunset','sunset-street'];
     for(const name of names){
       const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
       assert.equal(info.shaderErrors,0,`${quality}/${name}: shader diagnostics`);
@@ -365,6 +365,11 @@ try {
   assert.ok(await mobile.locator('#conditions-button').evaluate(el=>!el.inert),'mobile menu conditions must be reachable again after closing');
   await startGame(mobile);
   await mobile.locator('#mobile-controls').waitFor({state:'visible'});
+  // Tap through the browser's real touch input. Waiting for a completed
+  // ollie proves the short touch pulse reached gameplay, without assuming
+  // a particular frame rate or exposing internal simulation state.
+  await mobile.locator('[data-control="jump"]').tap();
+  await mobile.locator('#trick-label').filter({hasText:/^CLEAN OLLIE$/}).waitFor({state:'visible'});
   await assertLayout(mobile,'playing');
   assert.equal(await mobile.locator('[data-control]').count(),5);
   assert.ok(await mobile.locator('#controls-hint').isHidden(),'Touch must not display keyboard hints');
@@ -410,6 +415,7 @@ try {
     window.requestAnimationFrame=callback=>request(time=>{window.qaFrameCallbacks++;callback(time);});
   });
   await prepareGame(recovery);
+  await startGame(recovery);
   const beforeLoss=errors.length;
   await recovery.evaluate(()=>{
     const context=document.querySelector('#game-view canvas').getContext('webgl2');
@@ -425,6 +431,22 @@ try {
   assert.ok(errors.slice(beforeLoss).length>0,'the context loss must be reported');
   assert.ok(errors.slice(beforeLoss).every(message=>/WebGL.*context.*lost/i.test(message)),'unexpected error during context-loss recovery');
   await capture(recovery,'graphics-recovery');
+  // Exercise the offered recovery action, including a new WebGL renderer
+  // and a working subsequent ride. A visible error card alone is not proof
+  // that reloading actually recovers the game.
+  const beforeReload=errors.length;
+  await Promise.all([
+    recovery.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}),
+    recovery.locator('#reload-button').click(),
+  ]);
+  await recovery.locator('#loading').waitFor({state:'hidden'});
+  assert.ok(await recovery.locator('#error-panel').isHidden(),'reload must create a clean graphics context');
+  assert.ok(await recovery.locator('#app').evaluate(el=>el.classList.contains('is-ready')),'recovery must return to the ready state');
+  assert.ok(await recovery.locator('#play-button').isEnabled(),'Play must be usable after graphics recovery');
+  await assertLayout(recovery,'ready');
+  await startGame(recovery);
+  assert.deepEqual(errors.slice(beforeReload),[],'reloaded game must initialize and run without browser or WebGL errors');
+  await capture(recovery,'graphics-recovered');
   await recovery.close();
   }
 } catch(error) {

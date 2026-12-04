@@ -25,7 +25,8 @@ jobs:
   webgl-captures:
     # The pinned Playwright release supports Ubuntu 24.04, not Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Software WebGL needs room for climate, compact layouts, and recovery.
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:

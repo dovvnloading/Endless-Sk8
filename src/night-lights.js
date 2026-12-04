@@ -67,7 +67,11 @@ export class NightLights {
       fragmentShader:`uniform float strength;varying vec2 vUv;varying vec3 vGlowColor;void main(){
         vec2 p=vUv*2.-1.;float r=dot(p,p);
         float envelope=exp(-p.x*p.x*7.-abs(p.y)*2.6)*(1.-smoothstep(.55,1.,r));
-        float ripples=.76+.16*sin(p.y*57.+sin(p.y*19.)*2.)+.08*sin(p.y*123.);
+        float broadPhase=p.y*57.+sin(p.y*19.)*2.;
+        float finePhase=p.y*123.;
+        float broadResolved=1.-smoothstep(1.5,4.,fwidth(broadPhase));
+        float fineResolved=1.-smoothstep(1.5,4.,fwidth(finePhase));
+        float ripples=.79+.11*sin(broadPhase)*broadResolved+.05*sin(finePhase)*fineResolved;
         gl_FragColor=vec4(vGlowColor,envelope*ripples*strength);}`,
     });
     this.reflections=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),this.reflectionMaterial,NIGHT_LIGHT_BUDGET.reflections);
@@ -171,6 +175,8 @@ export class NightLights {
   dispose() {
     this.scene.remove(this.pools,this.beams,this.brakes,this.halos,this.reflections,...this.points);
     for(const mesh of [this.pools,this.beams,this.brakes,this.halos,this.reflections]){
+      // Three owns instanceMatrix/instanceColor on the object, not geometry.
+      mesh.dispose();
       mesh.geometry.dispose();mesh.material.dispose();
     }
   }
