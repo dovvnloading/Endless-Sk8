@@ -75,6 +75,7 @@ class Batch {
     this.solid = [];
     this.flat = [];
     this.streetLights = [];
+    this.landscapeSites = [];
   }
   box(x, y, z, w, h, d, tone, options = {}) {
     const geo = boxTemplate.clone();
@@ -128,6 +129,7 @@ class Batch {
     const group = new THREE.Group();
     group.position.set(0, groundHeight(this.origin), this.origin);
     group.userData.streetLights = this.streetLights;
+    group.userData.landscapeSites = this.landscapeSites;
     for (const [parts, mat, casts] of [[this.solid, material, true], [this.flat, flatMaterial, false]]) {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts, false);
@@ -959,6 +961,7 @@ function sceneryVariant(index,lot,side,salt,count) {
 }
 
 function landscape(b,x,z,r,zone,variant) {
+  b.landscapeSites.push({zone,variant});
   const dimensions={park:[8.2,8.7],garden:[7.6,8.3],coast:[3.8,5.7],inland:[10.6,8.5]};
   const [w,d]=dimensions[zone], oldZ=b.levelZ;
   const stone='#d5c8ad', dark='#536b73', wood='#bb966c', cream='#ede2c9';
@@ -1182,10 +1185,11 @@ export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1
   let surfaceHeight = 0.07;
   switch (kind) {
     case 'building': building(b,side*15,18,r,side,variant); break;
+    case 'boundary': lotBoundary(b,side*19.2,18,variant); break;
     case 'park': landscape(b,side*14.5,18,r,'park',variant); break;
     case 'garden': landscape(b,side*26.2,18,r,'garden',variant); break;
-    case 'coast': landscape(b,39.0,18,r,'coast',variant); break;
-    case 'inland': landscape(b,-49,18,r,'inland',variant); break;
+    case 'coast': surfaceHeight=.195; landscape(b,39.0,18,r,'coast',variant); break;
+    case 'inland': surfaceHeight=.11; landscape(b,-49,18,r,'inland',variant); break;
     case 'palm': surfaceHeight=0.195; palm(b,40.3,18,r,0.95); break;
     case 'bench': surfaceHeight=0.195; bench(b,38.2,18,0,surfaceHeight); break;
     case 'bicycle': bicycle(b,side*10.2,18,side,surfaceHeight); break;
