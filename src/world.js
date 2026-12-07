@@ -360,7 +360,284 @@ function airConditioner(b, x, y, z) {
   b.box(x, y + 0.63, z, 0.75, 0.08, 0.57, '#899e9b');
   for (let k = 0; k < 4; k++) b.box(x - 0.33 + k * 0.22, y + 0.68, z, 0.08, 0.045, 0.47, '#becbc0');
 }
+// District-specific styles coexist with the original cottage/cafe variants.
+const ARCHITECTURE_DISTRICTS = [[12,14,16,18,17,20],[13,18,14,19,17,15],[15,21,19,17,13,12],[20,12,21,16,19,13]];
+
+function architectureVariant(index,lot,side,rear,variation) {
+  // Keep familiar cottages and cafes as anchors among the new silhouettes.
+  if ((!rear && (variation===0 || variation===6)) || (rear && variation%4===0)) return rear?variation+5:variation;
+  const district=((Math.floor(index/2)+(side<0?1:0))%4+4)%4;
+  const choices=ARCHITECTURE_DISTRICTS[district];
+  return choices[((index*3+lot+(rear?3:0)+(side>0?1:0))%choices.length+choices.length)%choices.length];
+}
+
+function signatureBuilding(b,x,z,r,side,variant) {
+  // Positive local U faces the road. All architecture stands on one level
+  // datum, on the same sloped pad and within the existing 11.7m lot pitch.
+  const w=between(r,5.85,6.65), d=between(r,6.7,7.8);
+  const floor=.29, front=x-side*w/2, oldZ=b.levelZ;
+  const cream='#e9dfc8', stone='#c7bba5', dark='#536b73', glass='#658d98';
+  const [wall,accent,trim]=pick(r,[
+    ['#e4c3a1','#a76650','#f1dfc3'],['#c7d1c0','#628a83','#eee6d5'],
+    ['#e0b6aa','#a26858','#f3dfc4'],['#d9d3bf','#687d87','#f1e6d2'],
+    ['#c2ccd2','#71849a','#eae1ce']
+  ]);
+  const box=(u,y,v,ww,hh,dd,tone,surface='plaster')=>b.box(x-side*u,y,z+v,ww,hh,dd,tone,{surface});
+  const slab=(u,v,ww,dd,top,thick,tone=cream,surface='concrete')=>box(u,top-thick/2,v,ww,thick,dd,tone,surface);
+  const mass=(u,v,ww,dd,bottom,height,tone=wall,surface='plaster')=>box(u,bottom+height/2,v,ww,height,dd,tone,surface);
+  // Every panel embeds slightly into its wall. Thin details remain attached.
+  function panel(face,plane,along,y,width,height,tone,surface='paint',thickness=.14){
+    const p=thickness*.43;
+    if(face==='front')box(plane+p,y,along,thickness,height,width,tone,surface);
+    else box(along,y,plane+(face==='end+'?p:-p),width,height,thickness,tone,surface);
+  }
+  function window(face,plane,along,y,width,height,frame=trim,mullion=true){
+    panel(face,plane,along,y,width+.15,height+.16,frame,'paint',.12);
+    panel(face,plane,along,y,width,height,glass,'window',.19);
+    if(mullion)panel(face,plane,along,y,.045,height,frame,'paint',.24);
+    panel(face,plane,along,y-height/2-.045,width+.20,.09,frame,'concrete',.26);
+  }
+  function facade(u,v,ww,dd,bottom,height,{rows=2,bays=3,frame=trim,ribbon=false,ends=true}={}){
+    const rise=height/rows, gap=dd/bays, ph=Math.min(rise*.57,ribbon?1.05:1.65), pw=Math.min(gap*.69,ribbon?gap*.87:1.5);
+    for(let row=0;row<rows;row++){
+      const y=bottom+rise*(row+.54);
+      for(let bay=0;bay<bays;bay++){
+        if(row===0&&bay===Math.floor(bays/2))continue;
+        window('front',u+ww/2,v+(bay-(bays-1)/2)*gap,y,pw,ph,frame,!ribbon);
+      }
+      if(ends)for(const dir of [-1,1]){
+        const n=ww>4?2:1;
+        for(let j=0;j<n;j++)window(dir>0?'end+':'end-',v+dir*dd/2,u+(j-(n-1)/2)*ww*.39,y,Math.min(ww/(n+1)*.74,1.4),ph,frame,false);
+      }
+    }
+  }
+  function door(plane,v,bottom=floor,width=1,tone=accent){
+    panel('front',plane,v,bottom+1.05,width+.19,2.18,trim,'concrete',.13);
+    panel('front',plane,v,bottom+1.05,width,2.04,tone,'paint',.19);
+    panel('front',plane,v,bottom+1.48,width*.74,.84,'#739b9e','window',.24);
+    panel('front',plane,v+width*.30,bottom+.96,.07,.12,'#d9b477','metal',.27);
+    box(plane+.28,bottom+.035,v,.62,.12,width+.36,stone,'concrete');
+  }
+  function parapet(u,v,ww,dd,top,tone=trim){
+    slab(u,v,ww+.24,dd+.24,top+.17,.20,tone);
+    for(const dir of [-1,1]){
+      box(u+dir*ww/2,top+.32,v,.14,.38,dd+.12,tone,'concrete');
+      box(u,top+.32,v+dir*dd/2,ww,.38,.14,tone,'concrete');
+    }
+  }
+  function roof(u,v,ww,dd,top,tone=accent,axis='v',rise=1.15){
+    // A broad terracotta/slate profile reads from the overhead camera without
+    // the hundreds of individual tile boxes used by the original cottages.
+    const tiers=5, step=rise/tiers;
+    for(let i=0;i<tiers;i++){
+      const rw=axis==='v'?ww+.38-i*ww/tiers:ww+.38;
+      const rd=axis==='v'?dd+.38:dd+.38-i*dd/tiers;
+      slab(u,v,rw,rd,top+(i+1)*step,step+.025,tone,'terracotta');
+      for(const dir of [-1,1]){
+        if(axis==='v')box(u+dir*(rw/2-.05),top+(i+1)*step-.035,v,.10,.10,rd+.02,i%2?stone:tone,'terracotta');
+        else box(u,top+(i+1)*step-.035,v+dir*(rd/2-.05),rw+.02,.10,.10,i%2?stone:tone,'terracotta');
+      }
+    }
+    slab(u,v,axis==='v'?ww/tiers+.43:ww+.43,axis==='v'?dd+.43:dd/tiers+.43,top+rise+.10,.14,tone,'terracotta');
+  }
+  function balcony(plane,v,y,width,reach=.66){
+    box(plane+reach*.45,y,v,reach,.16,width,cream,'concrete');
+    const outer=plane+reach*.88;
+    box(outer,y+.44,v,.09,.76,width-.05,'#78928d','glass');
+    box(outer,y+.82,v,.13,.12,width+.06,dark,'metal');
+    for(const dir of [-1,1]){
+      box(plane+reach*.45,y+.43,v+dir*(width/2-.065),reach,.72,.08,dark,'metal');
+      box(outer,y+.43,v+dir*(width/2-.065),.13,.80,.13,dark,'metal');
+    }
+  }
+  function vent(u,v,top){
+    box(u,top+.22,v,.82,.44,.68,'#9ba5a0','metal');
+    box(u,top+.47,v,.88,.12,.74,dark,'metal');
+    for(let i=0;i<3;i++)box(u-.25+i*.25,top+.54,v,.06,.03,.53,'#bbc4b8','metal');
+  }
+  function band(u,v,ww,dd,y,tone=trim){slab(u,v,ww+.12,dd+.12,y+.08,.15,tone);}
+  b.box(x,.10,z,w+1.5,.2,d+1.3,'#c9c5ac',{slope:true,flat:true,surface:'concrete'});
+  b.levelZ=z;
+  const bottom=-ROAD_GRADE*(d+.12)/2-.12;
+  box(0,(floor+.25+bottom)/2,0,w+.12,floor+.25-bottom,d+.12,stone,'concrete');
+  let h;
+  switch(variant){
+    case 12:{ // Coastal modernist: recessed upper floor, long sea-view terrace.
+      h=5.45;
+      const top=floor+2.65, uw=w*.69, ud=d*.82, u=-w*.13;
+      mass(0,0,w,d,floor,2.65,'#e7e0d2','concrete');
+      facade(0,0,w,d,floor,2.65,{rows:1,ribbon:true,frame:dark});
+      door(w/2,0,floor,1.2,dark);
+      slab(0,0,w+.28,d+.26,top+.16,.20,'#e8e1d3');
+      mass(u,.12,uw,ud,top,h-2.65,wall);
+      facade(u,.12,uw,ud,top,h-2.65,{rows:1,ribbon:true,frame:dark});
+      window('front',u+uw/2,.12,top+1.5,1.45,1.65,dark,false);
+      balcony(u+uw/2,.12,top+.19,ud*.79,.78);
+      parapet(u,.12,uw,ud,floor+h);
+      vent(u-.6,-ud*.22,floor+h+.17);
+      break;
+    }
+    case 13:{ // Art Deco: vertical pilasters and stepped crown.
+      h=7.35;
+      mass(0,0,w,d,floor,h-.75,wall);
+      facade(0,0,w,d,floor,h-.75,{rows:3,frame:cream});
+      for(let i=0;i<4;i++)panel('front',w/2,(i-1.5)*d*.235,floor+(h-.75)/2,.14,h-.75,cream,'concrete',.28);
+      band(0,0,w,d,floor+2.35,accent);band(0,0,w,d,floor+h-.75,cream);
+      mass(0,0,w*.81,d*.76,floor+h-.75,.75,accent,'concrete');
+      slab(0,0,w*.85,d*.80,floor+h+.16,.18,cream);
+      mass(0,0,w*.60,d*.43,floor+h+.10,.58,wall);
+      slab(0,0,w*.66,d*.49,floor+h+.81,.15,cream);
+      door(w/2,0,floor,1.22,accent);
+      break;
+    }
+    case 14:{ // Paired townhouses with contrasting roof axes and heights.
+      const half=d*.49,gap=d*.50;h=5.2;
+      for(const dir of [-1,1]){
+        const v=dir*gap/2,height=dir<0?3.15:h,ww=dir<0?w*.90:w,u=(w-ww)*.1;
+        mass(u,v,ww,half,floor,height,dir<0?accent:wall);
+        facade(u,v,ww,half,floor,height,{rows:dir<0?1:2,bays:2,frame:cream});
+        door(u+ww/2,v+half*.25,floor,.78,dark);
+        band(u,v,ww,half,floor+height-.08,cream);
+        roof(u,v,ww,half,floor+height,dir<0?'#7a8c90':'#b97458',dir<0?'u':'v',dir<0?1.05:1.28);
+      }
+      break;
+    }
+    case 15:{ // Brick loft: rhythm of masonry bands and twin monitor roofs.
+      h=5.55;
+      const brick=pick(r,['#ac7965','#b88d72','#bd9381','#9e7367']);
+      mass(0,0,w,d,floor,h,brick,'terracotta');
+      facade(0,0,w,d,floor,h,{rows:2,frame:dark});
+      for(let row=1;row<=5;row++)band(0,0,w,d,floor+row*h/6,'#d1b19a');
+      for(const dir of [-1,1]){
+        panel('front',w/2,dir*d*.46,floor+h/2,.24,h,cream,'concrete',.19);
+        const v=dir*d*.25;
+        slab(0,v,w+.25,d*.51,floor+h+.16,.19,dark);
+        for(let i=0;i<4;i++){
+          const width=w*(1-i*.16);
+          slab(-w*.5+width*.5,v,width,d*.48,floor+h+.34+i*.20,.22,'#7a8582','metal');
+        }
+        panel('front',w*.02,v,floor+h+.77,d*.37,.50,glass,'window',.19);
+      }
+      door(w/2,0,floor,1.42,dark);
+      break;
+    }
+    case 16:{ // Asymmetric garden villa: cross roof and columned porch.
+      h=4.75;
+      const wingD=d*.43,wingV=d*.285;
+      mass(-w*.04,-d*.08,w*.92,d*.78,floor,h,wall);
+      facade(-w*.04,-d*.08,w*.92,d*.78,floor,h,{frame:cream,ends:false});
+      roof(-w*.04,-d*.08,w*.92,d*.78,floor+h,'#b77759','v',1.20);
+      mass(w*.05,wingV,w*.90,wingD,floor,2.65,accent);
+      facade(w*.05,wingV,w*.90,wingD,floor,2.65,{rows:1,bays:2,frame:cream});
+      door(w/2,wingV+wingD*.25,floor,.82,dark);
+      roof(w*.05,wingV,w*.90,wingD,floor+2.65,'#9b6d55','u',.86);
+      const v=-d*.29,plane=w*.42,py=floor+2.40;
+      box(plane+.33,py,v,.82,.18,1.7,trim,'wood');
+      for(const dir of [-1,1])box(plane+.66,(floor+py)/2,v+dir*.73,.14,py-floor,.14,trim,'wood');
+      door(plane,v,floor,.82,accent);
+      break;
+    }
+    case 17:{ // Corner cafe: picture windows, canopy and rooftop office.
+      h=3.0;
+      mass(0,0,w,d,floor,h,wall);
+      for(const dir of [-1,1]){
+        window('front',w/2,dir*d*.28,floor+1.35,d*.30,1.7,dark);
+        window(dir>0?'end+':'end-',dir*d/2,0,floor+1.36,w*.64,1.67,dark);
+      }
+      door(w/2,0,floor,1.1,dark);
+      for(let i=0;i<9;i++){
+        const v=(i-4)*d*.091,width=d*.091,tone=i%2?cream:accent;
+        box(w/2+.46,floor+2.55,v,.98,.14,width,tone,'fabric');
+        box(w/2+.92,floor+2.45,v,.13,.22,width,tone,'fabric');
+      }
+      panel('front',w/2,0,floor+2.82,d*.71,.30,dark,'paint',.17);
+      for(let i=0;i<5;i++)panel('front',w/2,(i-2)*d*.10,floor+2.82,d*.055,.14,cream,'paint',.22);
+      parapet(0,0,w,d,floor+h,cream);
+      mass(-w*.17,-d*.18,w*.48,d*.42,floor+h+.17,1.8,accent);
+      window('front',w*.07,-d*.18,floor+h+1.08,1.25,.9,cream,false);
+      parapet(-w*.17,-d*.18,w*.48,d*.42,floor+h+1.97,cream);
+      vent(-w*.20,d*.26,floor+h+.17);
+      h+=2;break;
+    }
+    case 18:{ // Mediterranean arcade: masonry surrounds, shutters and balcony.
+      h=5.5;
+      mass(0,0,w,d,floor,h,'#e7cfad');
+      for(let i=0;i<3;i++){
+        const v=(i-1)*d/3;
+        window('front',w/2,v,floor+4.05,1.05,1.45,cream);
+        for(const dir of [-1,1])panel('front',w/2,v+dir*.70,floor+4.05,.29,1.45,accent,'wood',.20);
+        if(i!==1)window('front',w/2,v,floor+1.28,1.37,1.64,dark,false);
+        for(const dir of [-1,1]){
+          panel('front',w/2,v+dir*.77,floor+1.20,.20,2.4,stone,'concrete',.34);
+          panel('front',w/2,v+dir*.57,floor+2.36,.37,.25,stone,'concrete',.34);
+        }
+        panel('front',w/2,v,floor+2.55,.80,.20,stone,'concrete',.34);
+      }
+      door(w/2,0,floor,1.1,dark);
+      for(const dir of [-1,1])for(let row=0;row<2;row++)window(dir>0?'end+':'end-',dir*d/2,0,floor+1.35+row*2.65,1.4,1.6,cream);
+      balcony(w/2,0,floor+2.86,d*.72,.68);
+      band(0,0,w,d,floor+h-.13,cream);
+      roof(0,0,w,d,floor+h,'#b77456','v',1.05);
+      break;
+    }
+    case 19:{ // Bay-window townhouse: projecting bays and roof cornice.
+      h=7.1;
+      mass(-.12,0,w-.24,d,floor,h,wall);
+      facade(-.12,0,w-.24,d,floor,h,{rows:3,frame:cream});
+      const plane=w/2-.24;
+      for(const dir of [-1,1]){
+        const v=dir*d*.27,reach=.40,width=d*.22;
+        mass(plane+.02,v,reach,width,floor+.30,h-.56,accent);
+        for(let row=0;row<3;row++)window('front',plane+.22,v,floor+1.18+row*2.32,width*.72,1.48,cream);
+        slab(plane+.02,v,reach+.16,width+.18,floor+h-.14,.22,cream);
+      }
+      door(plane,0,floor,1,dark);
+      for(let i=1;i<3;i++)band(-.12,0,w-.24,d,floor+i*2.37,cream);
+      parapet(-.12,0,w-.24,d,floor+h);
+      vent(-w*.23,d*.22,floor+h+.17);
+      break;
+    }
+    case 20:{ // Boutique hotel: stepped penthouse and continuous balcony.
+      h=8.65;
+      const base=5.65,top=floor+base,uw=w*.78,ud=d*.86,u=-w*.10;
+      mass(0,0,w,d,floor,base,'#d6d3c4','concrete');
+      facade(0,0,w,d,floor,base,{ribbon:true,frame:dark});
+      door(w/2,0,floor,1.35,dark);
+      balcony(w/2,0,floor+2.9,d*.78,.65);
+      slab(0,0,w+.25,d+.22,top+.12,.20,cream);
+      mass(u,0,uw,ud,top,h-base,wall);
+      facade(u,0,uw,ud,top,h-base,{rows:1,ribbon:true,frame:dark});
+      window('front',u+uw/2,0,top+1.5,1.55,1.7,dark,false);
+      balcony(u+uw/2,0,top+.14,ud*.78,.66);
+      parapet(u,0,uw,ud,floor+h);
+      mass(u-.34,0,uw*.43,ud*.42,floor+h+.14,.82,accent);
+      slab(u-.34,0,uw*.48,ud*.47,floor+h+1.05,.18,cream);
+      break;
+    }
+    default:{ // Civic gallery: sunshade fins, clerestory and offset wing.
+      h=5.85;
+      const mainD=d*.70,v=-d*.15,wingD=d*.30,wingV=d*.35;
+      mass(-.08,v,w-.16,mainD,floor,h,wall);
+      facade(-.08,v,w-.16,mainD,floor,h,{frame:dark,ribbon:true});
+      mass(0,wingV,w,wingD,floor,3.1,accent);
+      window('front',w/2,wingV,floor+1.68,wingD*.80,1.85,dark,false);
+      parapet(0,wingV,w,wingD,floor+3.1,cream);
+      const plane=w/2-.16;
+      door(plane,v,floor,1.3,dark);
+      panel('front',plane,v,floor+h-.65,mainD*.88,.64,glass,'window',.19);
+      for(let i=0;i<6;i++)panel('front',plane,v+(i-2.5)*mainD*.17,floor+4.23,.095,2.78,accent,'wood',.40);
+      slab(-.08,v,w+.12,mainD+.22,floor+h+.2,.24,cream);
+      mass(-.5,v,w*.55,mainD*.78,floor+h+.18,.68,dark,'concrete');
+      slab(-.5,v,w*.60,mainD*.82,floor+h+1.0,.18,cream);
+      break;
+    }
+  }
+  b.levelZ=oldZ;
+  return {w,d,h,front};
+}
+
 function building(b, x, z, r, side, variant = 0) {
+  if (variant >= 12) return signatureBuilding(b, x, z, r, side, 12 + (variant - 12) % 10);
   const w = between(r, 5.3, 7.6), d = between(r, 6.3, 8.4);
   const floors = r() < 0.72 ? 2 : 1;
   const h = floors === 2 ? between(r, 4.5, 5.7) : between(r, 2.7, 3.4);
@@ -604,7 +881,7 @@ function makeBlock(index, material, flatMaterial) {
         table(b, side * 17, z + 2.5, r, true, 0.17);
         for (let i = 0; i < 12; i++) flower(b, side * between(r, 10.2, 18.4), z + between(r, -4, 4), r, 0.17);
       } else {
-        const house = building(b, x, z, r, side, variation);
+        const house = building(b, x, z, r, side, architectureVariant(index, k, side, false, variation));
         if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side, 10.2 >= Math.abs(house.front) - 0.95 ? 0.21 : 0.07);
         if (variation === 0 || variation === 6) marketStall(b, side * 11.1, z + 5.35, r, side);
         if (variation % 3 === 0) table(b, side * 20.7, z + 0.6, r, true);
@@ -630,7 +907,7 @@ function makeBlock(index, material, flatMaterial) {
         }
         fence(b, rearX, z - 4.8, 8, true);
       } else {
-        building(b, rearX, z, r, side, variation + 5);
+        building(b, rearX, z, r, side, architectureVariant(index, k, side, true, variation));
       }
       tree(b, side * 21.4, z + 4.7, r, between(r, 0.8, 1.02), variation === 7);
       shrub(b, side * 20.7, z - 3.5, r, 0.65);
