@@ -1299,7 +1299,7 @@ function shoreFeature(b,z,r,variant){
       for(const v of [-.64,.64])put(47.55,deck+2.05,v,.10,.72,.59,'#638c98','window');
       put(46.5,deck+2.05,1.12,1.30,.72,.11,'#638c98','window');
       slab(46.5,0,2.55,2.68,deck+2.78,.21,accent,'paint');
-      for(let i=0;i<5;i++)put(45.38-i*.17,deck+.16+i*.16,0,.30,.19,.65,wood,'wood');
+      for(let i=0;i<6;i++)put(44.45+i*.18,deck+.095+i*.18,0,.34,.21,.65,wood,'wood');
       put(48.11,deck+.36,0,.16,.72,1.05,'#d98b69','paint');
       put(48.21,deck+.49,0,.05,.10,.90,trim,'paint');
       break;
@@ -1334,7 +1334,7 @@ function neighborhoodProp(b,x,z,r,variant){
   const oldZ=b.levelZ;b.levelZ=z;
   const floor=.07, wood='#ba9974', iron='#536b73', cream='#e9dfc8';
   const accent=pick(r,['#d38e79','#8aa99a','#cfac68','#8e9db3']);
-  const box=(u,y,v,w,h,d,t,s='paint')=>b.box(x+u,floor+y,z+v,w,h,d,t,{surface:s});
+  const box=(u,y,v,w,h,d,t,s='paint')=>b.box(x+Math.sign(x)*u,floor+y,z+v,w,h,d,t,{surface:s});
   switch(variant){
     case 0: // Newspaper and magazine cabinet
       box(0,.58,0,.67,1.16,.90,accent);
