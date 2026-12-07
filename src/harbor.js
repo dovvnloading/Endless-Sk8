@@ -26,11 +26,21 @@ export class HarborTraffic {
   }
   reset(){
     this.elapsed=0;
+    this.chop=0;
     this.update(0,0,false);
   }
-  update(dt,riderZ,motion=true){
+  update(dt,riderZ,motion=true,weather={}){
     if(!Number.isFinite(riderZ))return;
-    if(motion&&Number.isFinite(dt)&&dt>0)this.elapsed+=Math.min(dt,.25);
+    if(motion&&Number.isFinite(dt)&&dt>0){
+      const step=Math.min(dt,.25);
+      this.elapsed+=step;
+      // Ease into rougher water with the same wind and rain used on land.
+      // Clamp to keep the boat hulls and wakes within their lane envelopes.
+      const wind=Number.isFinite(weather.wind)?weather.wind:.35;
+      const rain=Number.isFinite(weather.rain)?weather.rain:0;
+      const target=Math.max(0,Math.min(1,(wind-.35)*.75+rain*.25));
+      this.chop+=(target-this.chop)*(1-Math.exp(-step*.85));
+    }
     const t=this.elapsed,[behind,ahead]=HARBOR_BOUNDS,span=ahead-behind;
     for(let i=0;i<this.craft.length;i++){
       const root=this.craft[i],route=HARBOR_ROUTES[i],phase=i*1.67;
@@ -40,10 +50,16 @@ export class HarborTraffic {
       root.position.set(x,groundHeight(z)+HARBOR_WATER_HEIGHT,z);
       root.rotation.set(ROAD_ANGLE,yaw,0);
       const boat=root.userData.craft;
-      boat.position.y=.025*Math.sin(t*1.3+phase);
-      boat.rotation.z=.018*Math.sin(t*1.1+phase);
-      boat.rotation.x=.013*Math.cos(t*.85+phase);
-      root.userData.wake.visible=motion;
+      const lightCraft=i===0||i===3||i===4?1:.72;
+      boat.position.y=(.025+this.chop*.018*lightCraft)*Math.sin(t*1.3+phase);
+      boat.rotation.z=(.018+this.chop*.009*lightCraft)*Math.sin(t*1.1+phase);
+      boat.rotation.x=(.013+this.chop*.007*lightCraft)*Math.cos(t*.85+phase);
+      const wake=root.userData.wake;
+      wake.visible=motion;
+      // Breathe the foam inside the original footprint instead of spawning
+      // new particles or growing its width beyond the shipping lane.
+      const pulse=.5+.5*Math.sin(t*1.2+i*1.7);
+      wake.scale.set(.84+.12*pulse+.04*this.chop,1,.82+.13*pulse+.05*this.chop);
     }
   }
 }
