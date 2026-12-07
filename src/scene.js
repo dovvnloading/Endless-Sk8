@@ -1,3 +1,4 @@
+import { carYaw } from './collision.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -257,7 +258,7 @@ export class SkateScene {
       if(obj.type==='coin'){
         mesh.position.y+=obj.y??.85;mesh.position.y+=this.settings.motion?Math.sin(this.time*3.4+obj.id*.42)*.13:0;
         mesh.rotation.y=(this.settings.motion?this.time*.7:0)+obj.id;
-      }else {mesh.rotation.x=obj.type==='ramp'?0:ROAD_ANGLE;mesh.rotation.y=obj.type==='car'&&obj.direction<0?Math.PI:0;}
+      }else {mesh.rotation.x=obj.type==='ramp'?0:ROAD_ANGLE;mesh.rotation.y=obj.type==='car'?carYaw(obj):0;}
     }
     for(const [id,mesh] of this.objects){if(!active.has(id)){this.scene.remove(mesh);this.objects.delete(id);}}
     if(moving&&state.grounded&&this.settings.motion){
@@ -289,7 +290,7 @@ export class SkateScene {
     }
     this.weather.update(animdt,atmosphere,state.z,{motion:this.settings.motion,quality:this.settings.quality,
       active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
-    this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
+    this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality,moving?animdt:0);
     poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
     this.harbor.update(animdt,state.z,this.settings.motion!==false,atmosphere);
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
