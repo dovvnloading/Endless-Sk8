@@ -353,7 +353,7 @@ function assertGroundedComponents(kind, options) {
 }
 
 test('building variants have no isolated elevated primitive assemblies', () => {
-  for(const seed of [42,431,8242026]) for(let variant=0;variant<12;variant++) for(const side of [-1,1]) {
+  for(const seed of [42,431,8242026]) for(let variant=0;variant<22;variant++) for(const side of [-1,1]) {
     assertGroundedComponents('building',{seed,variant,side});
   }
 });
@@ -362,4 +362,36 @@ test('scenery parts form grounded assemblies on either roadside', () => {
   for(const kind of ['palm','bench','bicycle','market','table','tree','planter','lamp','trash','hydrant']) {
     for(const side of [-1,1]) assertGroundedComponents(kind,{seed:42,variant:0,side});
   }
+});
+
+
+test('new architecture families have distinct silhouettes, stable geometry and safe footprints', () => {
+  const signatures = new Set();
+  const heights = [];
+  for (let variant = 12; variant < 22; variant++) {
+    const {parts} = createCityGeometrySample('building', {seed:42, variant, side:1});
+    const repeat = createCityGeometrySample('building', {seed:42, variant, side:1});
+    try {
+      assert.ok(parts.length <= 120, `building ${variant} exceeds its primitive budget`);
+      assert.equal(parts.length, repeat.parts.length);
+      const bounds = new THREE.Box3();
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        part.computeBoundingBox();
+        bounds.union(part.boundingBox);
+        assert.deepEqual(part.attributes.position.array, repeat.parts[i].attributes.position.array);
+        assert.ok(part.attributes.position.array.every(Number.isFinite));
+        assert.ok(part.attributes.surface.array.every(Number.isFinite));
+      }
+      const roofHeight = bounds.max.y - groundHeight(18);
+      heights.push(roofHeight);
+      signatures.add(`${parts.length}:${roofHeight.toFixed(2)}`);
+      assert.ok(bounds.min.x > 9.25 && bounds.max.x < 19.4, `building ${variant} crosses its lot`);
+      assert.ok(bounds.min.z > 12.5 && bounds.max.z < 23.5, `building ${variant} crosses its lot`);
+    } finally {
+      for (const part of [...parts, ...repeat.parts]) part.dispose();
+    }
+  }
+  assert.equal(signatures.size, 10, 'all ten building families must have distinct silhouettes');
+  assert.ok(Math.max(...heights) - Math.min(...heights) > 4, 'skyline needs low and tall buildings');
 });
