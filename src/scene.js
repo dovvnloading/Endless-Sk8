@@ -16,6 +16,7 @@ import { WeatherEffects } from './weather.js';
 import { NeighborhoodLife } from './neighborhood.js';
 import { NightLights } from './night-lights.js';
 import { BirdFlight } from './bird-flight.js';
+import { HarborTraffic } from './harbor.js';
 import { createBirds, poseBirds } from './birds.js';
 
 const DEFAULT_ATMOSPHERE = new EnvironmentController({timeOfDay:'day',weather:'clear',season:'summer'}).state;
@@ -83,7 +84,8 @@ export class SkateScene {
     base.receiveShadow = true;
     this.scene.add(base);
     this.base = base;
-    this.world = new CityWorld(this.scene);
+    this.world = new CityWorld(this.scene,{layoutCycles:2});
+    this.harbor = new HarborTraffic(this.scene);
     this.weather=new WeatherEffects(this.scene);
     this.nightLights=new NightLights(this.scene);
     this.neighborhood=new NeighborhoodLife();
@@ -197,7 +199,7 @@ export class SkateScene {
 
   reset() {
     this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
-    this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();
+    this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();this.harbor.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
     for(const particle of this.particles.particles){particle.age=particle.life;}
@@ -289,6 +291,7 @@ export class SkateScene {
       active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
     this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
     poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
+    this.harbor.update(animdt,state.z,this.settings.motion!==false);
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
     const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
     const z=this.cameraZ+12;
