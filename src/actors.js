@@ -617,17 +617,28 @@ export function createCoin() {
 }
 
 /** Little sidewalk neighbors. Their feet are at Y=0 and they face +Z. */
+export const PEDESTRIAN_STYLES = 10;
 export function createPedestrian(variant = 0) {
-  const index = Math.abs(Math.trunc(variant)) % 4;
+  const index = Math.abs(Math.trunc(variant)) % PEDESTRIAN_STYLES;
   const palettes = [
     { shirt: '#de7e67', trousers: '#466779', skin: '#edbc91', hair: '#60483d', accent: '#edc767' },
     { shirt: '#6ea9ba', trousers: '#526e65', skin: '#f1ceaa', hair: '#ad734e', accent: '#f6df9e' },
     { shirt: '#b397c6', trousers: '#437b80', skin: '#a97454', hair: '#3d3934', accent: '#e6c496' },
     { shirt: '#e6bd60', trousers: '#688b78', skin: '#dca47c', hair: '#ddd7c6', accent: '#c97e76' },
+    { shirt: '#78988a', trousers: '#c6a67b', skin: '#bf885f', hair: '#453b37', accent: '#b7c4ca' },
+    { shirt: '#d1aa70', trousers: '#586c86', skin: '#e9bc94', hair: '#885f46', accent: '#e6e0cb' },
+    { shirt: '#d9d6c3', trousers: '#567785', skin: '#855a45', hair: '#3d3634', accent: '#b87865' },
+    { shirt: '#85a4b2', trousers: '#646c65', skin: '#e1ae86', hair: '#79523e', accent: '#f1c879' },
+    { shirt: '#a9b08a', trousers: '#7a6961', skin: '#c18b6a', hair: '#584339', accent: '#51636a' },
+    { shirt: '#bd8994', trousers: '#627d77', skin: '#f1cfad', hair: '#a0785c', accent: '#e8cfa5' },
   ];
   const p = palettes[index];
   const root = new THREE.Group();
-  root.name = ['Neighbor with a backpack', 'Sun-hat stroller', 'Neighbor bringing home groceries', 'Garden walker'][index];
+  root.name = [
+    'Neighbor with a backpack','Sun-hat stroller','Neighbor bringing home groceries','Garden walker',
+    'Commuter with a shoulder bag','Morning runner','Striped-shirt sailor','Hooded walker',
+    'Neighborhood photographer','Neighbor in a knit cap'
+  ][index];
   const b = builder();
   for (const side of [-1, 1]) {
     const z = side * 0.045;
@@ -671,12 +682,53 @@ export function createPedestrian(variant = 0) {
     b.box(0.398, 0.502, -0.035, 0.025, 0.095, 0.11, '#bda180');
     b.surface('foliage').box(0.36, 0.495, -0.07, 0.1, 0.06, 0.1, '#77a477');
     b.box(0.41, 0.488, 0.01, 0.06, 0.1, 0.06, '#d8896c');
-  } else {
+  } else if (index === 3) {
     b.surface('fabric').box(0, 1.3, -0.04, 0.27, 0.09, 0.28, p.hair);
     b.surface('fabric').box(0, 0.83, 0.157, 0.3, 0.06, 0.025, p.accent);
     b.surface('fabric').box(0.11, 0.74, 0.166, 0.075, 0.17, 0.03, p.accent);
     for (const side of [-1, 1]) b.surface('glass', { roughness: 0.2 }).box(side * 0.075, 1.068, 0.192, 0.081, 0.074, 0.016, '#657c72');
     b.box(0, 1.075, 0.196, 0.07, 0.015, 0.013, '#657c72');
+  } else if (index === 4) {
+    // Structured cap, diagonal strap and compact messenger bag.
+    b.surface('fabric').box(0,1.285,-.015,.38,.10,.35,p.accent);
+    b.box(0,1.25,.192,.32,.045,.17,p.accent);
+    b.box(.19,.62,-.10,.21,.25,.24,'#a68a68');
+    b.box(.19,.73,.035,.22,.05,.045,'#d7bd8c');
+    b.box(0,.69,.15,.045,.36,.024,'#8e755f',0,0,.60);
+  } else if (index === 5) {
+    // Runner's visor, sleeved top and small sports bottle.
+    b.surface('fabric').box(0,1.25,0,.39,.065,.35,p.accent);
+    b.box(0,1.24,.205,.31,.035,.14,p.accent);
+    b.box(0,.76,.143,.30,.065,.025,'#ebd9b1');
+    b.box(0,.57,.143,.27,.045,.025,'#b8845a');
+    b.surface('paint').box(-.28,.48,-.01,.12,.22,.12,'#84a7ac');
+    b.box(-.28,.60,-.01,.09,.04,.09,'#e8d9b7');
+  } else if (index === 6) {
+    // Breton-style striped jersey and small coastal cap.
+    for(let i=0;i<4;i++)b.surface('fabric').box(0,.54+i*.08,.143,.38,.036,.022,'#71869a');
+    b.box(0,1.28,-.025,.40,.08,.36,'#69808d');
+    b.box(0,1.26,.19,.32,.035,.14,'#4e6875');
+    b.box(.13,.81,.16,.11,.065,.023,p.accent);
+  } else if (index === 7) {
+    // Lightweight hood, contrasting zip and cuffs.
+    b.surface('fabric').box(0,1.25,-.065,.41,.14,.29,p.shirt);
+    for(const side of [-1,1])b.box(side*.18,1.13,-.04,.072,.25,.32,p.shirt);
+    b.box(0,1.10,-.177,.40,.25,.08,p.shirt);
+    b.box(0,.67,.151,.027,.34,.023,p.accent);
+    for(const side of [-1,1])b.box(side*.25,.575,-.03,.12,.075,.16,p.accent);
+  } else if (index === 8) {
+    // Camera body, lens and two neck straps, all within the existing hull.
+    for(const side of [-1,1])b.surface('fabric').box(side*.09,.75,.153,.028,.22,.025,p.accent,0,0,-side*.2);
+    b.surface('paint').box(0,.62,.19,.23,.14,.11,p.accent);
+    b.surface('glass').box(0,.62,.258,.11,.105,.05,'#374e56');
+    b.surface('metal').box(-.075,.70,.19,.055,.035,.06,'#c7c5b6');
+  } else {
+    // Knit cap with pompom and contrasting patch pockets.
+    b.surface('fabric').box(0,1.285,-.012,.39,.10,.36,p.accent);
+    b.box(0,1.35,-.012,.30,.07,.28,p.accent);
+    b.box(0,1.407,-.012,.12,.075,.12,'#f3e1c5');
+    b.box(0,1.255,-.012,.40,.055,.37,'#b89e83');
+    for(const side of [-1,1])b.box(side*.10,.58,.145,.115,.12,.025,'#e2b1a6');
   }
   root.add(b.finish());
   root.userData.variant = index;
