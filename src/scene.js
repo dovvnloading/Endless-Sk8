@@ -108,13 +108,13 @@ export class SkateScene {
     this.templates.set('cone',cone);
     this.neighbors=[];
     for(let i=0;i<this.neighborhood.pedestrians.length;i++){
-      const neighbor=createPedestrian(i%4);
+      const neighbor=createPedestrian(i);
       this.scene.add(neighbor);this.neighbors.push(neighbor);
     }
     this.dog=createDog();this.scene.add(this.dog);
     this.parkedCars=[];
     for(let i=0;i<this.neighborhood.parkedCars.length;i++){
-      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6'][i%4],i%3);
+      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6','#7590a8','#e5d9b9','#a6b595','#b97565'][i%8],i%3);
       car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
     }
     this.birdFlight = new BirdFlight();
