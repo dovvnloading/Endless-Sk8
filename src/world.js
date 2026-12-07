@@ -259,7 +259,7 @@ function lamp(b, x, z, side, pennant = side > 0 ? '#dc987f' : '#afc0ad') {
 }
 function fence(b, x, z, length, alongX = false, tone = '#e8d7b8') {
   for (let p = -length / 2; p <= length / 2 + 0.02; p += 0.62) {
-    b.box(x + (alongX ? p : 0), 0.7, z + (alongX ? 0 : p), 0.13, 1.12, 0.14, tone);
+    b.box(x + (alongX ? p : 0), 0.63, z + (alongX ? 0 : p), 0.13, 1.26, 0.14, tone);
     b.box(x + (alongX ? p : 0), 1.29, z + (alongX ? 0 : p), 0.16, 0.12, 0.17, '#f2e3c8');
   }
   for (const y of [0.48, 0.98]) b.box(x, y, z, alongX ? length : 0.11, 0.12, alongX ? 0.11 : length, tone, {slope: true});
