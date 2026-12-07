@@ -84,7 +84,7 @@ export class SkateScene {
     base.receiveShadow = true;
     this.scene.add(base);
     this.base = base;
-    this.world = new CityWorld(this.scene,{layoutCycles:2});
+    this.world = new CityWorld(this.scene,{layoutCycles:2,mixDistricts:true});
     this.harbor = new HarborTraffic(this.scene);
     this.weather=new WeatherEffects(this.scene);
     this.nightLights=new NightLights(this.scene);
