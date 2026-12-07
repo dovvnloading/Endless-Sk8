@@ -244,7 +244,7 @@ function bench(b, x, z, rotation = 0, baseHeight = 0.07) {
   b.levelZ = previousLevelZ;
   b.levelY = previousLevelY;
 }
-function lamp(b, x, z, side) {
+function lamp(b, x, z, side, pennant = side > 0 ? '#dc987f' : '#afc0ad') {
   b.box(x, 0.31, z, 0.42, 0.35, 0.42, C.iron, {slope: true});
   b.box(x, 2.1, z, 0.14, 3.8, 0.14, C.iron);
   b.box(x - side * 0.55, 3.98, z, 1.1, 0.14, 0.14, C.iron);
@@ -252,7 +252,7 @@ function lamp(b, x, z, side) {
   b.box(x - side * 1.03, 4.0, z, 0.51, 0.1, 0.54, C.iron);
   b.streetLights.push({x: x - side * 1.03, y: 3.75 + groundHeight(z), z});
   // A little hanging pennant makes the neighbourhood feel inhabited.
-  b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
+  b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, pennant, {surface:'fabric'});
   b.box(x + side * 0.35, 3.32, z, 0.65, 0.08, 0.08, C.iron);
 }
 function fence(b, x, z, length, alongX = false, tone = '#e8d7b8') {
@@ -930,6 +930,29 @@ function building(b, x, z, r, side, variant = 0) {
   return {w, d, h, front};
 }
 
+function lotBoundary(b,x,z,variant){
+  // Four distinct garden edges with the same footprint as the old fence.
+  if(variant===0){fence(b,x,z,8.8,false);return;}
+  if(variant===1){
+    b.box(x,.34,z,.30,.66,8.65,'#d5c8af',{slope:true,surface:'concrete'});
+    b.box(x,.70,z,.43,.12,8.82,'#ede2c9',{slope:true,surface:'concrete'});
+    for(const dz of [-4.23,0,4.23]){
+      b.box(x,.59,z+dz,.50,1.25,.48,'#c4b6a0',{surface:'concrete'});
+      b.box(x,1.26,z+dz,.61,.13,.60,'#ede2c9',{surface:'concrete'});
+    }
+  }else if(variant===2){
+    b.box(x,.14,z,.40,.30,8.7,'#a09f82',{slope:true,surface:'concrete'});
+    for(let i=0;i<12;i++){
+      const height=.64+(i%3)*.08;
+      b.box(x,.26+height/2,z+(i-5.5)*.71,.59,height,.78,i%2?'#77986d':'#658961',{slope:true,surface:'foliage'});
+    }
+  }else{
+    for(let i=0;i<14;i++)b.box(x,.57,z+(i-6.5)*.63,.10,1.14,.085,'#536b73',{surface:'metal'});
+    for(const y of [.24,.99])b.box(x,y,z,.12,.075,8.65,'#536b73',{slope:true,surface:'metal'});
+    for(const dz of [-4.25,4.25])b.box(x,.62,z+dz,.29,1.24,.29,'#d6c9ae',{surface:'concrete'});
+  }
+}
+
 function sceneryVariant(index,lot,side,salt,count) {
   // Independent of other scenery RNG: edits to flowers cannot reshuffle parks.
   return ((index*5+lot*3+(side<0?2:0)+salt)%count+count)%count;
@@ -1247,31 +1270,40 @@ function makeBlock(index, material, flatMaterial) {
       const z = 6.7 + k * 11.7;
       const x = side * between(r, 14.2, 15.4);
       const variation = ((index * 3 + k + (side > 0 ? 2 : 0)) % 12 + 12) % 12;
-      if (variation === 5) {
+      // One public space per pooled block (plus the original pocket parks).
+      // Keep the architecture mix while making all six park layouts visible.
+      const phase=((index%4)+4)%4;
+      const extraPark=phase!==1 && side===(index%2===0?-1:1) && k===(index%2===0?1:2);
+      if (variation === 5 || extraPark) {
         const siteRandom = rng((index+7731)*9137+k*523+side*31);
-        landscape(b, side*14.5, z, siteRandom, 'park', sceneryVariant(index,k,side,1,6));
+        landscape(b, side*14.5, z, siteRandom, 'park', ((index+(variation===5&&side>0?2:0))%6+6)%6);
       } else {
         const house = building(b, x, z, r, side, architectureVariant(index, k, side, false, variation));
         if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side, 10.2 >= Math.abs(house.front) - 0.95 ? 0.21 : 0.07);
         if (variation === 0 || variation === 6) marketStall(b, side * 11.1, z + 5.35, r, side);
         if (variation % 3 === 0) table(b, side * 20.7, z + 0.6, r, true);
-        fence(b, side * 19.2, z, 8.8, false);
+        lotBoundary(b,side*19.2,z,sceneryVariant(index,k,side,3,4));
       }
       // Street tree in a tiled planter, deliberately beside rather than over the
       // racing line. Its canopy becomes a readable repeating rhythm overhead.
       const tz = z + 4.8;
       // Put fixtures on the outer edge, with a solid sloped planter base
       // and a trunk seated on its soil. Leave the curb-side walking path free.
-      b.box(side * STREET_TREE_X, 0.225, tz, 1.25, 0.37, 1.35, '#ddd2b3', {slope: true});
+      const planterTones=['#ddd2b3','#c5c7b2','#d7b79d','#c6c5be'];
+      b.box(side * STREET_TREE_X,0.225,tz,1.25,0.37,1.35,
+        planterTones[sceneryVariant(index,k,side,5,planterTones.length)],{slope:true,surface:'concrete'});
       b.box(side * STREET_TREE_X, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470', {slope: true});
       tree(b, side * STREET_TREE_X, tz, r, STREET_TREE_SCALE, variation === 6, 0.455);
-      if (k !== 1) lamp(b, side * STREET_FURNITURE_X, z - 2.6, side);
+      if (k !== 1) {
+        const banners=['#dc987f','#afc0ad','#d4af64','#a9a0bc','#789d86','#9bb0ba'];
+        lamp(b,side*STREET_FURNITURE_X,z-2.6,side,banners[sceneryVariant(index,k,side,4,banners.length)]);
+      }
       if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * STREET_FURNITURE_X, z - 3.0); }
       // A parallel second row of homes and cottage gardens.
       const rearX = side * between(r, 25.8, 26.8);
       if (variation === 2 || variation === 8) {
         const gardenRandom = rng((index+5911)*8747+k*821+side*37);
-        landscape(b,rearX,z,gardenRandom,'garden',sceneryVariant(index,k,side,2,4));
+        landscape(b,rearX,z,gardenRandom,'garden',((Math.floor(index/2)+(side>0?2:0))%4+4)%4);
       } else {
         building(b, rearX, z, r, side, architectureVariant(index, k, side, true, variation));
       }
