@@ -16,9 +16,10 @@ export const groundHeight = (z) => -z * ROAD_GRADE;
 
 export const SKATER_SCALE = 1.1;
 export const SKATER_WHEEL_BOTTOM = 0.01;
-export const SKATER_WHEEL_HALF_WIDTH = 0.36;
-export const SKATER_DECK_PIVOT = 0.22;
-export const SKATER_SHOE_DATUM = 0.30;
+export const SKATER_WHEEL_HALF_WIDTH = 0.24;
+export const SKATER_WHEEL_RADIUS = 0.075;
+export const SKATER_DECK_PIVOT = 0.17;
+export const SKATER_SHOE_DATUM = 0.23;
 
 // With Euler XYZ, the road pitch is applied after yaw and roll. The minimum
 // signed height of the wheel contact corners gives the exact support offset.
