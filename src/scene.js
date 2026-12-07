@@ -15,6 +15,8 @@ import { EnvironmentController } from './environment.js';
 import { WeatherEffects } from './weather.js';
 import { NeighborhoodLife } from './neighborhood.js';
 import { NightLights } from './night-lights.js';
+import { BirdFlight } from './bird-flight.js';
+import { createBirds, poseBirds } from './birds.js';
 
 const DEFAULT_ATMOSPHERE = new EnvironmentController({timeOfDay:'day',weather:'clear',season:'summer'}).state;
 
@@ -115,15 +117,8 @@ export class SkateScene {
       const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6'][i%4],i%3);
       car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
     }
-    this.birds = [];
-    const birdMaterial = createSurfaceMaterial('fabric', { color:'#fff1e0',roughness:.85 });
-    for(let i=0;i<6;i++) {
-      const bird=new THREE.Group();
-      const body=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.5),birdMaterial);bird.add(body);
-      const wings=[];
-      for(const side of [-1,1]){const pivot=new THREE.Group();const wing=new THREE.Mesh(new THREE.BoxGeometry(.66,.08,.27),birdMaterial);wing.position.x=side*.35;pivot.add(wing);wings.push(pivot);bird.add(pivot);}
-      bird.userData.wings=wings;bird.userData.phase=i*2.35;this.scene.add(bird);this.birds.push(bird);
-    }
+    this.birdFlight = new BirdFlight();
+    this.birds = createBirds(this.scene);
     const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});target.samples=Math.min(4,this.renderer.capabilities.maxSamples);
     this.composer = new EffectComposer(this.renderer,target);
     this.composer.addPass(new RenderPass(this.scene,this.camera));
@@ -202,7 +197,7 @@ export class SkateScene {
 
   reset() {
     this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
-    this.neighborhood.reset();this.weather.reset();
+    this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
     for(const particle of this.particles.particles){particle.age=particle.life;}
@@ -293,13 +288,7 @@ export class SkateScene {
     this.weather.update(animdt,atmosphere,state.z,{motion:this.settings.motion,quality:this.settings.quality,
       active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
     this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
-    for(let i=0;i<this.birds.length;i++){
-      const bird=this.birds[i],p=bird.userData.phase,t=this.settings.motion?this.time:0;
-      bird.position.set(28+Math.sin(t*.075+p)*26,groundHeight(state.z)+12+Math.sin(p)*2,state.z+Math.cos(t*.07+p)*52);
-      bird.rotation.y=t*.075+p;
-      bird.userData.wings[0].rotation.z=Math.sin(t*4.3+p)*.32;
-      bird.userData.wings[1].rotation.z=-Math.sin(t*4.3+p)*.32;
-    }
+    poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
     const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
     const z=this.cameraZ+12;
