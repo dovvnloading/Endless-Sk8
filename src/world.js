@@ -1259,8 +1259,8 @@ function shoreFeature(b,z,r,variant){
     put(x,-.39,v,.17,.12,.17,trim,'paint');
   }
   function access(){
-    platform(43.25,0,3.5,2.25,deck);
-    rail(43.25,0,3.5,2.25,deck);
+    platform(43.15,0,3.7,2.25,deck);
+    rail(43.15,0,3.7,2.25,deck);
   }
   switch(variant){
     case 0: // Fishing jetty with bench, end rail and ladder.
@@ -1347,7 +1347,7 @@ function neighborhoodProp(b,x,z,r,variant){
       box(0,1.18,0,.63,.59,.77,accent);
       box(0,1.49,0,.67,.08,.82,cream);
       box(-.33,1.23,0,.05,.08,.48,iron,'metal');
-      box(-.35,1.08,0,.06,.13,.29,cream);
+      box(-.33,1.08,0,.06,.13,.29,cream);
       break;
     case 2: // Drinking fountain
       box(0,.46,0,.42,.94,.40,cream,'concrete');
