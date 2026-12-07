@@ -824,7 +824,7 @@ export function createMarineCraft(variant=0){
   // on the water plane while the craft alone rolls and bobs.
   const wake=builder('water',{roughness:.31});
   for(let i=0;i<4;i++)for(const dir of [-1,1]){
-    const width=index===4?.06:.095,dx=(s.width*.76+i*.19)*(index===3?1.25:1);
+    const width=index===4?.06:.095,dx=s.width*.66+i*.105;
     wake.box(dir*dx,.016,-s.length-.38-i*.46,width,.014,.57,i%2?'#98c4bd':'#bdd6ca',0,-dir*.30);
   }
   const wakeMesh=wake.finish();wakeMesh.castShadow=false;wakeMesh.receiveShadow=false;
