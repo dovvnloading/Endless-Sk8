@@ -1137,14 +1137,14 @@ function landscape(b,x,z,r,zone,variant) {
       put(u+dx*(ww/2-.13),floor+1.32,v+dz*(dd/2-.13),.18,2.30,.18,cream,'wood');
     slab(u,v,ww+.38,dd+.38,top,.20,fabric,'terracotta');
     for(let i=1;i<=3;i++)slab(u,v,(ww+.38)*(1-i*.21),(dd+.38)*(1-i*.21),top+i*.19,.21,fabric,'terracotta');
-    put(u,top+.73,v,.18,.22,.18,cream,'metal');
+    put(u,top+.66,v,.18,.22,.18,cream,'metal');
     seat(u,v,Math.min(dd*.66,2.6),false);
   }
   function raisedBed(u,v,ww,dd,kind){
     slab(u,v,ww,dd,floor+.24,.26,wood,'wood');
     slab(u,v,ww-.12,dd-.12,floor+.30,.10,'#7d7059','ground');
-    for(let i=0;i<4;i++){
-      const p=v+(i-1.5)*dd*.21;
+    for(let i=0;i<3;i++){
+      const p=v+(i-1)*dd*.27;
       put(u,floor+.43,p,ww*.68,.28,dd*.19,kind===0?'#819b5f':'#527f58','foliage');
       put(u+(i%2?-.14:.14)*ww,floor+.58,p,ww*.23,.14,dd*.13,
         kind===0?'#b7c778':kind===1?'#dd9a73':'#d1b0c7',kind===1?'paint':'foliage');
@@ -1758,6 +1758,14 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
   return group;
 }
 
+export const DISTRICT_TOUR_MASKS=Object.freeze([
+  0,63,21,42,9,54,36,27,3,60,18,45,12,51,33,30,
+]);
+export function districtBankForTurn(turn,slot){
+  const n=((turn%DISTRICT_TOUR_MASKS.length)+DISTRICT_TOUR_MASKS.length)%DISTRICT_TOUR_MASKS.length;
+  return (DISTRICT_TOUR_MASKS[n]>>>slot)&1;
+}
+
 export class CityWorld {
   constructor(scene, options = {}) {
     this.scene = scene;
@@ -1771,6 +1779,7 @@ export class CityWorld {
     // attached to the fixed pool of groups; the other bank holds geometry.
     // The game opts into two banks; isolated fixtures use one by default.
     this.layoutCycles=options.layoutCycles===2?2:1;
+    this.mixDistricts=options.mixDistricts===true&&this.layoutCycles===2&&this.behind+this.ahead+1===6;
     this.layoutBanks=new Map();
     this.update(0);
   }
@@ -1795,7 +1804,8 @@ export class CityWorld {
         // restores the exact grade without accumulating offsets.
         const banks=this.layoutBanks.get(block);
         const turn=Math.floor((index-block.userData.originalBlockIndex)/poolSize);
-        const variant=((turn%this.layoutCycles)+this.layoutCycles)%this.layoutCycles;
+        const variant=this.mixDistricts?districtBankForTurn(turn,slot(index)):
+          ((turn%this.layoutCycles)+this.layoutCycles)%this.layoutCycles;
         if(block.userData.layoutVariant!==variant){
           const bank=banks[variant];
           block.children.forEach((mesh,i)=>{mesh.geometry=bank.geometries[i];});
