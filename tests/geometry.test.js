@@ -718,3 +718,56 @@ test('harbor weather increases chop smoothly and keeps every craft inside its of
     for(const root of harbor.craft)root.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
   }
 });
+
+
+test('park and harbor landmarks are grounded, distinct and stay in their reserved scenery strips',()=>{
+  for(const [kind,minX,maxX,minZ,maxZ] of [
+    ['landmark-inland',-57.55,-55.15,16.30,19.70],
+    ['landmark-coast',46.65,51.35,15.9,20.1],
+  ]){
+    const signatures=new Set();
+    for(let variant=0;variant<6;variant++){
+      assertGroundedComponents(kind,{seed:42,variant});
+      const {parts}=createCityGeometrySample(kind,{variant});
+      const again=createCityGeometrySample(kind,{variant});
+      try{
+        assert.ok(parts.length<90,kind+' primitive budget');
+        const heights=[];
+        for(let i=0;i<parts.length;i++){
+          const part=parts[i];part.computeBoundingBox();
+          const a=part.boundingBox;
+          assert.ok(a.min.x>=minX&&a.max.x<=maxX,kind+' X bounds');
+          assert.ok(a.min.z>=minZ&&a.max.z<=maxZ,kind+' Z bounds');
+          checkTriangles(part,kind);
+          assert.deepEqual(part.attributes.position.array,again.parts[i].attributes.position.array);
+          heights.push([a.min.y.toFixed(3),a.max.y.toFixed(3)]);
+        }
+        signatures.add(JSON.stringify(heights));
+      }finally{for(const part of [...parts,...again.parts])part.dispose();}
+    }
+    assert.equal(signatures.size,6,kind+' silhouettes');
+  }
+});
+
+test('district mosaic plaques have six distinct inscriptions and stay flush with their stone supports',()=>{
+  const signatures=new Set();
+  for(let variant=0;variant<6;variant++){
+    const {parts}=createCityGeometrySample('district-plaque',{variant});
+    try{
+      assert.ok(parts.length<75);
+      signatures.add(parts.slice(1).map(p=>Array.from(p.attributes.position.array).join(',')).join(';'));
+      for(const p of parts){
+        p.computeBoundingBox();
+        const a=p.boundingBox;
+        assert.ok(a.min.x>=-57.36&&a.max.x<=-55.34);
+        assert.ok(a.min.z>=16.30&&a.max.z<=19.70);
+        checkTriangles(p,'district plaque');
+        for(let i=0;i<p.attributes.position.count;i++){
+          const y=p.attributes.position.getY(i)-groundHeight(p.attributes.position.getZ(i));
+          assert.ok(y>=.089&&y<=.276,'plaque height');
+        }
+      }
+    }finally{parts.forEach(p=>p.dispose());}
+  }
+  assert.equal(signatures.size,6);
+});

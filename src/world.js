@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from './mesh.js';
 import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
-import { addWorldDetails } from './world-details.js';
+import { addWorldDetails, districtStyle } from './world-details.js';
+import { addDistrictLandmarks, buildInlandLandmark, buildCoastalLandmark, buildDistrictPlaque } from './world-landmarks.js';
 import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
@@ -1621,6 +1622,9 @@ export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1
   switch (kind) {
     case 'building': building(b,side*15,18,r,side,variant); break;
     case 'shore': surfaceHeight=.195; shoreFeature(b,18,r,variant); break;
+    case 'landmark-inland': surfaceHeight=.11; buildInlandLandmark(b,18,variant,districtStyle(variant)); break;
+    case 'landmark-coast': surfaceHeight=-.605; buildCoastalLandmark(b,18,variant,districtStyle(variant)); break;
+    case 'district-plaque': surfaceHeight=.11; buildDistrictPlaque(b,18,districtStyle(variant)); break;
     case 'streetProp': neighborhoodProp(b,side*20.8,18,r,variant); break;
     case 'boundary': lotBoundary(b,side*19.2,18,variant); break;
     case 'park': landscape(b,side*14.5,18,r,'park',variant); break;
@@ -1833,6 +1837,7 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
     b.box(-58, 0.55, z + 8, 0.4, 0.9, 15, '#b8b995', {slope: true});
   }
   addWorldDetails(b,index,layoutSeed);
+  addDistrictLandmarks(b,index,layoutSeed);
   const group = b.build(material, flatMaterial);
   group.name = `Sunnyvale block ${index}`;
   group.userData.blockIndex = index;

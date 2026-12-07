@@ -7,12 +7,12 @@ import {
 // Coordinates are block-local and heights relative to the shared road grade.
 const L = CITY_BLOCK_LENGTH;
 const PALETTES = [
-  {accent:'#b47760', pale:'#e2c4a2', foliage:'#6f936b', bloom:'#e5a4a3'}, // terracotta
-  {accent:'#6d948c', pale:'#c6d4b9', foliage:'#719578', bloom:'#eed08b'}, // marina
-  {accent:'#b29764', pale:'#e4d3a6', foliage:'#819b64', bloom:'#e8c5d6'}, // market
-  {accent:'#8393aa', pale:'#c8cfd1', foliage:'#628c71', bloom:'#e9a78b'}, // arts
-  {accent:'#a17e93', pale:'#dfc9c7', foliage:'#749761', bloom:'#efd6a0'}, // garden
-  {accent:'#7c9271', pale:'#d0d5b2', foliage:'#64936e', bloom:'#e6b6c8'}, // park
+  {name:'SUN', accent:'#b47760', pale:'#e2c4a2', foliage:'#6f936b', bloom:'#e5a4a3'}, // terracotta
+  {name:'BAY', accent:'#6d948c', pale:'#c6d4b9', foliage:'#719578', bloom:'#eed08b'}, // marina
+  {name:'MKT', accent:'#b29764', pale:'#e4d3a6', foliage:'#819b64', bloom:'#e8c5d6'}, // market
+  {name:'ART', accent:'#8393aa', pale:'#c8cfd1', foliage:'#628c71', bloom:'#e9a78b'}, // arts
+  {name:'GROVE', accent:'#a17e93', pale:'#dfc9c7', foliage:'#749761', bloom:'#efd6a0'}, // garden
+  {name:'HILL', accent:'#7c9271', pale:'#d0d5b2', foliage:'#64936e', bloom:'#e6b6c8'}, // park
 ];
 const stone='#d0c6ad', dark='#53696b', cream='#eee0c5', soil='#82775b';
 const mod=(n,m)=>((n%m)+m)%m;
@@ -27,8 +27,12 @@ function random(index, bank) {
   };
 }
 
+export function districtStyle(index,bank=0) {
+  return PALETTES[mod(index+bank*3,PALETTES.length)];
+}
+
 export function addWorldDetails(b, index, bank=0) {
-  const r=random(index,bank), palette=PALETTES[mod(index+bank*3,PALETTES.length)];
+  const r=random(index,bank), palette=districtStyle(index,bank);
   const {accent,pale,foliage,bloom}=palette;
   const pick=tones=>tones[Math.floor(r()*tones.length)];
   const between=(a,c)=>a+(c-a)*r();

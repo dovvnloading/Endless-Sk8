@@ -39,6 +39,9 @@ const cases = {
     target:[0,3.2,40], offset:[7,4,8], height:4.8},
   roof: {z:18.4, target:[-14.8,5.1,18.4], offset:[-9,12,13], height:11.5},
   waterfront: {z:14, target:[40,3.1,14], offset:[10,9,10], height:15},
+  'harbor-landmark': {z:5.9,target:[48.8,.1,5.9],offset:[9,10,8],height:9},
+  'ridge-landmark': {z:11.1,target:[-56.3,.9,11.1],offset:[8,10,9],height:8.5},
+  'district-mosaic': {z:23.7,target:[-56.35,.2,23.7],offset:[4,13,3],height:5.8},
   street: {z:6.7, target:[-11,1.9,6.7], offset:[8,5,8], height:8},
   // A single real facade exposes plaster, roof tiles, glazing, wood and
   // foliage together; use identical framing when comparing quality tiers.
