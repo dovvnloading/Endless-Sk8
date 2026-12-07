@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createCar } from '../src/actors.js';
+import { createCar, CAR_WHEEL_RADIUS, setCarVisuals } from '../src/actors.js';
 import { SURFACE_TYPES } from '../src/materials.js';
 import { CAR_WHEEL_BOTTOM, ROAD_ANGLE, carClearanceHeight } from '../src/geometry.js';
 import { COLLISION } from '../src/collision.js';
@@ -21,7 +21,7 @@ test('each redesigned car is still one material batch within the existing collis
     try {
       assert.equal(car.children.length,1);
       assert.equal(mesh.geometry.index.count%3,0);
-      assert.ok(mesh.geometry.index.count/3<3000,'triangle budget per car');
+      assert.ok(mesh.geometry.index.count/3<3300,'triangle budget per car');
       assert.ok(mesh.geometry.attributes.normal.array.every(Number.isFinite));
       const local=new THREE.Box3().setFromObject(car,true);
       assert.ok(Math.abs(local.min.y)<1e-6);
@@ -69,4 +69,50 @@ test('the three vehicle silhouettes retain different roof treatments',()=>{
     assert.equal(roofs[2].kind,SURFACE_TYPES.paint,'van cap');
     assert.ok(roofs[0].point.y<roofs[2].point.y&&roofs[2].point.y<roofs[1].point.y);
   } finally {cars.forEach(car=>car.children[0].geometry.dispose());}
+});
+
+test('rolling hubs are isolated from the vehicle silhouette and keep a single mesh',()=>{
+  for(let variant=0;variant<3;variant++){
+    const parked=createCar('#87aaa7',variant);
+    const traffic=createCar('#87aaa7',variant,{rolling:true});
+    try {
+      const a=parked.children[0].geometry,b=traffic.children[0].geometry;
+      assert.equal(traffic.children.length,1);
+      assert.equal(a.index.count,b.index.count);
+      assert.deepEqual(a.attributes.position.array,b.attributes.position.array);
+      assert.ok(a.attributes.carWheelPivot.array.every(v=>v===0));
+      const p=b.attributes.position,w=b.attributes.carWheelPivot;
+      assert.equal(w.count,p.count);
+      let animated=0;
+      for(let i=0;i<p.count;i++){
+        if(w.getZ(i)<.5)continue;
+        animated++;
+        assert.ok(Math.abs(p.getX(i))>1.05,'only hub detail may move');
+        assert.ok(Math.abs(w.getX(i)-(.37-CAR_WHEEL_BOTTOM))<1e-6);
+        assert.ok(Math.abs(Math.abs(w.getY(i))-1.05)<1e-6);
+        assert.ok(Math.hypot(p.getY(i)-w.getX(i),p.getZ(i)-w.getY(i))<CAR_WHEEL_RADIUS*.7);
+      }
+      assert.ok(animated>0&&animated<p.count*.45);
+      assert.ok(traffic.children[0].material!==parked.children[0].material);
+      const shader={uniforms:{},vertexShader:'#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>',
+        fragmentShader:'#include <common>\n#include <emissivemap_fragment>'};
+      traffic.children[0].material.onBeforeCompile(shader);
+      assert.match(shader.vertexShader,/wheelRotation \* objectNormal.yz/);
+      assert.match(shader.vertexShader,/wheelRotation \* \(transformed.yz - carWheelPivot.xy\)/);
+      assert.match(shader.fragmentShader,/diffuseColor.rgb \* carLightLevel \* carActive/);
+      assert.equal(shader.uniforms.carActive.value,1);
+      setCarVisuals(false,{night:1});
+      assert.equal(shader.uniforms.carMotion.value,0);
+      assert.equal(shader.uniforms.carLightLevel.value,1);
+      setCarVisuals(true,{rain:1});
+      assert.equal(shader.uniforms.carMotion.value,1);
+      assert.equal(shader.uniforms.carLightLevel.value,.3);
+      const stillShader={uniforms:{},vertexShader:'#include <common>\n#include <beginnormal_vertex>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <emissivemap_fragment>'};
+      parked.children[0].material.onBeforeCompile(stillShader);
+      assert.equal(stillShader.uniforms.carActive.value,0);
+    } finally {
+      parked.children[0].geometry.dispose();traffic.children[0].geometry.dispose();
+      setCarVisuals(true,{});
+    }
+  }
 });

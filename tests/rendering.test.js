@@ -285,3 +285,33 @@ test('night lights disappear from the performance shader budget and brake lamps 
   } finally { lights.dispose(); }
   assert.equal(scene.children.length,0);
 });
+
+test('paired headlight beams follow both traffic directions and braking is brighter than tail lights',()=>{
+  const scene=new THREE.Scene(),lights=new NightLights(scene);
+  const cars=[{type:'car',x:3.25,z:24,direction:1,braking:true},{type:'car',x:-3.25,z:32,direction:-1,braking:false}];
+  try {
+    lights.update({night:1}, {getStreetLights:()=>[]},cars,24,'balanced');
+    assert.equal(lights.beams.count,4);
+    assert.equal(lights.brakes.count,4);
+    const matrix=new THREE.Matrix4();
+    for(let i=0;i<cars.length;i++){
+      for(let j=0;j<2;j++){
+        lights.beams.getMatrixAt(i*2+j,matrix);
+        const center=new THREE.Vector3().setFromMatrixPosition(matrix);
+        const car=cars[i],side=j===0?-1:1;
+        assert.ok(Math.abs(center.x-(car.x+side*.67))<2e-6);
+        assert.ok(Math.abs(center.z-(car.z+car.direction*6.15))<3e-6);
+      }
+    }
+    const bright=new THREE.Color(),dim=new THREE.Color();
+    lights.brakes.getColorAt(0,bright);lights.brakes.getColorAt(2,dim);
+    assert.ok(bright.r>dim.r&&bright.g>dim.g);
+    lights.update({night:0}, {getStreetLights:()=>[]},cars,24,'balanced');
+    assert.equal(lights.beams.count,0);
+    assert.equal(lights.brakes.count,2);
+    const many=Array.from({length:40},(_,i)=>({...cars[i%2],z:24+i}));
+    lights.update({night:1}, {getStreetLights:()=>[]},many,24,'balanced');
+    assert.equal(lights.beams.count,48);
+    assert.ok(lights.brakes.count<=48);
+  }finally{lights.dispose();}
+});

@@ -20,16 +20,18 @@ export class NightLights {
       transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
       uniforms:{strength:{value:0}},
       vertexShader:this.material.vertexShader,
-      fragmentShader:`uniform float strength;varying vec2 vUv;void main(){float w=mix(.9,.16,vUv.y);float a=(1.-smoothstep(0.,w,abs(vUv.x-.5)))*pow(max(0.,sin(vUv.y*3.14159)),.8);gl_FragColor=vec4(.84,.91,1.,a*strength);}`,
+      fragmentShader:`uniform float strength;varying vec2 vUv;void main(){float w=mix(.50,.105,vUv.y);float edge=1.-smoothstep(w*.27,w,abs(vUv.x-.5));float fade=smoothstep(0.,.26,vUv.y)*(1.-smoothstep(.86,1.,vUv.y));float a=edge*fade*mix(.40,1.,vUv.y);gl_FragColor=vec4(.88,.94,1.,a*strength);}`,
     });
-    this.beams=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),this.beamMaterial,24);
+    this.beams=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),this.beamMaterial,48);
     this.beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.beams.frustumCulled=false;this.beams.count=0;this.beams.visible=false;scene.add(this.beams);
-    this.brakes=new THREE.InstancedMesh(new THREE.BoxGeometry(.3,.16,.025),new THREE.MeshBasicMaterial({color:'#ff4934',toneMapped:false}),48);
+    this.brakes=new THREE.InstancedMesh(new THREE.BoxGeometry(.3,.16,.025),new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false}),48);
     this.brakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.brakes.frustumCulled=false;this.brakes.count=0;this.brakes.visible=false;scene.add(this.brakes);
     this.points=Array.from({length:4},()=>{
       const light=new THREE.PointLight('#ffce8c',0,10,2);light.visible=false;scene.add(light);return light;
     });
+    this.brakeColor=new THREE.Color('#ff5942');
+    this.tailColor=new THREE.Color('#a92725');
     this.overlays=[this.pools,this.beams];
   }
 
@@ -49,12 +51,15 @@ export class NightLights {
     this.pools.count=count;this.pools.visible=count>0;this.pools.instanceMatrix.needsUpdate=count>0;
     count=0;
     for(const car of objects) {
-      if(strength===0||car.type!=='car'||Math.abs(car.z-playerZ)>85||count>=24)continue;
-      const direction=car.direction || 1,z=car.z+direction*6.3;
-      this.pivot.position.set(car.x,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
-      this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,direction>0?0:Math.PI);
-      this.pivot.scale.set(3.6,9,1);this.pivot.updateMatrix();
-      this.beams.setMatrixAt(count++,this.pivot.matrix);
+      if(strength===0||car.type!=='car'||Math.abs(car.z-playerZ)>85||count>=48)continue;
+      const direction=car.direction || 1,z=car.z+direction*6.15;
+      // Two optical cones, each starting in front of its own headlamp.
+      for(const side of [-1,1]){
+        this.pivot.position.set(car.x+side*.67,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
+        this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,direction>0?0:Math.PI);
+        this.pivot.scale.set(2.5,9,1);this.pivot.updateMatrix();
+        this.beams.setMatrixAt(count++,this.pivot.matrix);
+      }
     }
     this.beams.count=count;this.beams.visible=count>0;this.beams.instanceMatrix.needsUpdate=count>0;
     count=0;
@@ -69,10 +74,13 @@ export class NightLights {
         this.pivot.position.x+=car.x;
         this.pivot.position.y+=groundHeight(car.z)+ROAD_SURFACE_HEIGHT;
         this.pivot.position.z+=car.z;
-        this.pivot.scale.setScalar(car.braking?1:.72);this.pivot.updateMatrix();this.brakes.setMatrixAt(count++,this.pivot.matrix);
+        this.pivot.scale.setScalar(car.braking?1:.82);this.pivot.updateMatrix();
+        this.brakes.setColorAt(count,car.braking?this.brakeColor:this.tailColor);
+        this.brakes.setMatrixAt(count++,this.pivot.matrix);
       }
     }
     this.brakes.count=count;this.brakes.visible=count>0;this.brakes.instanceMatrix.needsUpdate=count>0;
+    if(this.brakes.instanceColor)this.brakes.instanceColor.needsUpdate=count>0;
     const nearest=lamps.sort((a,b)=>Math.abs(a.z-playerZ-10)-Math.abs(b.z-playerZ-10));
     this.points.forEach((light,i)=>{
       const lamp=nearest[i];

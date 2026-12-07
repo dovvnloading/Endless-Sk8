@@ -31,8 +31,8 @@ view.renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
 };
 const cases = {
   overview: {z:0},
-  fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:9.6,fleet:true},
-  'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:9.6,fleet:true,environment:{timeOfDay:'night'}},
+  fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:9.6,fleet:true,motion:true},
+  'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:9.6,fleet:true,motion:true,environment:{timeOfDay:'night'}},
   ramp: {z:28, y:rampDeckHeight(-1), pitch:RAMP_SURFACE_ANGLE,
     target:[0,1.1,29], offset:[8,9,-8], height:7.2},
   kickflip: {z:40, y:2.4, airborne:true, flip:0.45,

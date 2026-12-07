@@ -198,7 +198,7 @@ try {
   // Software WebGL is intentionally bounded: only two views per enhanced
   // tier, with no animation loop. These exercise environment reflections,
   // postprocessing and orthographic AO that Performance cannot verify.
-  for(const quality of ['balanced','high']) for(const name of ['overview','materials']){
+  for(const quality of ['balanced','high']) for(const name of ['overview','materials','fleet']){
     const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
     assert.equal(info.quality,quality);
     assert.equal(info.shaderErrors,0);

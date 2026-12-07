@@ -7,6 +7,57 @@ import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
 // paint and metal can share one draw call without sharing the same roughness.
 const actorMaterial = createSurfaceMaterial('mixed', { vertexColors: true });
 actorMaterial.name = 'Voxel actor surfaces';
+
+// Rotate the interior alloy detail, not the tire silhouette or collider.
+// The car's actual world travel drives the shared shader, so stopped cars
+// and paused traffic stop rolling, without extra meshes or per-car uniforms.
+export const CAR_WHEEL_RADIUS = .31;
+const roadDistanceScale = Math.sqrt(1 + ROAD_GRADE ** 2);
+const carMotion = { value: 1 };
+const carLightLevel = { value: 0 };
+export function setCarVisuals(motion, environment = {}) {
+  carMotion.value = motion ? 1 : 0;
+  carLightLevel.value = THREE.MathUtils.clamp(Math.max(environment.night || 0,
+    (environment.fog || 0) * .45, (environment.rain || 0) * .3,
+    (environment.snowfall || 0) * .22), 0, 1);
+}
+function carSurface(active) {
+  const material = createSurfaceMaterial('mixed', {
+    vertexColors: true,
+    onBeforeCompile(shader) {
+      shader.uniforms.carMotion = carMotion;
+      shader.uniforms.carLightLevel = carLightLevel;
+      shader.uniforms.carActive = { value: active ? 1 : 0 };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 carWheelPivot;\nuniform float carMotion;')
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          mat2 wheelRotation = mat2(1.0);
+          if (carWheelPivot.z > .5 && carMotion > .5) {
+            float direction = modelMatrix[2].z < 0.0 ? -1.0 : 1.0;
+            float travel = mod(modelMatrix[3].z, ${(2 * Math.PI * .31 / roadDistanceScale).toFixed(10)});
+            float angle = direction * travel * ${(roadDistanceScale / .31).toFixed(10)};
+            float c = cos(angle), s = sin(angle);
+            wheelRotation = mat2(c, s, -s, c);
+            objectNormal.yz = wheelRotation * objectNormal.yz;
+          }
+        `)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          if (carWheelPivot.z > .5 && carMotion > .5) {
+            transformed.yz = carWheelPivot.xy + wheelRotation * (transformed.yz - carWheelPivot.xy);
+          }
+        `);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float carLightLevel;\nuniform float carActive;')
+        .replace('totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 2.8;',
+          'totalEmissiveRadiance += diffuseColor.rgb * carLightLevel * carActive * 3.1;');
+    },
+  });
+  material.name = active ? 'Traffic paint and rolling hubs' : 'Parked vehicle surfaces';
+  material.customProgramCacheKey = () => 'voxel-vehicle-v1';
+  return material;
+}
+const movingCarMaterial = carSurface(true);
+const parkedCarMaterial = carSurface(false);
 const gold = createSurfaceMaterial('mixed', { vertexColors: true, emissive: '#d58b28', emissiveIntensity: 0.045 });
 gold.name = 'Brushed gold tokens';
 export function setCoinLighting(night = 0) {
@@ -30,11 +81,28 @@ function colourGeometry(geometry, colour) {
   return geometry;
 }
 
-function builder(defaultSurface = 'fabric', defaultOptions = {}) {
+function builder(defaultSurface = 'fabric', defaultOptions = {}, vehicle = false) {
   const pieces = [];
   let surface = defaultSurface;
   let surfaceOptions = defaultOptions;
+  let wheelCenter = null;
+  function add(geometry, colour) {
+    if (vehicle) {
+      const count = geometry.attributes.position.count;
+      const pivots = new Float32Array(count * 3);
+      if (wheelCenter) {
+        for (let i = 0; i < count; i++) {
+          pivots[i * 3] = wheelCenter[0];
+          pivots[i * 3 + 1] = wheelCenter[1];
+          pivots[i * 3 + 2] = 1;
+        }
+      }
+      geometry.setAttribute('carWheelPivot', new THREE.BufferAttribute(pivots, 3));
+    }
+    pieces.push(applySurfaceAttributes(colourGeometry(geometry, colour), surface, surfaceOptions));
+  }
   return {
+    wheel(center = null) { wheelCenter = center; return this; },
     surface(kind, options = {}) {
       surface = kind;
       surfaceOptions = options;
@@ -45,11 +113,11 @@ function builder(defaultSurface = 'fabric', defaultOptions = {}) {
       tempQuaternion.setFromEuler(tempEuler.set(rx, ry, rz));
       tempMatrix.compose(tempPosition.set(x, y, z), tempQuaternion, tempScale.set(w, h, d));
       geometry.applyMatrix4(tempMatrix);
-      pieces.push(applySurfaceAttributes(colourGeometry(geometry, colour), surface, surfaceOptions));
+      add(geometry, colour);
       return this;
     },
     geometry(geometry, colour) {
-      pieces.push(applySurfaceAttributes(colourGeometry(geometry, colour), surface, surfaceOptions));
+      add(geometry, colour);
       return this;
     },
     finish(material = actorMaterial) {
@@ -233,7 +301,7 @@ function carPillar(b,from,to,width,depth,colour) {
   b.geometry(geometry,colour);
 }
 
-function carWheel(b,side,z,style) {
+function carWheel(b,side,z,style,rolling) {
   const tire='#263236',sidewall='#3b4546',chrome='#c9cec6';
   const disk=(radius,width,x,colour,kind,roughness)=>{
     const g=new THREE.CylinderGeometry(radius,radius,width,12);
@@ -241,12 +309,19 @@ function carWheel(b,side,z,style) {
     b.surface(kind,{roughness}).geometry(g,colour);
   };
   // Twelve facets include the exact bottom support point at y=.06.
-  disk(.31,.25,.90,tire,'rubber',.92);
+  disk(CAR_WHEEL_RADIUS,.25,.90,tire,'rubber',.92);
   disk(.273,.026,1.025,sidewall,'rubber',.88);
   disk(.207,.033,1.040,style===2?'#d9d8c8':chrome,'metal',.27);
   disk(.156,.018,1.061,'#495b60','metal',.48);
+  // The narrow hub accents are the only rotating geometry. Their full
+  // sweep remains inside the static wheel, including all collision bounds.
+  if(rolling)b.wheel([.37-CAR_WHEEL_BOTTOM,z]);
   if(style===2){
     disk(.118,.019,1.076,'#dedbca','metal',.3);
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      b.surface('metal',{roughness:.5}).box(side*1.089,.37+Math.cos(a)*.083,z+Math.sin(a)*.083,.012,.037,.025,'#536568',a);
+    }
   }else{
     const spokes=style===1?6:5;
     for(let i=0;i<spokes;i++){
@@ -256,13 +331,14 @@ function carWheel(b,side,z,style) {
     disk(.062,.025,1.078,'#c6d0c8','metal',.23);
   }
   disk(.027,.016,1.094,'#617478','metal',.39);
+  b.wheel();
 }
 
-export function createCar(colour = '#ebbd65', variant = 0) {
+export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } = {}) {
   const root = new THREE.Group();
   const style = Math.abs(Math.trunc(variant)) % 3;
   root.name = ['Little city hatchback', 'Weekend surf wagon', 'Flower delivery van'][style];
-  const b = builder('paint');
+  const b = builder('paint', {}, true);
   const paint = new THREE.Color(colour);
   const lighter = paint.clone().lerp(new THREE.Color('#fff4dc'),.23);
   const darker = paint.clone().multiplyScalar(.72);
@@ -285,7 +361,7 @@ export function createCar(colour = '#ebbd65', variant = 0) {
   for(const side of [-1,1]){
     b.surface('paint').box(side*.58,.963,1.14,.035,.018,.65,darker,.045);
     b.surface('rubber',{roughness:.83}).box(side*.914,.50,0,.045,.075,1.27,black);
-    for(const z of [-1.05,1.05])carWheel(b,side,z,style);
+    for(const z of [-1.05,1.05])carWheel(b,side,z,style,rolling);
     // Wheel-opening trim is three pieces and follows the tire shoulder.
     for(const z of [-1.05,1.05]){
       b.surface('paint',{roughness:.42}).box(side*.946,.707,z,.043,.071,.52,darker);
@@ -298,7 +374,16 @@ export function createCar(colour = '#ebbd65', variant = 0) {
     b.surface('paint').box(side*.947,.825,0,.028,.035,1.94,lighter);
     b.surface('paint',{roughness:.5}).box(side*.951,.737,-.20,.021,.175,.018,darker);
     b.surface('metal',{roughness:.3}).box(side*.962,.892,.05,.039,.043,.18,trim);
-    if(style===1)b.surface('metal',{roughness:.3}).box(side*.962,.892,-.81,.039,.043,.18,trim);
+    if(style===1){
+      b.surface('metal',{roughness:.3}).box(side*.962,.892,-.81,.039,.043,.18,trim);
+      // Classic surf wagon: warm two-tone side insert and chrome sill.
+      b.surface('paint',{roughness:.43,metalness:0}).box(side*.947,.776,-.40,.026,.065,1.37,'#e8d4aa');
+      b.surface('metal',{roughness:.4}).box(side*.951,.729,-.40,.021,.022,1.37,trim);
+    }else if(style===2){
+      b.surface('paint',{roughness:.47,metalness:0}).box(side*.947,.779,-.37,.023,.075,1.38,'#f3e8d0');
+    }else{
+      b.surface('rubber',{roughness:.78}).box(side*.949,.77,-.48,.022,.037,.91,black);
+    }
     // Mirrors have a short stalk and an inset reflective face.
     b.surface('rubber').box(side*.94,1.035,.53,.14,.07,.10,black);
     b.surface('paint').box(side*1.045,1.07,.53,.18,.115,.20,paint);
@@ -320,8 +405,20 @@ export function createCar(colour = '#ebbd65', variant = 0) {
   }
   b.surface('metal',{roughness:.42}).box(0,.81,1.729,.79,.23,.045,'#536769');
   b.surface('rubber',{roughness:.85}).box(0,.812,1.758,.71,.17,.022,'#303f42');
-  for(const y of [.765,.814,.862]){
-    b.surface('metal',{roughness:.31}).box(0,y,1.773,.68,.014,.017,trim);
+  if(style===2){
+    // A tall van grille uses vertical bars instead of the wagon's chrome.
+    for(const x of [-.24,-.12,0,.12,.24]){
+      b.surface('metal',{roughness:.32}).box(x,.814,1.773,.017,.145,.017,trim);
+    }
+  }else if(style===1){
+    for(const y of [.765,.814,.862]){
+      b.surface('metal',{roughness:.31}).box(0,y,1.773,.68,.014,.017,trim);
+    }
+  }else{
+    for(const x of [-.22,0,.22]){
+      b.surface('metal',{roughness:.38}).box(x,.814,1.773,.16,.032,.017,'#9caaa9');
+    }
+    b.surface('metal',{roughness:.24}).box(0,.862,1.773,.14,.037,.017,trim);
   }
   b.surface('metal',{roughness:.23}).box(0,.934,1.684,.095,.022,.08,trim);
   for(const side of [-1,1]){
@@ -332,6 +429,8 @@ export function createCar(colour = '#ebbd65', variant = 0) {
     b.surface('metal',{roughness:.4}).box(side*.67,.80,-1.718,.35,.23,.028,'#6e6061');
     b.surface('glass',{roughness:.16}).box(side*.67,.80,-1.738,.32,.18,.022,'#d76053');
     b.surface('glass',{roughness:.17}).box(side*.67,.727,-1.751,.25,.030,.008,'#f2c49c');
+    // Distinct inner lens details without changing the common brake anchor.
+    b.surface('glass',{roughness:.2}).box(side*.67,.855,-1.752,.20,.024,.008,style===2?'#dcad6b':'#ee8574');
   }
   b.surface('metal',{roughness:.55}).box(.61,.45,-1.729,.20,.09,.21,'#8a9692');
   b.surface('rubber').box(.61,.45,-1.843,.13,.052,.021,'#3d4c4b');
@@ -424,7 +523,7 @@ export function createCar(colour = '#ebbd65', variant = 0) {
       b.surface('glass').box(-.26,1.538,-.23,.035,.01,.68,'#9abbb3');
     }
   }
-  const mesh=b.finish();
+  const mesh=b.finish(rolling ? movingCarMaterial : parkedCarMaterial);
   mesh.geometry.translate(0,-CAR_WHEEL_BOTTOM,0);
   mesh.geometry.computeBoundingBox();
   mesh.geometry.computeBoundingSphere();
