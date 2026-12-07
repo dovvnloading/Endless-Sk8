@@ -735,6 +735,103 @@ export function createPedestrian(variant = 0) {
   return root;
 }
 
+export function createMarineCraft(variant=0){
+  const index=((Math.trunc(variant)%5)+5)%5;
+  const styles=[
+    {name:'Sunfish sailing dinghy',color:'#e2b365',width:.72,length:1.82},
+    {name:'Classic cabin cruiser',color:'#7ba9a5',width:.86,length:2.05},
+    {name:'Coastal fishing boat',color:'#b87760',width:.90,length:2.12},
+    {name:'Twin-hull sailing catamaran',color:'#c7b9d0',width:.64,length:1.84},
+    {name:'Sea kayak',color:'#e3b569',width:.32,length:1.51},
+  ];
+  const s=styles[index],root=new THREE.Group(),b=builder('paint');
+  const cream='#eee2cb',dark='#526b73',wood='#b69571',glass='#668f9c';
+  root.name=s.name;root.userData.variant=index;
+  function hull(x,w,l,colour,bottom=-.23,top=.35){
+    const bevel=Math.min(w*.16,(top-bottom)*.18);
+    const sections=[
+      [-l,w*.70,bottom+.04,top-.035,bevel*.70],
+      [-l*.73,w,bottom,top,bevel],
+      [l*.39,w*.96,bottom,top,bevel],
+      [l*.78,w*.56,bottom+.07,top+.015,bevel*.66],
+      [l,w*.20,bottom+.15,top+.04,bevel*.24],
+    ];
+    b.surface('paint').geometry(carLoft(sections).translate(x,0,0),colour);
+    b.surface('wood').box(x,top-.035,-l*.12,w*1.53,.11,l*1.37,wood);
+    for(const dir of [-1,1])b.surface('paint').box(x+dir*w*.91,top-.035,-l*.14,.055,.095,l*1.25,cream);
+  }
+  function mast(x,z,height,base=.37){
+    b.surface('metal').box(x,base+height/2,z,.075,height,.075,dark);
+  }
+  function sail(x,z,height,length,colour,dir=1){
+    // Actual triangular, thickened sail rather than a flat rectangle. The
+    // existing actor batch expects indexed geometry with positions, normals
+    // and UVs; index the independently normaled extrusion vertices.
+    const shape=new THREE.Shape();
+    shape.moveTo(0,0);shape.lineTo(dir*length,0);shape.lineTo(0,height);shape.closePath();
+    const geo=new THREE.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:false,steps:1});
+    if(!geo.index)geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));
+    geo.rotateY(Math.PI/2);geo.translate(x-.0225,.48,z);
+    b.surface('fabric').geometry(geo,colour);
+    b.surface('metal').box(x,.46,z-dir*length/2,.065,.075,length+.06,dark);
+  }
+  if(index===3){
+    for(const x of [-.60,.60])hull(x,.37,1.84,cream,-.18,.31);
+    b.surface('fabric').box(0,.31,-.18,1.10,.075,1.83,'#9aa9a4');
+    for(const z of [-.86,.72])b.surface('metal').box(0,.35,z,1.67,.11,.12,dark);
+    mast(0,.25,2.95,.35);sail(0,.25,2.65,1.62,'#f1e1b8');
+    sail(0,.42,1.70,1.06,s.color,-1);
+    b.surface('paint').box(0,.43,-1.05,.66,.15,.48,s.color);
+  }else if(index===4){
+    hull(0,s.width,s.length,s.color,-.13,.23);
+    b.surface('rubber').box(0,.25,-.16,.43,.09,.63,dark);
+    b.surface('fabric').box(0,.48,-.17,.28,.40,.29,'#8ea9a0');
+    b.surface('skin').box(0,.76,-.17,.23,.22,.23,'#d9b18b');
+    b.surface('fabric').box(0,.89,-.17,.26,.07,.24,'#e4d4b4');
+    b.surface('wood').box(0,.46,.03,1.52,.055,.06,wood,0,-.26,.10);
+    for(const dir of [-1,1])b.surface('paint').box(dir*.72,.47+dir*.07,.03+dir*.19,.29,.08,.17,cream,0,-.26,.10);
+  }else{
+    hull(0,s.width,s.length,s.color);
+    if(index===0){
+      mast(0,.22,2.82);sail(0,.22,2.50,1.52,cream);sail(0,.35,1.62,.96,'#d29475',-1);
+      b.surface('wood').box(0,.44,-.63,1.08,.12,.31,wood);
+      b.surface('metal').box(0,.26,-1.83,.11,.48,.21,dark);
+    }else if(index===1){
+      b.surface('paint').box(0,.69,.26,1.23,.69,1.57,cream);
+      for(const dir of [-1,1])b.surface('window').box(dir*.622,.78,.25,.05,.36,1.12,glass);
+      b.surface('window').box(0,.81,1.05,1.10,.37,.075,glass);
+      b.surface('paint').box(0,1.10,.26,1.42,.15,1.70,s.color);
+      b.surface('wood').box(0,.46,-1.05,1.25,.16,.46,wood);
+      for(const dir of [-1,1])b.surface('metal').box(dir*.64,.57,-1.05,.085,.37,.085,dark);
+      b.surface('paint').box(0,.36,-1.96,.40,.46,.31,dark);
+    }else{
+      b.surface('paint').box(0,.76,.46,1.29,.81,1.36,cream);
+      b.surface('window').box(0,.87,1.15,1.10,.35,.05,glass);
+      for(const dir of [-1,1])b.surface('window').box(dir*.657,.87,.46,.06,.36,.92,glass);
+      b.surface('paint').box(0,1.23,.46,1.48,.16,1.52,s.color);
+      b.surface('metal').box(0,1.63,.46,.08,.78,.08,dark);
+      b.surface('lamp').box(0,2.03,.46,.13,.12,.13,'#efdba7');
+      for(const x of [-.43,.43]){
+        b.surface('wood').box(x,.49,-.75,.53,.35,.70,wood);
+        for(let i=0;i<3;i++)b.surface('paint').box(x,.69,-.98+i*.23,.46,.05,.15,'#a3b4a2');
+      }
+      b.surface('metal').box(0,.71,-1.43,.085,.70,.085,dark);
+      b.surface('metal').box(0,1.06,-1.20,.08,.09,.59,dark);
+    }
+  }
+  const craft=b.finish();root.add(craft);root.userData.craft=craft;
+  // A compact V-shaped wake uses shallow water-colored strips. It stays
+  // on the water plane while the craft alone rolls and bobs.
+  const wake=builder('water',{roughness:.31});
+  for(let i=0;i<4;i++)for(const dir of [-1,1]){
+    const width=index===4?.06:.095,dx=(s.width*.76+i*.19)*(index===3?1.25:1);
+    wake.box(dir*dx,.016,-s.length-.38-i*.46,width,.014,.57,i%2?'#98c4bd':'#bdd6ca',0,-dir*.30);
+  }
+  const wakeMesh=wake.finish();wakeMesh.castShadow=false;wakeMesh.receiveShadow=false;
+  root.add(wakeMesh);root.userData.wake=wakeMesh;
+  return root;
+}
+
 /** A low, long little dachshund with a bright collar and a raised tail. */
 export function createDog() {
   const root = new THREE.Group();
