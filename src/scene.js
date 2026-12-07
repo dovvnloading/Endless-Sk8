@@ -291,7 +291,7 @@ export class SkateScene {
       active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
     this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
     poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
-    this.harbor.update(animdt,state.z,this.settings.motion!==false);
+    this.harbor.update(animdt,state.z,this.settings.motion!==false,atmosphere);
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
     const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
     const z=this.cameraZ+12;
