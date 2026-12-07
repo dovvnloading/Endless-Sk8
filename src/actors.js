@@ -181,95 +181,257 @@ export function poseSkater(root, { pitch = 0, lean = 0, tuck = false, brake = fa
   body.scale.y = Math.max(0.76, 1 - (tuck ? 0.16 : 0) - (brake ? 0.10 : 0) - landing * 0.12);
 }
 
+// Cross sections are [z, halfWidth, bottom, top, corner bevel]. Each
+// facet owns its vertices/normals, preserving the game's miniature aesthetic.
+function carLoft(sections) {
+  const rings = sections.map(([z,w,lo,hi,b]) => [
+    [-w+b,lo,z],[w-b,lo,z],[w,lo+b,z],[w,hi-b,z],
+    [w-b,hi,z],[-w+b,hi,z],[-w,hi-b,z],[-w,lo+b,z],
+  ]);
+  const positions=[],uvs=[],indices=[];
+  const triangle=(a,b,c)=>{
+    const offset=positions.length/3;
+    positions.push(...a,...b,...c);
+    uvs.push(0,0,1,0,1,1);
+    indices.push(offset,offset+1,offset+2);
+  };
+  for(let j=0;j<rings.length-1;j++)for(let i=0;i<8;i++){
+    const next=(i+1)%8,a=rings[j][i],b=rings[j][next];
+    const c=rings[j+1][next],d=rings[j+1][i];
+    triangle(a,b,c);triangle(a,c,d);
+  }
+  for(let i=1;i<7;i++){
+    const rear=rings[0],front=rings[rings.length-1];
+    triangle(rear[0],rear[i+1],rear[i]);
+    triangle(front[0],front[i],front[i+1]);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+// A tapered cabin gives the windshield real rake, rather than attaching
+// angled glass to the outside of a rectangular passenger compartment.
+function carCabin(bottom,top) {
+  const g=new THREE.BoxGeometry(1,1,1),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const [y,w,rear,front]=p.getY(i)>0?top:bottom;
+    p.setXYZ(i,p.getX(i)*2*w,y,THREE.MathUtils.lerp(rear,front,p.getZ(i)+.5));
+  }
+  p.needsUpdate=true;g.computeVertexNormals();
+  return g;
+}
+
+function carPillar(b,from,to,width,depth,colour) {
+  const a=new THREE.Vector3(...from),c=new THREE.Vector3(...to),d=c.clone().sub(a);
+  const geometry=new THREE.BoxGeometry(width,d.length(),depth);
+  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()));
+  geometry.translate(...a.add(c).multiplyScalar(.5).toArray());
+  b.geometry(geometry,colour);
+}
+
+function carWheel(b,side,z,style) {
+  const tire='#263236',sidewall='#3b4546',chrome='#c9cec6';
+  const disk=(radius,width,x,colour,kind,roughness)=>{
+    const g=new THREE.CylinderGeometry(radius,radius,width,12);
+    g.rotateZ(-Math.PI/2);g.translate(side*x,.37,z);
+    b.surface(kind,{roughness}).geometry(g,colour);
+  };
+  // Twelve facets include the exact bottom support point at y=.06.
+  disk(.31,.25,.90,tire,'rubber',.92);
+  disk(.273,.026,1.025,sidewall,'rubber',.88);
+  disk(.207,.033,1.040,style===2?'#d9d8c8':chrome,'metal',.27);
+  disk(.156,.018,1.061,'#495b60','metal',.48);
+  if(style===2){
+    disk(.118,.019,1.076,'#dedbca','metal',.3);
+  }else{
+    const spokes=style===1?6:5;
+    for(let i=0;i<spokes;i++){
+      const a=i*Math.PI*2/spokes;
+      b.surface('metal',{roughness:.25}).box(side*1.072,.37+Math.cos(a)*.106,z+Math.sin(a)*.106,.019,.135,.039,chrome,a);
+    }
+    disk(.062,.025,1.078,'#c6d0c8','metal',.23);
+  }
+  disk(.027,.016,1.094,'#617478','metal',.39);
+}
+
 export function createCar(colour = '#ebbd65', variant = 0) {
   const root = new THREE.Group();
-  root.name = ['Little city hatchback', 'Weekend surf wagon', 'Flower delivery van'][Math.abs(variant) % 3];
+  const style = Math.abs(Math.trunc(variant)) % 3;
+  root.name = ['Little city hatchback', 'Weekend surf wagon', 'Flower delivery van'][style];
   const b = builder('paint');
-  const style = Math.abs(variant) % 3;
   const paint = new THREE.Color(colour);
-  const lighter = paint.clone().lerp(new THREE.Color('#fff4dc'), 0.2);
-  const darker = paint.clone().multiplyScalar(0.77);
-  const glass = '#233d47';
-  const reflection = '#4e737b';
-  b.surface('metal', { roughness: 0.66 }).box(0, 0.41, 0, 1.72, 0.25, 3.13, '#344a4e');
-  b.surface('paint').box(0, 0.68, 0, 1.89, 0.49, 3.42, paint);
-  b.surface('paint').box(0, 0.8, 0.08, 1.78, 0.36, 3.12, lighter);
-  b.surface('metal', { roughness: 0.28 }).box(0, 0.62, 1.756, 1.93, 0.14, 0.14, '#e5e2cf');
-  b.box(0, 0.62, -1.756, 1.93, 0.14, 0.14, '#e5e2cf');
-  b.surface('paint', { roughness: 0.7, metalness: 0 }).box(0, 0.7, 1.84, 0.5, 0.13, 0.02, '#faf4d9');
-  b.box(0, 0.67, -1.84, 0.44, 0.12, 0.02, '#faf4d9');
-  b.surface('metal', { roughness: 0.43 }).box(0, 0.81, 1.713, 0.64, 0.15, 0.025, '#486267');
-  for (const x of [-0.67, 0.67]) {
-    b.surface('lamp', { roughness: 0.16 }).box(x, 0.84, 1.717, 0.35, 0.24, 0.04, '#fff3be');
-    b.surface('glass', { roughness: 0.16 }).box(x, 0.8, -1.717, 0.3, 0.21, 0.04, '#db6c5c');
-    b.box(x, 0.76, -1.742, 0.28, 0.055, 0.015, '#fff0cb');
+  const lighter = paint.clone().lerp(new THREE.Color('#fff4dc'),.23);
+  const darker = paint.clone().multiplyScalar(.72);
+  const trim='#d8dcd0',black='#35474a',glass='#294953',reflection='#83a8af';
+
+  // Wheels sit in real gaps in the lower bodywork. The chassis joins the
+  // four corners behind the wheels rather than drawing a solid side slab.
+  b.surface('metal',{roughness:.68}).box(0,.41,0,1.47,.25,3.16,'#354347');
+  b.surface('paint').geometry(carLoft([
+    [-1.72,.83,.66,.88,.055],[-1.44,.945,.66,.96,.075],
+    [.84,.945,.66,.97,.07],[1.42,.91,.66,.93,.065],[1.72,.83,.66,.89,.05],
+  ]),paint);
+  for(const [z,d] of [[-1.60,.22],[0,1.34],[1.60,.22]]){
+    b.surface('paint',{roughness:.39}).box(0,.57,z,1.81,.27,d,darker);
   }
-  for (const x of [-1, 1]) {
-    // Chunky octagonal-looking tyres and distinctly visible hubcaps.
-    for (const z of [-1.05, 1.05]) {
-      b.surface('rubber').box(x * 0.91, 0.37, z, 0.21, 0.62, 0.64, '#293c40');
-      b.box(x * 0.91, 0.37, z, 0.24, 0.4, 0.77, '#293c40');
-      b.surface('metal', { roughness: 0.24 }).box(x * 1.045, 0.37, z, 0.025, 0.33, 0.36, '#c2c6b9');
-      b.box(x * 1.066, 0.37, z, 0.021, 0.14, 0.14, '#6c8081');
+  // Sculpted bonnet and contrasting lower valances.
+  b.surface('paint').geometry(carLoft([
+    [.77,.79,.91,.985,.025],[1.34,.78,.88,.963,.025],[1.69,.73,.865,.91,.019],
+  ]),lighter);
+  for(const side of [-1,1]){
+    b.surface('paint').box(side*.58,.963,1.14,.035,.018,.65,darker,.045);
+    b.surface('rubber',{roughness:.83}).box(side*.914,.50,0,.045,.075,1.27,black);
+    for(const z of [-1.05,1.05])carWheel(b,side,z,style);
+    // Wheel-opening trim is three pieces and follows the tire shoulder.
+    for(const z of [-1.05,1.05]){
+      b.surface('paint',{roughness:.42}).box(side*.946,.707,z,.043,.071,.52,darker);
+      for(const sign of [-1,1]){
+        b.surface('paint',{roughness:.42}).box(side*.936,.648,z+sign*.31,.052,.14,.08,darker,sign*-.52);
+        b.surface('rubber').box(side*.81,.44,z+sign*.365,.20,.14,.045,black);
+      }
     }
-    b.surface('paint').box(x * 0.953, 0.65, 0, 0.035, 0.045, 1.15, darker);
-    b.surface('paint').box(x * 1.02, 1.05, 0.55, 0.22, 0.14, 0.21, paint);
-    b.surface('glass').box(x * 1.14, 1.06, 0.55, 0.02, 0.09, 0.15, reflection);
+    // Belt-line, visible door panel breaks and metal handles.
+    b.surface('paint').box(side*.947,.825,0,.028,.035,1.94,lighter);
+    b.surface('paint',{roughness:.5}).box(side*.951,.737,-.20,.021,.175,.018,darker);
+    b.surface('metal',{roughness:.3}).box(side*.962,.892,.05,.039,.043,.18,trim);
+    if(style===1)b.surface('metal',{roughness:.3}).box(side*.962,.892,-.81,.039,.043,.18,trim);
+    // Mirrors have a short stalk and an inset reflective face.
+    b.surface('rubber').box(side*.94,1.035,.53,.14,.07,.10,black);
+    b.surface('paint').box(side*1.045,1.07,.53,.18,.115,.20,paint);
+    b.surface('glass').box(side*1.045,1.07,.423,.145,.077,.025,reflection);
+    b.surface('paint',{roughness:.42}).box(side*1.14,1.069,.53,.02,.07,.135,darker);
+    b.surface('lamp',{roughness:.25}).box(side*.953,.873,1.25,.019,.065,.11,'#e8b255');
   }
-  if (style === 2) {
-    // Tall, square delivery van with a cream cap and little side flower mark.
-    b.surface('paint').box(0, 1.25, -0.28, 1.73, 0.83, 2.34, paint);
-    b.surface('paint', { roughness: 0.35 }).box(0, 1.68, -0.28, 1.79, 0.12, 2.4, '#f6ead3');
-    b.surface('glass').box(0, 1.32, 0.91, 1.43, 0.47, 0.035, glass);
-    b.surface('metal', { roughness: 0.33 }).box(0, 1.37, 0.933, 0.055, 0.43, 0.015, '#bdd2c4');
-    b.surface('glass').box(-0.34, 1.49, 0.937, 0.58, 0.045, 0.015, reflection);
-    for (const side of [-1, 1]) {
-      b.surface('glass').box(side * 0.879, 1.34, 0.47, 0.025, 0.41, 0.53, glass);
-      b.surface('metal', { roughness: 0.3 }).box(side * 0.899, 1.09, 0.48, 0.02, 0.045, 0.15, '#e5e2cf');
-      b.surface('paint', { roughness: 0.42 }).box(side * 0.88, 1.33, -0.69, 0.025, 0.43, 0.55, '#f6ead3');
-      b.box(side * 0.9, 1.34, -0.69, 0.02, 0.2, 0.1, '#e89873');
-      b.box(side * 0.9, 1.34, -0.69, 0.02, 0.1, 0.24, '#e89873');
-      b.box(side * 0.915, 1.34, -0.69, 0.015, 0.075, 0.075, '#f2c965');
-    }
-    b.surface('paint').box(0, 1.25, -1.47, 0.045, 0.72, 0.02, darker);
-    for (const x of [-0.39, 0.39]) b.surface('glass').box(x, 1.43, -1.47, 0.53, 0.26, 0.035, glass);
-  } else {
-    const cabinLength = style === 1 ? 1.92 : 1.72;
-    b.surface('glass').box(0, 1.11, -0.18, 1.6, 0.58, cabinLength, glass);
-    b.surface('paint').box(0, 1.43, -0.22, 1.63, 0.14, cabinLength - 0.15, lighter);
-    b.surface('glass').box(0, 1.14, 0.77, 1.53, 0.48, 0.08, glass, -0.2);
-    b.surface('glass').box(0, 1.26, 0.791, 1.34, 0.055, 0.035, reflection, -0.2);
-    b.surface('glass').box(0, 1.12, -1.18, 1.4, 0.34, 0.055, glass, 0.12);
-    b.surface('glass').box(0, 1.245, -1.2, 1.29, 0.035, 0.035, reflection, 0.12);
-    for (const x of [-1, 1]) {
-      b.surface('paint').box(x * 0.807, 1.12, -0.25, 0.04, 0.56, 0.12, paint);
-      b.surface('paint').box(x * 0.81, 1.12, 0.64, 0.06, 0.56, 0.09, paint);
-      b.surface('paint').box(x * 0.81, 1.12, -1.04, 0.06, 0.56, 0.09, paint);
-      b.surface('glass').box(x * 0.83, 1.31, 0.2, 0.018, 0.04, 0.55, reflection);
-      b.surface('metal', { roughness: 0.3 }).box(x * 0.953, 0.94, 0.05, 0.035, 0.045, 0.22, '#f1ebd6');
-    }
-    if (style === 1) {
-      for (const z of [-0.85, 0.52]) b.surface('metal', { roughness: 0.42 }).box(0, 1.57, z, 1.65, 0.085, 0.1, '#465c61');
-      // A striped surfboard is visible at the user's preferred far overhead view.
-      b.surface('paint', { roughness: 0.32, metalness: 0 }).box(0.04, 1.67, -0.13, 0.61, 0.12, 2.75, '#f3e7cb');
-      b.box(0.04, 1.67, 1.32, 0.44, 0.12, 0.23, '#f3e7cb');
-      b.box(0.04, 1.67, -1.58, 0.45, 0.12, 0.21, '#f3e7cb');
-      b.box(0.04, 1.736, -0.13, 0.17, 0.018, 2.78, '#dc826b');
-      for (const z of [-0.85, 0.52]) b.surface('fabric').box(0.04, 1.75, z, 0.63, 0.025, 0.05, '#50686c');
-    } else {
-      b.surface('metal', { roughness: 0.34 }).box(0, 1.513, -0.23, 1.08, 0.018, 0.81, '#e4c8a0');
-      b.surface('glass').box(0, 1.527, -0.23, 1, 0.015, 0.73, '#618c90');
-      b.surface('glass').box(-0.26, 1.538, -0.23, 0.035, 0.01, 0.68, '#9abbb3');
+
+  // Grille, corner lenses, bumper guards and recessed license plates.
+  // Rear lens centers match NightLights' existing brake instance transform.
+  for(const sign of [-1,1]){
+    b.surface('rubber',{roughness:.84}).box(0,.575,sign*1.735,1.77,.145,.16,black);
+    b.surface('metal',{roughness:.3}).box(0,.647,sign*1.765,1.88,.075,.13,trim);
+    for(const side of [-1,1])b.surface('rubber').box(side*.59,.645,sign*1.839,.13,.085,.034,black);
+    b.surface('paint',{roughness:.72,metalness:0}).box(0,.70,sign*1.84,.48,.13,.021,'#faf4d9');
+    for(const x of [-.13,-.055,.035,.12]){
+      b.surface('paint',{roughness:.76,metalness:0}).box(x,.70,sign*1.853,.032,.065,.007,'#647475');
     }
   }
-  const mesh = b.finish();
-  // Zero the tire contact plane so the scene can place the car on the road.
-  mesh.geometry.translate(0, -CAR_WHEEL_BOTTOM, 0);
+  b.surface('metal',{roughness:.42}).box(0,.81,1.729,.79,.23,.045,'#536769');
+  b.surface('rubber',{roughness:.85}).box(0,.812,1.758,.71,.17,.022,'#303f42');
+  for(const y of [.765,.814,.862]){
+    b.surface('metal',{roughness:.31}).box(0,y,1.773,.68,.014,.017,trim);
+  }
+  b.surface('metal',{roughness:.23}).box(0,.934,1.684,.095,.022,.08,trim);
+  for(const side of [-1,1]){
+    b.surface('metal',{roughness:.32}).box(side*.67,.84,1.721,.36,.22,.035,trim);
+    b.surface('lamp',{roughness:.17}).box(side*.67,.84,1.747,.30,.166,.025,'#fff0c0');
+    b.surface('lamp',{roughness:.15}).box(side*.67,.888,1.762,.25,.028,.013,'#fff8df');
+    b.surface('glass',{roughness:.2}).box(side*.818,.79,1.748,.063,.065,.029,'#eab35c');
+    b.surface('metal',{roughness:.4}).box(side*.67,.80,-1.718,.35,.23,.028,'#6e6061');
+    b.surface('glass',{roughness:.16}).box(side*.67,.80,-1.738,.32,.18,.022,'#d76053');
+    b.surface('glass',{roughness:.17}).box(side*.67,.727,-1.751,.25,.030,.008,'#f2c49c');
+  }
+  b.surface('metal',{roughness:.55}).box(.61,.45,-1.729,.20,.09,.21,'#8a9692');
+  b.surface('rubber').box(.61,.45,-1.843,.13,.052,.021,'#3d4c4b');
+
+  if(style===2){
+    // Rounded-shoulder, cream-roof delivery van with a painted florist panel.
+    b.surface('paint').geometry(carLoft([
+      [-1.49,.825,.91,1.66,.065],[-1.36,.875,.91,1.68,.075],
+      [.63,.875,.91,1.68,.075],[.91,.79,.91,1.60,.06],
+    ]),paint);
+    b.surface('paint',{roughness:.38}).geometry(carLoft([
+      [-1.50,.83,1.61,1.71,.025],[-1.36,.895,1.62,1.74,.025],
+      [.62,.895,1.62,1.74,.025],[.88,.81,1.58,1.70,.025],
+    ]),'#f3e8d0');
+    b.surface('metal',{roughness:.38}).box(0,1.32,.921,1.49,.50,.029,black);
+    b.surface('glass').box(0,1.32,.942,1.39,.43,.019,glass);
+    b.surface('paint').box(0,1.32,.956,.044,.44,.018,paint);
+    b.surface('glass').box(-.39,1.49,.955,.48,.035,.012,reflection);
+    for(const side of [-1,1]){
+      b.surface('glass').box(side*.882,1.31,.34,.026,.43,.59,glass);
+      b.surface('glass').box(side*.899,1.47,.34,.012,.035,.49,reflection);
+      b.surface('paint',{roughness:.5}).box(side*.882,1.21,-.03,.021,.66,.022,darker);
+      b.surface('paint',{roughness:.45}).box(side*.884,1.31,-.75,.025,.49,.93,'#f6ebd4');
+      // Pixel-art flower and leaves, deliberately legible from overhead.
+      b.box(side*.904,1.29,-.77,.017,.24,.046,'#6b9676');
+      b.box(side*.905,1.23,-.68,.018,.073,.16,'#7da57e');
+      b.box(side*.906,1.39,-.77,.017,.24,.10,'#e89873');
+      b.box(side*.906,1.39,-.77,.017,.10,.25,'#e89873');
+      b.box(side*.918,1.39,-.77,.015,.077,.077,'#edbe60');
+      b.surface('metal',{roughness:.33}).box(side*.897,1.06,-.05,.029,.047,.16,trim);
+      b.surface('paint').box(side*.88,.967,-.77,.02,.055,1.12,lighter);
+    }
+    for(const side of [-1,1]){
+      b.surface('glass').box(side*.40,1.43,-1.51,.57,.29,.025,glass);
+      b.surface('glass').box(side*.40,1.54,-1.527,.47,.030,.012,reflection);
+      b.surface('metal',{roughness:.35}).box(side*.13,1.10,-1.52,.11,.049,.025,trim);
+      for(const y of [1.13,1.53])b.surface('metal',{roughness:.41}).box(side*.76,y,-1.518,.09,.09,.027,trim);
+    }
+    b.surface('paint').box(0,1.27,-1.52,.035,.72,.022,darker);
+    for(const z of [-1.12,-.56,.0,.56]){
+      b.surface('paint',{roughness:.48}).box(0,1.725,z,1.26,.023,.035,'#e5d9c2');
+    }
+  }else{
+    // Distinct rake, rear profile and roof length for the hatch and wagon.
+    const wagon=style===1;
+    const low=[.94,.82,wagon?-1.43:-1.28,.90];
+    const high=[1.39,.72,wagon?-1.27:-.96,.43];
+    b.surface('glass').geometry(carCabin(low,high),glass);
+    b.surface('paint').geometry(carCabin(
+      [1.365,.75,high[2]-.045,high[3]+.045],
+      [1.50,.69,high[2]+.035,high[3]-.02]
+    ),wagon?'#e8dfcb':lighter);
+    for(const side of [-1,1]){
+      for(const z of [low[2],-.20,low[3]]){
+        const t=(z-low[2])/(low[3]-low[2]);
+        const topZ=THREE.MathUtils.lerp(high[2],high[3],t);
+        b.surface('paint',{roughness:.38});
+        carPillar(b,[side*.83,.96,z],[side*.728,1.39,topZ],.047,.105,paint);
+      }
+      const topReflectionX=side*.758;
+      b.surface('glass').box(topReflectionX,1.29,wagon?-.49:-.32,.019,.032,wagon?1.22:.93,reflection,0,0,side*.22);
+      b.surface('metal',{roughness:.36}).box(side*.835,.965,(low[2]+low[3])/2,.024,.035,low[3]-low[2],trim);
+      if(wagon){
+        b.surface('metal',{roughness:.4}).box(side*.59,1.535,-.40,.055,.075,1.48,black);
+      }
+    }
+    // Reflections sit on the sloping windshield, not a vertical fake pane.
+    b.surface('glass').box(-.24,1.30,.535,.68,.036,.026,reflection,-.80);
+    b.surface('rubber',{roughness:.75}).box(0,1.002,.858,.98,.025,.035,black,-.80);
+    b.surface('metal',{roughness:.5}).box(0,1.02,low[2]-.015,.40,.038,.027,black);
+    if(wagon){
+      for(const z of [-.85,.38]){
+        b.surface('metal',{roughness:.42}).box(0,1.574,z,1.54,.065,.095,'#465c61');
+      }
+      // A faceted surfboard with a tapered nose, tail and painted stringer.
+      b.surface('paint',{roughness:.32,metalness:0}).geometry(carLoft([
+        [-1.68,.15,1.615,1.723,.023],[-1.46,.29,1.615,1.73,.025],
+        [-.30,.32,1.615,1.73,.025],[1.05,.27,1.615,1.73,.025],
+        [1.42,.10,1.62,1.715,.025],[1.50,.045,1.64,1.695,.015],
+      ]),'#f3e7cb');
+      b.box(0,1.736,-.12,.15,.016,2.63,'#d87e65');
+      b.box(.12,1.735,-.12,.043,.014,2.45,'#7aa7a0');
+      for(const z of [-.85,.38]){
+        b.surface('fabric').box(0,1.75,z,.65,.025,.055,'#50686c');
+      }
+    }else{
+      // A flush sunroof inset and bright sky highlight read from above.
+      b.surface('metal',{roughness:.34}).box(0,1.513,-.23,1.08,.018,.81,'#e4c8a0');
+      b.surface('glass').box(0,1.527,-.23,1,.015,.73,'#618c90');
+      b.surface('glass').box(-.26,1.538,-.23,.035,.01,.68,'#9abbb3');
+    }
+  }
+  const mesh=b.finish();
+  mesh.geometry.translate(0,-CAR_WHEEL_BOTTOM,0);
   mesh.geometry.computeBoundingBox();
-  const { min, max } = mesh.geometry.boundingBox;
+  mesh.geometry.computeBoundingSphere();
+  const {min,max}=mesh.geometry.boundingBox;
   root.add(mesh);
-  root.userData.halfWidth = Math.max(-min.x, max.x);
-  root.userData.halfLength = Math.max(-min.z, max.z);
+  root.userData.halfWidth=Math.max(-min.x,max.x);
+  root.userData.halfLength=Math.max(-min.z,max.z);
   return root;
 }
 

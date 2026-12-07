@@ -186,7 +186,7 @@ try {
   await fixture.waitForFunction(()=>typeof window.renderGeometryCase==='function');
   let daylightOverview;
   const renderBudgets=[];
-  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','recycled']){
+  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','fleet','recycled']){
     const info=await fixture.evaluate(name=>window.renderGeometryCase(name,'performance'),name);
     assert.equal(info.blocks,6);
     assert.equal(info.shaderErrors,0);
@@ -212,7 +212,7 @@ try {
   // Exercise every new lighting/material path on all tiers. The diagnostic
   // page has no animation loop, keeping software WebGL cost predictable.
   for(const quality of ['performance','balanced','high']) {
-    const names=quality==='performance'?['night','night-street','rain','winter','autumn','spring','fog','sunset']:['night','rain','winter','autumn'];
+    const names=quality==='performance'?['night','night-street','fleet-night','rain','winter','autumn','spring','fog','sunset']:['night','rain','winter','autumn'];
     for(const name of names){
       const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
       assert.equal(info.shaderErrors,0,`${quality}/${name}: shader diagnostics`);
