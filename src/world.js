@@ -1046,10 +1046,10 @@ function landscape(b,x,z,r,zone,variant) {
   function play(u,v){
     // Climbing tower, striped slide, ladder and seesaw, all within the park.
     tile(u,v,4.5,5.4,'#cfad82','rubber');
-    for(const dx of [-1,1])for(const dz of [-1,1])put(u+dx*.68,floor+.95,v+dz*.66,.16,1.9,.16,dark,'metal');
+    for(const dx of [-1,1])for(const dz of [-1,1])put(u+dx*.68,floor+1.0,v+dz*.66,.16,2.0,.16,dark,'metal');
     slab(u,v,1.6,1.6,floor+1.30,.16,wood,'wood');
     slab(u,v,1.8,1.8,floor+2.12,.18,fabric,'paint');
-    for(let i=0;i<6;i++)put(u,floor+.19+i*.20,v-1.10-i*.11,.68,.21,.22,'#d49b5d','paint');
+    for(let i=0;i<6;i++)put(u,floor+.13+i*.20,v-1.65+i*.15,.68,.23,.25,'#d49b5d','paint');
     // Each slide step overlaps its neighbor, starting at the platform.
     for(let i=0;i<5;i++)put(u,floor+1.19-i*.20,v+.81+i*.27,.68,.24,.39,'#7faaa4','paint');
     put(u+1.57,floor+.30,v-.55,.16,.60,.18,dark,'metal');
@@ -1125,7 +1125,7 @@ function landscape(b,x,z,r,zone,variant) {
         for(const dir of [-1,1]){flowers(dir*3.5,0,1.45,4.9);seat(0,dir*2.8,2.2,true,true);}
         break;
       case 1: // Recreation ground
-        court(-1.35,0,6.2,7.1);play(2.65,0);break;
+        court(-2.4,0,5.0,7.1);play(2.65,0);break;
       case 2: // Covered picnic grove
         pergola(0,0,7.5,5.8,2.9);picnic(-2,0);picnic(2,0);
         flowers(0,-3.4,2.4,1.05);flowers(0,3.4,2.4,1.05);break;
