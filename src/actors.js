@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAR_WHEEL_BOTTOM, RAMP, ROAD_GRADE, SKATER_DECK_PIVOT, SKATER_SHOE_DATUM } from './geometry.js';
+import { CAR_WHEEL_BOTTOM, RAMP, ROAD_GRADE } from './geometry.js';
 import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
+import { createSkaterModel } from './skater.js';
 
 // Each primitive carries its surface response through merging. Glass, rubber,
 // paint and metal can share one draw call without sharing the same roughness.
@@ -132,122 +133,11 @@ function builder(defaultSurface = 'fabric', defaultOptions = {}, vehicle = false
   };
 }
 
-/** Forward is +Z; board and body have independent, useful lean pivots. */
+/** The rider rig uses the same material batching infrastructure as the city actors. */
 export function createSkater(colour = '#e98066') {
-  const root = new THREE.Group();
-  root.name = 'Sunny the skater';
-  const board = new THREE.Group();
-  board.name = 'Skateboard';
-  const deck = builder('wood', { roughness: 0.7 });
-  deck.box(0, 0.22, 0, 0.52, 0.09, 1.47, '#f2cd75');
-  deck.surface('rubber', { roughness: 0.98 }).box(0, 0.27, 0, 0.48, 0.055, 1.24, '#263b43');
-  deck.surface('wood', { roughness: 0.68 }).box(0, 0.245, 0.74, 0.46, 0.075, 0.24, '#ee9d74', -0.2);
-  deck.box(0, 0.245, -0.74, 0.46, 0.075, 0.24, '#ee9d74', 0.2);
-  deck.surface('paint', { roughness: 0.58, metalness: 0 }).box(0, 0.305, 0.47, 0.47, 0.022, 0.12, '#f7dd83');
-  deck.box(0, 0.305, -0.45, 0.47, 0.022, 0.1, '#72bbac');
-  for (const z of [-0.5, 0.5]) {
-    deck.surface('metal', { roughness: 0.34 }).box(0, 0.16, z, 0.65, 0.09, 0.1, '#b8c1bc');
-    deck.box(0, 0.19, z, 0.17, 0.11, 0.19, '#667c7d');
-    for (const x of [-0.29, 0.29]) {
-      deck.surface('rubber', { roughness: 0.71 }).box(x, 0.12, z, 0.14, 0.22, 0.22, '#faf4d9');
-      deck.surface('metal', { roughness: 0.28 }).box(x < 0 ? -0.367 : 0.367, 0.12, z, 0.018, 0.09, 0.09, '#d9926c');
-    }
-    for (const x of [-0.13, 0.13]) deck.surface('metal', { roughness: 0.25 }).box(x, 0.307, z, 0.025, 0.012, 0.025, '#c9d5cf');
-  }
-  const boardMesh = deck.finish();
-  boardMesh.geometry.translate(0, -SKATER_DECK_PIVOT, 0);
-  board.position.y = SKATER_DECK_PIVOT;
-  board.add(boardMesh);
-  root.add(board);
-
-  const body = new THREE.Group();
-  body.name = 'Skater body';
-  body.position.y = SKATER_SHOE_DATUM;
-  const feet = new THREE.Group();
-  feet.name = 'Skater shoes';
-  feet.position.y = SKATER_SHOE_DATUM;
-  const shoes = builder();
-  const b = builder();
-  // A sideways stance, sock stripes, white toe caps and bright little laces.
-  for (const [x, z] of [[-0.08, -0.34], [0.07, 0.34]]) {
-    shoes.surface('fabric').box(x + 0.055, 0.095, z, 0.4, 0.17, 0.24, '#f8f3e5', 0, 0.13);
-    shoes.surface('rubber', { roughness: 0.88 }).box(x + 0.055, 0.025, z, 0.42, 0.045, 0.26, '#e0d4bd', 0, 0.13);
-    b.surface('fabric').box(x + 0.05, 0.185, z, 0.15, 0.15, 0.17, '#fff8df');
-    b.box(x + 0.05, 0.23, z, 0.157, 0.035, 0.177, '#e47760');
-    b.surface('skin').box(x + 0.04, 0.335, z, 0.18, 0.16, 0.19, '#dca777');
-    b.surface('fabric').box(x + 0.04, 0.46, z, 0.24, 0.22, 0.29, '#2e797e');
-    shoes.surface('fabric').box(x - 0.01, 0.187, z - 0.045, 0.14, 0.018, 0.025, '#a7b5af');
-    shoes.box(x - 0.01, 0.187, z + 0.025, 0.14, 0.018, 0.025, '#a7b5af');
-  }
-  b.box(0.01, 0.55, 0, 0.44, 0.27, 0.66, '#378e8c');
-  b.box(0, 0.79, 0, 0.62, 0.4, 0.55, colour);
-  b.box(0, 0.595, 0, 0.63, 0.075, 0.56, '#cd695c');
-  b.box(0, 1.005, 0, 0.3, 0.07, 0.29, '#f4a587');
-  // Tiny sun patch and the raised hoodie hood on the uphill side.
-  b.box(0.05, 0.84, 0.286, 0.19, 0.15, 0.02, '#fff0be');
-  b.box(0.05, 0.84, 0.299, 0.08, 0.08, 0.014, '#e7ae54');
-  b.box(0, 0.98, -0.255, 0.38, 0.15, 0.18, '#f19d80');
-  b.surface('skin').box(0, 1.095, 0.02, 0.24, 0.16, 0.26, '#e5b487');
-  body.add(b.finish());
-
-  const head = new THREE.Group();
-  head.name = 'Helmet and face';
-  head.position.set(0, 1.22, 0.04);
-  const h = builder('skin');
-  h.box(0, 0.015, 0, 0.48, 0.44, 0.46, '#f1c496');
-  h.box(-0.255, -0.005, 0, 0.07, 0.14, 0.12, '#eab68c');
-  h.box(0.255, -0.005, 0, 0.07, 0.14, 0.12, '#eab68c');
-  h.surface('paint', { roughness: 0.3, metalness: 0 }).box(0, 0.2, -0.04, 0.57, 0.26, 0.59, '#f6ce66');
-  h.box(0, 0.355, -0.04, 0.43, 0.08, 0.45, '#ffe395');
-  h.box(0, 0.085, 0.26, 0.55, 0.08, 0.13, '#dfaf4f');
-  h.box(0, 0.405, -0.04, 0.07, 0.025, 0.34, '#ffe9ad');
-  for (const x of [-0.155, 0.155]) {
-    h.surface('rubber').box(x, 0.37, -0.13, 0.045, 0.025, 0.15, '#dbaa46');
-    h.surface('glass').box(x, 0.01, 0.237, 0.085, 0.095, 0.026, '#343d40');
-    h.box(x - 0.012, 0.035, 0.254, 0.025, 0.028, 0.012, '#fff7d7');
-    h.surface('skin').box(x * 1.14, -0.085, 0.239, 0.08, 0.04, 0.018, '#e79b82');
-  }
-  h.box(0, -0.115, 0.246, 0.07, 0.024, 0.02, '#9d6455');
-  h.surface('fabric').box(-0.238, -0.075, -0.03, 0.025, 0.24, 0.04, '#557577');
-  h.box(0.238, -0.075, -0.03, 0.025, 0.24, 0.04, '#557577');
-  head.add(h.finish());
-  body.add(head);
-
-  const arms = [];
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.28, 0.9, 0);
-    arm.rotation.z = side * 0.33;
-    arm.rotation.x = side * 0.13;
-    const a = builder();
-    a.box(side * 0.16, -0.08, 0, 0.28, 0.24, 0.26, colour, 0, 0, side * 0.28);
-    a.surface('skin').box(side * 0.31, -0.15, 0.04, 0.2, 0.22, 0.23, '#efb58d');
-    a.box(side * 0.4, -0.15, 0.04, 0.11, 0.2, 0.25, '#f4c396');
-    arm.add(a.finish());
-    body.add(arm);
-    arms.push(arm);
-  }
-  feet.add(shoes.finish());
-  root.add(feet, body);
-  root.userData = { board, body, feet, head, leftArm: arms[0], rightArm: arms[1], arms };
-  return root;
+  return createSkaterModel(colour,builder);
 }
-
-/** Keep the shoes planted when crouching and rotate flips around the deck. */
-export function poseSkater(root, { pitch = 0, lean = 0, tuck = false, brake = false,
-    landing = 0, flipProgress = 0 } = {}) {
-  const {board, body, feet} = root.userData;
-  root.rotation.set(pitch, lean * 0.36, -lean * 0.13);
-  const progress = THREE.MathUtils.clamp(flipProgress, 0, 1);
-  const angle = progress * Math.PI * 2;
-  // The deck and wheels sweep up toward the feet during a flip. Lift the
-  // shoes and rider over that envelope instead of rotating through them.
-  const lift = 0.36 * Math.abs(Math.sin(angle)) + 0.17 * Math.sin(Math.PI * progress);
-  board.rotation.z = angle;
-  feet.position.y = SKATER_SHOE_DATUM + lift;
-  body.position.y = SKATER_SHOE_DATUM + lift;
-  body.scale.y = Math.max(0.76, 1 - (tuck ? 0.16 : 0) - (brake ? 0.10 : 0) - landing * 0.12);
-}
+export { poseSkater } from './skater.js';
 
 // Cross sections are [z, halfWidth, bottom, top, corner bevel]. Each
 // facet owns its vertices/normals, preserving the game's miniature aesthetic.
