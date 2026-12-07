@@ -37,7 +37,7 @@ registerSurface('metal', [C.iron, '#b8c0ac', '#536d70', '#a4b3a0', '#c9c7ba', '#
 registerSurface('window', [C.window, C.windowLight, '#739497', '#72939b']);
 registerSurface('glass', ['#507e8b']);
 registerSurface('rubber', ['#405b61', '#526b65', '#586a69']);
-registerSurface('paint', ['#d78e69', '#e3b17c', '#648c81', '#54796e', '#345b56', '#cee0ba', '#d99770', '#456f73', '#7d9482', '#8caf9b']);
+registerSurface('paint', ['#d78e69', '#e3b17c', '#648c81', '#54796e', '#345b56', '#cee0ba', '#d99770', '#456f73', '#7d9482', '#8caf9b', '#8e9bb8', '#e0bb72', '#c28f9e', '#6f8a9c']);
 registerSurface('fabric', ['#dc987f', '#afc0ad', '#e6b381', '#a8c0ad', '#de9a90', '#d48368', '#789d86', '#d4af64', '#87aa9e', '#d88e79', '#d6947e']);
 registerSurface('water', ['#477f83', '#83b5ad', '#629e9a', '#96c2ba', '#afcfc4']);
 const surfaceForTone = tone => surfaceKinds.get(tone) || 'plaster';
