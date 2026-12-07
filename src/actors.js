@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAR_WHEEL_BOTTOM, RAMP, ROAD_GRADE, SKATER_DECK_PIVOT, SKATER_SHOE_DATUM } from './geometry.js';
+import { CAR_WHEEL_BOTTOM, carStyleIndex, RAMP, ROAD_GRADE, SKATER_DECK_PIVOT, SKATER_SHOE_DATUM } from './geometry.js';
 import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
 
 // Each primitive carries its surface response through merging. Glass, rubber,
@@ -323,10 +323,10 @@ function carWheel(b,side,z,style,rolling) {
       b.surface('metal',{roughness:.5}).box(side*1.089,.37+Math.cos(a)*.083,z+Math.sin(a)*.083,.012,.037,.025,'#536568',a);
     }
   }else{
-    const spokes=style===1?6:5;
+    const spokes=style===1?6:style===3?4:5;
     for(let i=0;i<spokes;i++){
       const a=i*Math.PI*2/spokes;
-      b.surface('metal',{roughness:.25}).box(side*1.072,.37+Math.cos(a)*.106,z+Math.sin(a)*.106,.019,.135,.039,chrome,a);
+      b.surface('metal',{roughness:.25}).box(side*1.072,.37+Math.cos(a)*.106,z+Math.sin(a)*.106,.019,.135,style===3?.066:.039,style===3?'#829194':chrome,a);
     }
     disk(.062,.025,1.078,'#c6d0c8','metal',.23);
   }
@@ -334,10 +334,33 @@ function carWheel(b,side,z,style,rolling) {
   b.wheel();
 }
 
+// Four distinct body and bonnet profiles share only the physical wheelbase
+// and lamp anchors. There is no common decorative belt-line or livery.
+const CAR_BODY_PROFILES = [
+  // Rounded compact hatchback.
+  [[-1.72,.81,.66,.86,.055],[-1.38,.92,.66,.96,.065],
+    [.76,.92,.66,.95,.065],[1.35,.88,.66,.91,.065],[1.72,.83,.66,.89,.05]],
+  // Long, squared-off station wagon.
+  [[-1.72,.86,.66,.94,.035],[-1.49,.945,.66,.97,.045],
+    [.84,.945,.66,.97,.045],[1.42,.93,.66,.94,.04],[1.72,.83,.66,.89,.05]],
+  // Upright delivery van with a short, rounded nose.
+  [[-1.72,.85,.66,.91,.045],[-1.48,.945,.66,.99,.055],
+    [.80,.945,.66,.99,.055],[1.27,.91,.66,.94,.055],[1.72,.83,.66,.89,.05]],
+  // Utility pickup with squared fenders and a level bed platform.
+  [[-1.72,.87,.66,.93,.035],[-1.48,.945,.66,.97,.04],
+    [.90,.945,.66,.98,.04],[1.42,.93,.66,.96,.04],[1.72,.83,.66,.89,.05]],
+];
+const CAR_HOODS = [
+  [[.77,.77,.91,.985,.035],[1.30,.74,.88,.955,.035],[1.69,.70,.865,.91,.025]],
+  [[.77,.81,.93,.99,.02],[1.36,.79,.90,.975,.02],[1.69,.73,.865,.91,.019]],
+  [[.90,.79,.92,.985,.04],[1.24,.77,.90,.96,.035],[1.69,.73,.865,.91,.019]],
+  [[.83,.82,.94,1.045,.025],[1.31,.81,.92,1.025,.025],[1.69,.73,.865,.91,.019]],
+];
+
 export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } = {}) {
   const root = new THREE.Group();
-  const style = Math.abs(Math.trunc(variant)) % 3;
-  root.name = ['Little city hatchback', 'Weekend surf wagon', 'Flower delivery van'][style];
+  const style = carStyleIndex(variant);
+  root.name = ['Little city hatchback', 'Weekend surf wagon', 'Flower delivery van', 'Utility pickup'][style];
   const b = builder('paint', {}, true);
   const paint = new THREE.Color(colour);
   const lighter = paint.clone().lerp(new THREE.Color('#fff4dc'),.23);
@@ -347,42 +370,48 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
   // Wheels sit in real gaps in the lower bodywork. The chassis joins the
   // four corners behind the wheels rather than drawing a solid side slab.
   b.surface('metal',{roughness:.68}).box(0,.41,0,1.47,.25,3.16,'#354347');
-  b.surface('paint').geometry(carLoft([
-    [-1.72,.83,.66,.88,.055],[-1.44,.945,.66,.96,.075],
-    [.84,.945,.66,.97,.07],[1.42,.91,.66,.93,.065],[1.72,.83,.66,.89,.05],
-  ]),paint);
+  b.surface('paint').geometry(carLoft(CAR_BODY_PROFILES[style]),paint);
   for(const [z,d] of [[-1.60,.22],[0,1.34],[1.60,.22]]){
-    b.surface('paint',{roughness:.39}).box(0,.57,z,1.81,.27,d,darker);
+    b.surface('paint',{roughness:.39}).box(0,.57,z,1.81,.27,d,style===3?darker:paint);
   }
-  // Sculpted bonnet and contrasting lower valances.
-  b.surface('paint').geometry(carLoft([
-    [.77,.79,.91,.985,.025],[1.34,.78,.88,.963,.025],[1.69,.73,.865,.91,.019],
-  ]),lighter);
+  b.surface('paint').geometry(carLoft(CAR_HOODS[style]),paint);
+  if(style===3){
+    // Raised center hood stamping, not an applied stripe.
+    b.surface('paint').geometry(carLoft([
+      [.94,.38,1.015,1.09,.02],[1.23,.34,1.005,1.075,.02],[1.55,.21,.945,.99,.015],
+    ]),paint);
+  }
   for(const side of [-1,1]){
-    b.surface('paint').box(side*.58,.963,1.14,.035,.018,.65,darker,.045);
-    b.surface('rubber',{roughness:.83}).box(side*.914,.50,0,.045,.075,1.27,black);
     for(const z of [-1.05,1.05])carWheel(b,side,z,style,rolling);
     // Wheel-opening trim is three pieces and follows the tire shoulder.
     for(const z of [-1.05,1.05]){
-      b.surface('paint',{roughness:.42}).box(side*.946,.707,z,.043,.071,.52,darker);
+      const archX=style===0?.921:.946;
+      const archColour=style===3?black:paint;
+      b.surface(style===3?'rubber':'paint',{roughness:style===3?.78:.42}).box(side*archX,.707,z,.043,.071,.52,archColour);
       for(const sign of [-1,1]){
-        b.surface('paint',{roughness:.42}).box(side*.936,.648,z+sign*.31,.052,.14,.08,darker,sign*-.52);
+        b.surface(style===3?'rubber':'paint',{roughness:style===3?.78:.42}).box(side*(archX-.01),.648,z+sign*.31,.052,.14,.08,archColour,sign*-.52);
         b.surface('rubber').box(side*.81,.44,z+sign*.365,.20,.14,.045,black);
       }
     }
-    // Belt-line, visible door panel breaks and metal handles.
-    b.surface('paint').box(side*.947,.825,0,.028,.035,1.94,lighter);
-    b.surface('paint',{roughness:.5}).box(side*.951,.737,-.20,.021,.175,.018,darker);
-    b.surface('metal',{roughness:.3}).box(side*.962,.892,.05,.039,.043,.18,trim);
-    if(style===1){
-      b.surface('metal',{roughness:.3}).box(side*.962,.892,-.81,.039,.043,.18,trim);
-      // Classic surf wagon: warm two-tone side insert and chrome sill.
-      b.surface('paint',{roughness:.43,metalness:0}).box(side*.947,.776,-.40,.026,.065,1.37,'#e8d4aa');
-      b.surface('metal',{roughness:.4}).box(side*.951,.729,-.40,.021,.022,1.37,trim);
+    // Each vehicle owns its door layout and decoration. Hatch, van and
+    // pickup have uninterrupted solid-color flanks, not a shared stripe.
+    if(style===0){
+      b.surface('paint',{roughness:.5}).box(side*.922,.772,-.40,.022,.15,.018,darker);
+      b.surface('paint',{roughness:.42}).box(side*.929,.845,-.25,.027,.035,.13,darker);
+    }else if(style===1){
+      // Broad cream door inserts, separated by the body-color door gap.
+      for(const [z,length] of [[-.77,.65],[.02,.83]]){
+        b.surface('paint',{roughness:.43,metalness:0}).box(side*.947,.79,z,.026,.19,length,'#e8d4aa');
+        b.surface('metal',{roughness:.3}).box(side*.964,.895,z+.20,.039,.043,.15,trim);
+      }
+      b.surface('paint',{roughness:.5}).box(side*.953,.79,-.405,.021,.20,.025,darker);
     }else if(style===2){
-      b.surface('paint',{roughness:.47,metalness:0}).box(side*.947,.779,-.37,.023,.075,1.38,'#f3e8d0');
+      b.surface('paint',{roughness:.5}).box(side*.948,.77,.03,.019,.16,.022,darker);
+      b.surface('metal',{roughness:.35}).box(side*.959,.895,.24,.032,.047,.14,trim);
     }else{
-      b.surface('rubber',{roughness:.78}).box(side*.949,.77,-.48,.022,.037,.91,black);
+      b.surface('paint',{roughness:.5}).box(side*.948,.77,-.18,.019,.16,.022,darker);
+      b.surface('rubber',{roughness:.82}).box(side*.956,.465,.29,.12,.085,.78,black);
+      b.surface('metal',{roughness:.42}).box(side*.958,.895,.18,.028,.043,.13,trim);
     }
     // Mirrors have a short stalk and an inset reflective face.
     b.surface('rubber').box(side*.94,1.035,.53,.14,.07,.10,black);
@@ -396,8 +425,17 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
   // Rear lens centers match NightLights' existing brake instance transform.
   for(const sign of [-1,1]){
     b.surface('rubber',{roughness:.84}).box(0,.575,sign*1.735,1.77,.145,.16,black);
-    b.surface('metal',{roughness:.3}).box(0,.647,sign*1.765,1.88,.075,.13,trim);
-    for(const side of [-1,1])b.surface('rubber').box(side*.59,.645,sign*1.839,.13,.085,.034,black);
+    if(style===0){
+      b.surface('paint').box(0,.65,sign*1.758,1.76,.105,.14,paint);
+    }else if(style===1){
+      b.surface('metal',{roughness:.3}).box(0,.647,sign*1.765,1.88,.075,.13,trim);
+      for(const side of [-1,1])b.surface('rubber').box(side*.59,.645,sign*1.839,.13,.085,.034,black);
+    }else if(style===2){
+      b.surface('rubber',{roughness:.86}).box(0,.642,sign*1.758,1.82,.12,.14,black);
+    }else{
+      b.surface('rubber',{roughness:.86}).box(0,.63,sign*1.758,1.84,.15,.14,black);
+      b.surface('metal',{roughness:.52}).box(0,.566,sign*1.82,.74,.08,.055,'#899598');
+    }
     b.surface('paint',{roughness:.72,metalness:0}).box(0,.70,sign*1.84,.48,.13,.021,'#faf4d9');
     for(const x of [-.13,-.055,.035,.12]){
       b.surface('paint',{roughness:.76,metalness:0}).box(x,.70,sign*1.853,.032,.065,.007,'#647475');
@@ -414,18 +452,34 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
     for(const y of [.765,.814,.862]){
       b.surface('metal',{roughness:.31}).box(0,y,1.773,.68,.014,.017,trim);
     }
-  }else{
-    for(const x of [-.22,0,.22]){
-      b.surface('metal',{roughness:.38}).box(x,.814,1.773,.16,.032,.017,'#9caaa9');
+  }else if(style===3){
+    for(const x of [-.24,0,.24]){
+      b.surface('metal',{roughness:.48}).box(x,.814,1.773,.15,.14,.019,'#829194');
+      b.surface('rubber').box(x,.814,1.786,.085,.095,.012,black);
     }
+  }else{
+    b.surface('metal',{roughness:.38}).box(0,.814,1.773,.57,.032,.017,'#9caaa9');
     b.surface('metal',{roughness:.24}).box(0,.862,1.773,.14,.037,.017,trim);
   }
   b.surface('metal',{roughness:.23}).box(0,.934,1.684,.095,.022,.08,trim);
   for(const side of [-1,1]){
-    b.surface('metal',{roughness:.32}).box(side*.67,.84,1.721,.36,.22,.035,trim);
-    b.surface('lamp',{roughness:.17}).box(side*.67,.84,1.747,.30,.166,.025,'#fff0c0');
-    b.surface('lamp',{roughness:.15}).box(side*.67,.888,1.762,.25,.028,.013,'#fff8df');
-    b.surface('glass',{roughness:.2}).box(side*.818,.79,1.748,.063,.065,.029,'#eab35c');
+    if(style===1){
+      // Round vintage lamps, with a real circular chrome bezel.
+      for(const [radius,depth,z,kind,colour] of [
+        [.15,.039,1.721,'metal',trim],[.122,.025,1.748,'lamp','#fff0c0'],
+      ]){
+        const lens=new THREE.CylinderGeometry(radius,radius,depth,12);
+        lens.rotateX(Math.PI/2);lens.translate(side*.67,.84,z);
+        b.surface(kind,{roughness:kind==='lamp'?.17:.32}).geometry(lens,colour);
+      }
+    }else{
+      const lampWidth=style===0?.33:style===2?.23:.28;
+      const lampHeight=style===0?.105:style===2?.22:.15;
+      b.surface(style===3?'rubber':'metal',{roughness:style===3?.8:.32}).box(side*.67,.84,1.721,lampWidth+.04,lampHeight+.04,.035,style===3?black:trim);
+      b.surface('lamp',{roughness:.17}).box(side*.67,.84,1.747,lampWidth,lampHeight,.025,'#fff0c0');
+      if(style===3)b.surface('lamp',{roughness:.15}).box(side*.67,.937,1.76,.24,.035,.02,'#fff8df');
+    }
+    b.surface('glass',{roughness:.2}).box(side*.84,.79,1.748,.055,.065,.029,'#eab35c');
     b.surface('metal',{roughness:.4}).box(side*.67,.80,-1.718,.35,.23,.028,'#6e6061');
     b.surface('glass',{roughness:.16}).box(side*.67,.80,-1.738,.32,.18,.022,'#d76053');
     b.surface('glass',{roughness:.17}).box(side*.67,.727,-1.751,.25,.030,.008,'#f2c49c');
@@ -436,7 +490,7 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
   b.surface('rubber').box(.61,.45,-1.843,.13,.052,.021,'#3d4c4b');
 
   if(style===2){
-    // Rounded-shoulder, cream-roof delivery van with a painted florist panel.
+    // Rounded-shoulder delivery van: body-color roof and a florist panel.
     b.surface('paint').geometry(carLoft([
       [-1.49,.825,.91,1.66,.065],[-1.36,.875,.91,1.68,.075],
       [.63,.875,.91,1.68,.075],[.91,.79,.91,1.60,.06],
@@ -444,7 +498,7 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
     b.surface('paint',{roughness:.38}).geometry(carLoft([
       [-1.50,.83,1.61,1.71,.025],[-1.36,.895,1.62,1.74,.025],
       [.62,.895,1.62,1.74,.025],[.88,.81,1.58,1.70,.025],
-    ]),'#f3e8d0');
+    ]),lighter);
     b.surface('metal',{roughness:.38}).box(0,1.32,.921,1.49,.50,.029,black);
     b.surface('glass').box(0,1.32,.942,1.39,.43,.019,glass);
     b.surface('paint').box(0,1.32,.956,.044,.44,.018,paint);
@@ -461,7 +515,6 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
       b.box(side*.906,1.39,-.77,.017,.10,.25,'#e89873');
       b.box(side*.918,1.39,-.77,.015,.077,.077,'#edbe60');
       b.surface('metal',{roughness:.33}).box(side*.897,1.06,-.05,.029,.047,.16,trim);
-      b.surface('paint').box(side*.88,.967,-.77,.02,.055,1.12,lighter);
     }
     for(const side of [-1,1]){
       b.surface('glass').box(side*.40,1.43,-1.51,.57,.29,.025,glass);
@@ -471,8 +524,30 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
     }
     b.surface('paint').box(0,1.27,-1.52,.035,.72,.022,darker);
     for(const z of [-1.12,-.56,.0,.56]){
-      b.surface('paint',{roughness:.48}).box(0,1.725,z,1.26,.023,.035,'#e5d9c2');
+      b.surface('paint',{roughness:.48}).box(0,1.725,z,1.26,.023,.035,lighter);
     }
+  }else if(style===3){
+    // Short, forward cab and a genuinely recessed cargo bed. The rails and
+    // tailgate stand above a dark floor, with open air above the cargo area.
+    b.surface('glass').geometry(carCabin([.97,.82,-.19,.92],[1.49,.70,-.12,.48]),glass);
+    b.surface('paint').geometry(carCabin([1.46,.74,-.17,.53],[1.60,.69,-.12,.47]),paint);
+    for(const side of [-1,1]){
+      b.surface('paint',{roughness:.39});
+      carPillar(b,[side*.83,.98,-.19],[side*.71,1.49,-.12],.067,.12,paint);
+      carPillar(b,[side*.83,.98,.92],[side*.71,1.49,.48],.067,.12,paint);
+      b.surface('paint').box(side*.88,1.065,-.86,.15,.24,1.39,paint);
+      b.surface('rubber',{roughness:.88}).box(side*.88,1.193,-.86,.16,.025,1.39,black);
+      b.surface('glass').box(side*.733,1.38,.20,.025,.032,.29,reflection,0,0,side*.22);
+    }
+    b.surface('paint').box(0,1.065,-1.56,1.79,.24,.17,paint);
+    b.surface('rubber',{roughness:.88}).box(0,1.193,-1.56,1.79,.025,.17,black);
+    b.surface('rubber',{roughness:.92}).box(0,.985,-.87,1.58,.065,1.30,'#354347');
+    for(const x of [-.60,-.40,-.20,0,.20,.40,.60]){
+      b.surface('rubber',{roughness:.88}).box(x,1.026,-.87,.042,.025,1.22,'#465659');
+    }
+    b.surface('paint',{roughness:.45}).box(0,1.095,-.21,1.63,.23,.10,paint);
+    b.surface('glass').box(-.22,1.38,.584,.46,.035,.025,reflection,-.72);
+    b.surface('metal',{roughness:.4}).box(0,1.104,-1.651,.23,.047,.022,trim);
   }else{
     // Distinct rake, rear profile and roof length for the hatch and wagon.
     const wagon=style===1;
@@ -482,7 +557,7 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
     b.surface('paint').geometry(carCabin(
       [1.365,.75,high[2]-.045,high[3]+.045],
       [1.50,.69,high[2]+.035,high[3]-.02]
-    ),wagon?'#e8dfcb':lighter);
+    ),wagon?'#e8dfcb':'#35474a');
     for(const side of [-1,1]){
       for(const z of [low[2],-.20,low[3]]){
         const t=(z-low[2])/(low[3]-low[2]);
@@ -491,8 +566,7 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
         carPillar(b,[side*.83,.96,z],[side*.728,1.39,topZ],.047,.105,paint);
       }
       const topReflectionX=side*.758;
-      b.surface('glass').box(topReflectionX,1.29,wagon?-.49:-.32,.019,.032,wagon?1.22:.93,reflection,0,0,side*.22);
-      b.surface('metal',{roughness:.36}).box(side*.835,.965,(low[2]+low[3])/2,.024,.035,low[3]-low[2],trim);
+      b.surface('glass').box(topReflectionX,1.29,wagon?-.65:.12,.019,.032,wagon?.54:.39,reflection,0,0,side*.22);
       if(wagon){
         b.surface('metal',{roughness:.4}).box(side*.59,1.535,-.40,.055,.075,1.48,black);
       }
@@ -505,22 +579,23 @@ export function createCar(colour = '#ebbd65', variant = 0, { rolling = false } =
       for(const z of [-.85,.38]){
         b.surface('metal',{roughness:.42}).box(0,1.574,z,1.54,.065,.095,'#465c61');
       }
-      // A faceted surfboard with a tapered nose, tail and painted stringer.
+      // Broad color-blocked ends instead of longitudinal racing stripes.
+      const tail=[-.91,.305,1.615,1.75,.025],nose=[.82,.28,1.615,1.75,.025];
       b.surface('paint',{roughness:.32,metalness:0}).geometry(carLoft([
-        [-1.68,.15,1.615,1.723,.023],[-1.46,.29,1.615,1.73,.025],
-        [-.30,.32,1.615,1.73,.025],[1.05,.27,1.615,1.73,.025],
+        [-1.68,.15,1.615,1.723,.023],[-1.46,.29,1.615,1.75,.025],tail,
+      ]),'#d87e65');
+      b.geometry(carLoft([tail,[-.30,.32,1.615,1.75,.025],nose]),'#f3e7cb');
+      b.geometry(carLoft([nose,[1.05,.27,1.615,1.75,.025],
         [1.42,.10,1.62,1.715,.025],[1.50,.045,1.64,1.695,.015],
-      ]),'#f3e7cb');
-      b.box(0,1.736,-.12,.15,.016,2.63,'#d87e65');
-      b.box(.12,1.735,-.12,.043,.014,2.45,'#7aa7a0');
+      ]),'#7aa7a0');
       for(const z of [-.85,.38]){
         b.surface('fabric').box(0,1.75,z,.65,.025,.055,'#50686c');
       }
     }else{
       // A flush sunroof inset and bright sky highlight read from above.
-      b.surface('metal',{roughness:.34}).box(0,1.513,-.23,1.08,.018,.81,'#e4c8a0');
-      b.surface('glass').box(0,1.527,-.23,1,.015,.73,'#618c90');
-      b.surface('glass').box(-.26,1.538,-.23,.035,.01,.68,'#9abbb3');
+      b.surface('metal',{roughness:.34}).box(0,1.513,-.23,1.20,.018,1.02,'#35474a');
+      b.surface('glass').box(0,1.527,-.23,1.12,.015,.94,'#456f7a');
+      b.surface('glass').box(-.29,1.538,-.47,.14,.01,.32,'#83a8af');
     }
   }
   const mesh=b.finish(rolling ? movingCarMaterial : parkedCarMaterial);

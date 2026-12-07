@@ -31,8 +31,8 @@ view.renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
 };
 const cases = {
   overview: {z:0},
-  fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:9.6,fleet:true,motion:true},
-  'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:9.6,fleet:true,motion:true,environment:{timeOfDay:'night'}},
+  fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:12.5,fleet:true,motion:true},
+  'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:12.5,fleet:true,motion:true,environment:{timeOfDay:'night'}},
   ramp: {z:28, y:rampDeckHeight(-1), pitch:RAMP_SURFACE_ANGLE,
     target:[0,1.1,29], offset:[8,9,-8], height:7.2},
   kickflip: {z:40, y:2.4, airborne:true, flip:0.45,
@@ -72,7 +72,7 @@ window.renderGeometryCase = (name, quality = initialQuality) => {
   view.cameraZ = spec.z;
   view.resize();
   game.state.z = spec.z;
-  if(spec.fleet)game.state.objects=[0,1,2].map((variant)=>({id:900+variant,type:'car',x:(variant-1)*3.35,z:20,direction:1,speed:0,variant,color:['#e9b95e','#87aaa7','#e6a49b'][variant],braking:true}));
+  if(spec.fleet)game.state.objects=[0,1,2,3].map((variant)=>({id:900+variant,type:'car',x:(variant-1.5)*3.3,z:20,direction:1,speed:0,variant,color:['#e9b95e','#87aaa7','#e6a49b','#7590a8'][variant],braking:true}));
   game.state.y = spec.y ?? 0;
   game.state.grounded = !spec.airborne;
   game.state.surfacePitch = spec.pitch ?? ROAD_ANGLE;

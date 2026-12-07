@@ -30,7 +30,7 @@ test('collision footprints contain actual car mirrors, boards, leaning riders an
     assert.ok(Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x)) <= shape.halfWidth, `${label}: width`);
     assert.ok(Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z)) <= shape.halfLength, `${label}: length`);
   }
-  for (let variant = 0; variant < 3; variant++) for (const direction of [0, Math.PI]) {
+  for (let variant = 0; variant < 4; variant++) for (const direction of [0, Math.PI]) {
     const car = createCar('#e9b95e', variant);
     car.rotation.set(ROAD_ANGLE, direction, 0);
     contains(car, COLLISION.car, `car ${variant}`);

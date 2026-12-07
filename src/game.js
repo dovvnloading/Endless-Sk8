@@ -2,7 +2,7 @@
  * The simulation has no renderer or browser dependencies. Distances are metres,
  * time is seconds, and +z is downhill. Rendering can sample `state` every frame.
  */
-import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight } from './geometry.js';
+import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight, CAR_STYLE_COUNT } from './geometry.js';
 import { COLLISION, footprint, obstacleHeight, sweepBox } from './collision.js';
 import { canPlaceSolid, stepTraffic } from './traffic.js';
 
@@ -226,7 +226,7 @@ export class SkateGame {
         speed,
         direction: Math.sign(speed),
         color: colors[Math.floor(this.random() * colors.length)],
-        variant: Math.floor(this.random() * 4),
+        variant: Math.floor(this.random() * CAR_STYLE_COUNT),
       });
 
       // One traffic lane per row always leaves room to carve around it. Coins

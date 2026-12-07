@@ -26,7 +26,7 @@ test('world and actor batching preserves complete, physically valid surface data
   const world = new CityWorld(new THREE.Scene());
   const actors = [createSkater(), createRamp(), createCoin(), createDog(),
     ...Array.from({ length: 4 }, (_, i) => createPedestrian(i)),
-    ...Array.from({ length: 3 }, (_, i) => createCar('#e9b95e', i))];
+    ...Array.from({ length: 4 }, (_, i) => createCar('#e9b95e', i))];
   const kinds = new Set(Object.values(SURFACE_TYPES));
   try {
     for (const root of [...world.blocks.values(), ...actors]) root.traverse(mesh => {
@@ -73,7 +73,7 @@ test('street, pavement and sea keep their material identity after distant recycl
 });
 
 test('each single-batch car separates glass, paint, rubber and metal responses', () => {
-  for (let variant = 0; variant < 3; variant++) {
+  for (let variant = 0; variant < 4; variant++) {
     const car = createCar('#87aaa7', variant);
     try {
       assert.equal(car.children.length, 1, 'material detail must not multiply vehicle draw calls');

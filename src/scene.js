@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld } from './world.js';
 import { createSurfaceMaterial, setSurfaceTime, setSurfaceEnvironment, setSurfaceSky, disposeSurfaceResources } from './materials.js';
 import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture, skyBlendForEnvironment, orientSkyToLight } from './lighting.js';
-import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
+import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X, CAR_STYLE_COUNT } from './geometry.js';
 import { createSkater, poseSkater, createCar, setCarVisuals, createRamp, createCoin, setCoinLighting, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 import { EnvironmentController } from './environment.js';
@@ -116,7 +116,7 @@ export class SkateScene {
     this.dog=createDog();this.scene.add(this.dog);
     this.parkedCars=[];
     for(let i=0;i<this.neighborhood.parkedCars.length;i++){
-      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6','#7590a8','#e5d9b9','#a6b595','#b97565'][i%8],i%3);
+      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6','#7590a8','#e5d9b9','#a6b595','#b97565'][i%8],i%CAR_STYLE_COUNT);
       car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
     }
     this.birdFlight = new BirdFlight();

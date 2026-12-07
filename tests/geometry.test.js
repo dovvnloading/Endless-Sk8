@@ -18,7 +18,7 @@ function rayHeight(root, x, z) {
 test('all actor meshes have finite positions, normals and bounds', () => {
   const actors = [createSkater(), createRamp(), createCoin(), createDog(),
     ...Array.from({ length: PEDESTRIAN_STYLES }, (_, i) => createPedestrian(i)),
-    ...Array.from({ length: 3 }, (_, i) => createCar('#e9b95e', i))];
+    ...Array.from({ length: 4 }, (_, i) => createCar('#e9b95e', i))];
   for (const actor of actors) {
     actor.traverse((mesh) => {
       if (!mesh.isMesh) return;
@@ -282,7 +282,7 @@ test('city and actor primitives have no degenerate or reversed triangles', () =>
   const world = new CityWorld(scene);
   const actors = [createSkater(),createRamp(),createCoin(),createDog(),
     ...Array.from({length:PEDESTRIAN_STYLES},(_,i)=>createPedestrian(i)),
-    ...Array.from({length:3},(_,i)=>createCar('#e9b95e',i))];
+    ...Array.from({length:4},(_,i)=>createCar('#e9b95e',i))];
   try {
     for (const actor of [...world.blocks.values(),...actors]) actor.traverse((mesh) => {
       if (mesh.isMesh) checkTriangles(mesh.geometry,actor.name);

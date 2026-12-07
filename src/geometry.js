@@ -44,6 +44,8 @@ export function rampDeckHeight(localZ) {
 
 // Collision heights conservatively include roof accessories relative to the
 // sloped road plane. Horizontal mesh envelopes are shared in collision.js.
-const CAR_CLEARANCE_HEIGHTS = [1.49, 1.71, 1.69];
-export const carClearanceHeight = (variant = 0) => CAR_CLEARANCE_HEIGHTS[Math.abs(Math.trunc(variant)) % 3];
+const CAR_CLEARANCE_HEIGHTS = [1.49, 1.71, 1.69, 1.55];
+export const CAR_STYLE_COUNT = CAR_CLEARANCE_HEIGHTS.length;
+export const carStyleIndex = (variant = 0) => Math.abs(Math.trunc(variant)) % CAR_STYLE_COUNT;
+export const carClearanceHeight = (variant = 0) => CAR_CLEARANCE_HEIGHTS[carStyleIndex(variant)];
 export const CONE_CLEARANCE_HEIGHT = 0.83;

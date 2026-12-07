@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCar, CAR_WHEEL_RADIUS, setCarVisuals } from '../src/actors.js';
 import { SURFACE_TYPES } from '../src/materials.js';
-import { CAR_WHEEL_BOTTOM, ROAD_ANGLE, carClearanceHeight } from '../src/geometry.js';
+import { CAR_WHEEL_BOTTOM, ROAD_ANGLE, carClearanceHeight, CAR_STYLE_COUNT } from '../src/geometry.js';
 import { COLLISION } from '../src/collision.js';
 
 function hit(root, origin, direction) {
@@ -11,11 +11,13 @@ function hit(root, origin, direction) {
   const ray = new THREE.Raycaster(new THREE.Vector3(...origin),new THREE.Vector3(...direction));
   const first=ray.intersectObject(root,true)[0];
   assert.ok(first,'expected a visible car surface at '+origin.join(','));
-  return {point:first.point,kind:first.object.geometry.attributes.surface.getX(first.face.a)};
+  const attributes=first.object.geometry.attributes;
+  return {point:first.point,kind:attributes.surface.getX(first.face.a),
+    colour:new THREE.Color().fromBufferAttribute(attributes.color,first.face.a).getHexString()};
 }
 
 test('each redesigned car is still one material batch within the existing collision envelope',()=>{
-  for(let variant=0;variant<3;variant++){
+  for(let variant=0;variant<CAR_STYLE_COUNT;variant++){
     const car=createCar('#87aaa7',variant);
     const mesh=car.children[0];
     try {
@@ -38,7 +40,7 @@ test('each redesigned car is still one material batch within the existing collis
 });
 
 test('faceted tires, hubs and lenses remain exposed instead of disappearing into the body',()=>{
-  for(let variant=0;variant<3;variant++){
+  for(let variant=0;variant<CAR_STYLE_COUNT;variant++){
     const car=createCar('#e9b95e',variant);
     try {
       const y=.37-CAR_WHEEL_BOTTOM;
@@ -60,19 +62,49 @@ test('faceted tires, hubs and lenses remain exposed instead of disappearing into
   }
 });
 
-test('the three vehicle silhouettes retain different roof treatments',()=>{
-  const cars=[0,1,2].map(i=>createCar('#e9b95e',i));
+test('all four vehicle silhouettes retain different roof treatments',()=>{
+  const cars=Array.from({length:CAR_STYLE_COUNT},(_,i)=>createCar('#e9b95e',i));
   try {
     const roofs=cars.map(car=>hit(car,[0,4,-.23],[0,-1,0]));
     assert.equal(roofs[0].kind,SURFACE_TYPES.glass,'hatchback sunroof');
     assert.equal(roofs[1].kind,SURFACE_TYPES.paint,'wagon surfboard');
     assert.equal(roofs[2].kind,SURFACE_TYPES.paint,'van cap');
     assert.ok(roofs[0].point.y<roofs[2].point.y&&roofs[2].point.y<roofs[1].point.y);
+    const bed=hit(cars[3],[.10,4,-.85],[0,-1,0]);
+    const cab=hit(cars[3],[0,4,.15],[0,-1,0]);
+    assert.equal(bed.kind,SURFACE_TYPES.rubber,'pickup must expose its cargo floor');
+    assert.equal(cab.kind,SURFACE_TYPES.paint,'pickup has a solid short cab roof');
+    assert.ok(cab.point.y-bed.point.y>.45,'pickup bed must be open and visibly recessed');
+    assert.equal(new Set(cars.map(car=>car.name)).size,CAR_STYLE_COUNT);
+    assert.notDeepEqual(cars[0].children[0].geometry.attributes.position.array,
+      cars[3].children[0].geometry.attributes.position.array,'fourth variant is not a hatchback alias');
+  } finally {cars.forEach(car=>car.children[0].geometry.dispose());}
+});
+
+test('solid paint, wagon door panels and florist graphics replace the shared side stripe',()=>{
+  const colour='#87aaa7';
+  const cars=Array.from({length:CAR_STYLE_COUNT},(_,i)=>createCar(colour,i));
+  const base=new THREE.Color(colour).getHexString();
+  const cream=new THREE.Color('#e8d4aa').getHexString();
+  try {
+    for(const side of [-1,1]){
+      for(const z of [-.65,.20]){
+        for(const variant of [0,2,3]){
+          const flank=hit(cars[variant],[side*3,.825-CAR_WHEEL_BOTTOM,z],[-side,0,0]);
+          assert.equal(flank.kind,SURFACE_TYPES.paint);
+          assert.equal(flank.colour,base,cars[variant].name+' must not inherit a contrasting belt-line');
+        }
+        const insert=hit(cars[1],[side*3,.79-CAR_WHEEL_BOTTOM,z],[-side,0,0]);
+        assert.equal(insert.colour,cream,'only the wagon has cream door inserts');
+      }
+      const flower=hit(cars[2],[side*3,1.39-CAR_WHEEL_BOTTOM,-.77],[-side,0,0]);
+      assert.equal(flower.colour,new THREE.Color('#edbe60').getHexString(),'van keeps its own flower emblem');
+    }
   } finally {cars.forEach(car=>car.children[0].geometry.dispose());}
 });
 
 test('rolling hubs are isolated from the vehicle silhouette and keep a single mesh',()=>{
-  for(let variant=0;variant<3;variant++){
+  for(let variant=0;variant<CAR_STYLE_COUNT;variant++){
     const parked=createCar('#87aaa7',variant);
     const traffic=createCar('#87aaa7',variant,{rolling:true});
     try {
