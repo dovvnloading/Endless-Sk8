@@ -353,7 +353,7 @@ function assertGroundedComponents(kind, options) {
 }
 
 test('building variants have no isolated elevated primitive assemblies', () => {
-  for(const seed of [42,431,8242026]) for(let variant=0;variant<22;variant++) for(const side of [-1,1]) {
+  for(const seed of [42,431,8242026]) for(let variant=0;variant<26;variant++) for(const side of [-1,1]) {
     assertGroundedComponents('building',{seed,variant,side});
   }
 });
@@ -368,7 +368,7 @@ test('scenery parts form grounded assemblies on either roadside', () => {
 test('new architecture families have distinct silhouettes, stable geometry and safe footprints', () => {
   const signatures = new Set();
   const heights = [];
-  for (let variant = 12; variant < 22; variant++) {
+  for (let variant = 12; variant < 26; variant++) {
     const {parts} = createCityGeometrySample('building', {seed:42, variant, side:1});
     const repeat = createCityGeometrySample('building', {seed:42, variant, side:1});
     try {
@@ -392,6 +392,6 @@ test('new architecture families have distinct silhouettes, stable geometry and s
       for (const part of [...parts, ...repeat.parts]) part.dispose();
     }
   }
-  assert.equal(signatures.size, 10, 'all ten building families must have distinct silhouettes');
+  assert.equal(signatures.size, 14, 'all fourteen building families must have distinct silhouettes');
   assert.ok(Math.max(...heights) - Math.min(...heights) > 4, 'skyline needs low and tall buildings');
 });
