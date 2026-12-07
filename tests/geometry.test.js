@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog } from '../src/actors.js';
+import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog, PEDESTRIAN_STYLES } from '../src/actors.js';
 import { CityWorld, createCityGeometrySample } from '../src/world.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from '../src/mesh.js';
 import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X, ROAD_ANGLE, RAMP_SURFACE_ANGLE, SKATER_SCALE, SKATER_DECK_PIVOT, skaterContactOffset } from '../src/geometry.js';
@@ -16,7 +16,7 @@ function rayHeight(root, x, z) {
 
 test('all actor meshes have finite positions, normals and bounds', () => {
   const actors = [createSkater(), createRamp(), createCoin(), createDog(),
-    ...Array.from({ length: 4 }, (_, i) => createPedestrian(i)),
+    ...Array.from({ length: PEDESTRIAN_STYLES }, (_, i) => createPedestrian(i)),
     ...Array.from({ length: 3 }, (_, i) => createCar('#e9b95e', i))];
   for (const actor of actors) {
     actor.traverse((mesh) => {
@@ -280,7 +280,7 @@ test('city and actor primitives have no degenerate or reversed triangles', () =>
   const scene = new THREE.Scene();
   const world = new CityWorld(scene);
   const actors = [createSkater(),createRamp(),createCoin(),createDog(),
-    ...Array.from({length:4},(_,i)=>createPedestrian(i)),
+    ...Array.from({length:PEDESTRIAN_STYLES},(_,i)=>createPedestrian(i)),
     ...Array.from({length:3},(_,i)=>createCar('#e9b95e',i))];
   try {
     for (const actor of [...world.blocks.values(),...actors]) actor.traverse((mesh) => {
@@ -447,4 +447,46 @@ test('every scenery layout occurs in the initial city pool and survives recyclin
     world.update(0);
     assert.deepEqual(coverage(),expected);
   }finally {world.dispose();}
+});
+
+test('all ten neighbors have unique identities and remain within the walking envelope', () => {
+  const names=new Set();
+  for(let variant=0;variant<PEDESTRIAN_STYLES;variant++){
+    const actor=createPedestrian(variant);
+    try {
+      names.add(actor.name);
+      assert.equal(actor.userData.variant,variant);
+      const bounds=new THREE.Box3().setFromObject(actor);
+      assert.ok(bounds.min.x>=-.48 && bounds.max.x<=.48,actor.name);
+      assert.ok(bounds.min.z>=-.42 && bounds.max.z<=.42,actor.name);
+      assert.ok(bounds.min.y>=-.002 && bounds.max.y<=1.45,actor.name);
+      assert.equal(actor.children.length,1,'one batched mesh per neighbor');
+    }finally{actor.traverse(o=>{if(o.isMesh)o.geometry.dispose();});}
+  }
+  assert.equal(names.size,10);
+});
+
+test('six specimen tree species are grounded, distinct and keep the skating corridor clear', () => {
+  const silhouettes=new Set();
+  for(const seed of [42,431,8242026])for(let variant=0;variant<6;variant++)for(const side of [-1,1]){
+    assertGroundedComponents('specimen',{seed,variant,side});
+    const {parts}=createCityGeometrySample('specimen',{seed,variant,side});
+    try{
+      const bounds=new THREE.Box3();
+      for(const part of parts){
+        part.computeBoundingBox();
+        bounds.union(part.boundingBox);
+        assert.ok(part.attributes.position.array.every(Number.isFinite));
+        assert.ok(part.attributes.surface.array.every(Number.isFinite));
+        const pos=part.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          const x=Math.abs(pos.getX(i)),y=pos.getY(i)-groundHeight(pos.getZ(i));
+          assert.ok(x>6.5,'tree entered skating lane');
+          if(x<7.89)assert.ok(y>1.75,'crown entered walking envelope');
+        }
+      }
+      if(seed===42 && side===1)silhouettes.add((bounds.max.y-bounds.min.y).toFixed(2)+':'+(bounds.max.x-bounds.min.x).toFixed(2));
+    }finally{for(const part of parts)part.dispose();}
+  }
+  assert.equal(silhouettes.size,6);
 });
