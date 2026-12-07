@@ -7,7 +7,7 @@
 
 An endless downhill skating game set in Sunshine Hills, a miniature neighborhood with changing weather, day and night, and four seasons, built from procedural voxel geometry. A distant, high overhead orthographic camera keeps the route and surrounding city in view: pastel homes, tiled roofs, balconies, storefront awnings, flower boxes, trees, bicycles, pocket parks, and a seaside promenade.
 
-The city uses two prebuilt banks of six recyclable blocks, giving a 432-metre scenery cycle while keeping only six blocks attached to the scene. Alternate buildings, gardens, shore destinations, street props and painted crossings use the same collision-safe lot geometry. Five independently moving boats travel offshore with small wakes and optional motion; piers, beach clubs, lookout towers and a harbor beacon add coastal landmarks.
+The city uses two prebuilt banks of six recyclable blocks, recombined in sixteen deterministic district tours. The full arrangement sequence repeats after 3,456 metres while only six blocks and twelve city meshes are attached to the scene. Across the two banks, 44 landscape layouts and 12 shoreline destinations add parks, basketball courts, music pavilions, gardens, botanical markets, cafés, bathing pools and other coastal landmarks. Five independently moving boats travel offshore with compact animated wakes and wind- and rain-responsive motion; reduced-motion mode freezes the ambient movement.
 
 The world is rendered in real time with Three.js. The skater, vehicles, ramps, scenery, particles, music, and sound effects are generated in code; the game does not depend on downloaded models, texture packs, or audio files.
 
@@ -129,8 +129,8 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 | `src/neighborhood.js` | Pedestrian following, dog spacing and parked-car recycling |
 | `src/night-lights.js` | Bounded street illumination, headlight pools and brake lamps |
 | `src/geometry.js` | Shared geometry dimensions, road grade, actor ground heights, ramp deck and clearance contracts |
-| `src/world.js` | Two prebuilt banks of recycled voxel neighborhoods, parks, street furniture, and shoreline landmarks |
-| `src/harbor.js` | Bounded offshore boat movement, wakes and reduced-motion behavior |
+| `src/world.js` | Two prebuilt banks of recycled voxel neighborhoods, 16 mixed district tours, parks and shoreline landmarks |
+| `src/harbor.js` | Bounded offshore boat movement, animated wakes, weather-responsive chop and reduced-motion behavior |
 | `src/actors.js` | Skater, vehicle variants, wooden ramps, sun coins, and instanced particles |
 | `src/mesh.js` | Connected beams and exposed-face voxel column mesh construction |
 | `src/scene.js` | Three.js scene, overhead camera, lighting, postprocessing, model animation, and quality presets |
