@@ -40,6 +40,11 @@ export class SkateScene {
     this.frame = 0;
     this.cameraZ = 0;
     this.flipTime = 0;
+    this.flipDuration = .6;
+    this.flipPending = false;
+    this.poseTuck = 0;
+    this.poseBrake = 0;
+    this.poseSteer = 0;
     this.landing = 0;
     this.shake = 0;
     this.trailTime = 0;
@@ -92,11 +97,11 @@ export class SkateScene {
     this.skater = createSkater(settings.color);
     this.skater.scale.setScalar(SKATER_SCALE);
     this.scene.add(this.skater);
-    this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+    this.halo = new THREE.Mesh(new THREE.RingGeometry(.70, .76, 32), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.halo.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.halo);
     this.contactTexture = createContactTexture();
-    this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.5), new THREE.MeshBasicMaterial({ map: this.contactTexture, color: '#172227', opacity: .3, transparent: true, depthWrite: false }));
+    this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.88), new THREE.MeshBasicMaterial({ map: this.contactTexture, color: '#172227', opacity: .3, transparent: true, depthWrite: false }));
     this.contactShadow.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.contactShadow);
     this.particles = new ParticleSystem(this.scene, 450);
@@ -198,7 +203,8 @@ export class SkateScene {
   }
 
   reset() {
-    this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
+    this.cameraZ=0;this.flipTime=0;this.flipDuration=.6;this.flipPending=false;this.landing=0;this.shake=0;
+    this.poseTuck=0;this.poseBrake=0;this.poseSteer=0;
     this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();this.harbor.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
@@ -208,12 +214,14 @@ export class SkateScene {
 
   event(event) {
     // Kickflip is gameplay feedback, not an optional particle effect.
-    if(event.type==='trick')this.flipTime=.6;
+    if(event.type==='trick'){this.flipTime=.6;this.flipPending=true;}
+    // The core body animation remains active with decorative motion off.
+    if(event.type==='land')this.landing=.28;
     if(this.settings.motion===false)return;
     const p=this.position.set(event.x,groundHeight(event.z)+(event.y||.3)+.2,event.z);
     if(event.type==='coin')this.particles.burst(p,'#ffe2a1',9,1.7);
-    if(event.type==='ramp'){this.particles.burst(p,'#e4f2cc',25,3);this.landing=.15;}
-    if(event.type==='land'){this.particles.burst(p,event.kickflip?'#d1f3bb':'#e4d8bc',event.kickflip?30:16,2.4);this.landing=.25;}
+    if(event.type==='ramp')this.particles.burst(p,'#e4f2cc',25,3);
+    if(event.type==='land')this.particles.burst(p,event.kickflip?'#d1f3bb':'#e4d8bc',event.kickflip?30:16,2.4);
     if(event.type==='near-miss')this.particles.burst(p,'#fff0b0',15,3);
     if(event.type==='hit'){this.particles.burst(p,'#f2af8d',28,4.1);this.shake=.35;}
   }
@@ -229,20 +237,33 @@ export class SkateScene {
     // the fixed plane's original far edge after a sufficiently long run.
     this.base.position.set(0,groundHeight(state.z)-.9,state.z);
     const pitch=state.surfacePitch ?? ROAD_ANGLE;
-    const lean=state.velocityX/12;
-    this.flipTime=state.grounded?0:Math.max(0,this.flipTime-animdt);
-    const flipProgress=this.flipTime>0?1-this.flipTime/.6:0;
-    poseSkater(this.skater,{pitch,lean,tuck:input.tuck,brake:input.brake,landing:this.landing,flipProgress});
+    const lean=THREE.MathUtils.clamp(state.velocityX/8.6,-1,1);
+    const blend=1-Math.exp(-Math.max(0,animdt)*13);
+    this.poseTuck+=((input.tuck?1:0)-this.poseTuck)*blend;
+    this.poseBrake+=((input.brake?1:0)-this.poseBrake)*blend;
+    this.poseSteer+=((Number.isFinite(input.steer)?input.steer:0)-this.poseSteer)*blend;
+    if(state.grounded){this.flipTime=0;this.flipPending=false;}
+    else if(this.flipPending){
+      // Fit the visible board rotation inside the simulated flight. A late
+      // trick gets a quicker flick/catch instead of cutting off mid-spin.
+      const vy=state.vy||0,remaining=(vy+Math.sqrt(vy*vy+35*Math.max(0,state.y)))/17.5;
+      this.flipDuration=THREE.MathUtils.clamp(remaining*.86,.16,.56);
+      this.flipTime=this.flipDuration;this.flipPending=false;
+    }
+    if(!state.grounded)this.flipTime=Math.max(0,this.flipTime-animdt);
+    const flipProgress=this.flipTime>0?1-this.flipTime/this.flipDuration:0;
+    poseSkater(this.skater,{pitch,lean,tuck:this.poseTuck,brake:this.poseBrake,
+      steer:this.poseSteer,landing:this.landing/.28,flipProgress,airborne:!state.grounded,
+      airTime:state.airTime,verticalSpeed:state.vy,wheelTravel:state.z,
+      idle:this.settings.motion?this.time:0});
     this.skater.position.set(state.x,groundHeight(state.z)+ROAD_SURFACE_HEIGHT+state.y+skaterContactOffset(pitch,this.skater.rotation.z),state.z);
-    this.skater.userData.leftArm.rotation.z=(this.settings.motion?Math.sin(this.time*3)*.035:0)+Math.abs(lean)*.4;
-    this.skater.userData.rightArm.rotation.z=(this.settings.motion?-Math.sin(this.time*3)*.035:0)-Math.abs(lean)*.4;
     this.skater.visible=!moving||state.invincible<=0||Math.sin(this.time*22)>-.4;
     this.landing=Math.max(0,this.landing-animdt);
     this.contactShadow.position.set(state.x,groundHeight(state.z)+.095,state.z);
     this.contactShadow.scale.setScalar(1+state.y*.1);
     this.contactShadow.material.opacity=Math.max(.025,.32-state.y*.055);
     this.halo.position.set(state.x,groundHeight(state.z)+.105,state.z);
-    this.halo.material.opacity=moving?.46:.7;
+    this.halo.material.opacity=moving?.19:.48;
     this.halo.scale.setScalar(1+(this.settings.motion?Math.sin(this.time*2)*.035:0));
     const active=new Set();
     for(const obj of state.objects){
