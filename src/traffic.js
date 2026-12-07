@@ -36,7 +36,7 @@ function lowRider(car, rider) {
   // descending skater about to land in front of the driver still is.
   if (y > roof + .10 && !((rider.vy || 0) < 0 &&
       y + rider.vy*.45 - .5*17.5*.45*.45 < roof+.10)) return null;
-  return {...rider,type:'rider'};
+  return {type:'rider',x:rider.x,z:rider.z,speed:rider.speed||0,velocityX:rider.velocityX||0,y};
 }
 
 function nearestAhead(car, solids, rider, x=car.x, lookSide=0) {
@@ -252,7 +252,7 @@ function constrain(ordered,cars,moves){
 export function stepTraffic(objects,dt,environment={},rider=null,riderPrevious=null){
   if(!Number.isFinite(dt)||dt<=0)return;
   const grip=clamp(environment.grip??1,.45,1),visibility=clamp(environment.visibility??1,.25,1);
-  const solids=objects.filter(object=>!object.collected&&footprint(object));
+  const solids=objects.filter(object=>!object.collected&&footprint(object)).sort((a,b)=>(a.id??0)-(b.id??0));
   const cars=solids.filter(object=>object.type==='car').sort((a,b)=>(a.id??0)-(b.id??0));
   const moves=new Map(), perceived=new Map();
   for(const object of objects){object.previousX=object.x;object.previousZ=object.z;}

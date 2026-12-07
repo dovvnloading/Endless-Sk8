@@ -186,7 +186,7 @@ try {
   await fixture.waitForFunction(()=>typeof window.renderGeometryCase==='function');
   let daylightOverview;
   const renderBudgets=[];
-  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','fleet','recycled','harbor-landmark','ridge-landmark','district-mosaic']){
+  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','fleet','ai-traffic','recycled','harbor-landmark','ridge-landmark','district-mosaic']){
     const info=await fixture.evaluate(name=>window.renderGeometryCase(name,'performance'),name);
     assert.equal(info.blocks,6);
     assert.equal(info.shaderErrors,0);

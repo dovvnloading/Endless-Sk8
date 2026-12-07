@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createCar, CAR_WHEEL_RADIUS, setCarVisuals } from '../src/actors.js';
 import { SURFACE_TYPES } from '../src/materials.js';
 import { CAR_WHEEL_BOTTOM, ROAD_ANGLE, carClearanceHeight, CAR_STYLE_COUNT } from '../src/geometry.js';
-import { COLLISION } from '../src/collision.js';
+import { COLLISION, AUTONOMOUS_CAR, MAX_DRIVER_YAW, carYaw } from '../src/collision.js';
 
 function hit(root, origin, direction) {
   root.updateMatrixWorld(true);
@@ -146,5 +146,19 @@ test('rolling hubs are isolated from the vehicle silhouette and keep a single me
       parked.children[0].geometry.dispose();traffic.children[0].geometry.dispose();
       setCarVisuals(true,{});
     }
+  }
+});
+
+test('the autonomous steering envelope contains every pitched and yawed vehicle model',()=>{
+  for(let variant=0;variant<CAR_STYLE_COUNT;variant++){
+    const car=createCar('#e9b95e',variant);
+    try{
+      for(const direction of [-1,1])for(const yaw of [-MAX_DRIVER_YAW,0,MAX_DRIVER_YAW]){
+        car.rotation.set(ROAD_ANGLE,carYaw({direction,driver:{yaw}}),0);
+        const bounds=new THREE.Box3().setFromObject(car,true);
+        assert.ok(Math.max(Math.abs(bounds.min.x),Math.abs(bounds.max.x))<=AUTONOMOUS_CAR.halfWidth,'steering width');
+        assert.ok(Math.max(Math.abs(bounds.min.z),Math.abs(bounds.max.z))<=AUTONOMOUS_CAR.halfLength,'steering length');
+      }
+    }finally{car.children[0].geometry.dispose();}
   }
 });

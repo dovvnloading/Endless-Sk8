@@ -56,11 +56,12 @@ export class NightLights {
     count=0;
     for(const car of objects) {
       if(strength===0||car.type!=='car'||Math.abs(car.z-playerZ)>85||count>=48)continue;
-      const yaw=carYaw(car),sin=Math.sin(yaw),cos=Math.cos(yaw);
+      const yaw=carYaw(car),sin=Math.sin(yaw),cos=Math.cos(yaw),direction=car.direction<0?-1:1;
       // Two optical cones, each starting in front of its own headlamp.
       for(const side of [-1,1]){
-        const z=car.z+6.15*cos-side*.67*sin;
-        this.pivot.position.set(car.x+side*.67*cos+6.15*sin,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
+        const localSide=side*direction;
+        const z=car.z+6.15*cos-localSide*.67*sin;
+        this.pivot.position.set(car.x+localSide*.67*cos+6.15*sin,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
         this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,yaw);
         this.pivot.scale.set(2.5,9,1);this.pivot.updateMatrix();
         this.beams.setMatrixAt(count++,this.pivot.matrix);

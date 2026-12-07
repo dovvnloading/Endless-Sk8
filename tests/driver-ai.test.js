@@ -89,3 +89,24 @@ test('normal generated traffic opts into the AI and resets deterministically',()
   };
   const a=replay();game.reset();assert.deepEqual(game.state,start);assert.deepEqual(replay(),a);
 });
+
+test('a signalling driver cancels the merge when a new hazard closes its gap',()=>{
+  const follower=car(2,3.25,0,5.2),leader=car(3,3.25,24,1.3);
+  const objects=[follower,leader];
+  run(objects,.18);
+  assert.equal(follower.driver.mode,'signal');
+  objects.push(car(8,0,23,-5));
+  run(objects,.62);
+  assert.equal(follower.x,3.25);
+  assert.equal(follower.driver.signal,0);
+  assert.notEqual(follower.driver.mode,'change');
+});
+
+test('rider contacts use both previous car coordinates during a sideways sweep',()=>{
+  const game=new SkateGame({seed:42});game.start();game.nextRow=Infinity;
+  game.state.objects=[{...car(1,3.25,0,3),previousX:0,previousZ:0}];
+  game.state.x=0;game.state.z=4;game.state.y=0;game.state.speed=12;
+  game._resolveSolidContacts({x:0,z:-4,y:0});
+  assert.equal(game.state.lives,2,'crossing car contact must not tunnel');
+  assert.ok(!footprintsOverlap({...game.state,type:'rider'},game.state.objects[0]));
+});
