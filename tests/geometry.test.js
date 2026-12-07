@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createSkater, poseSkater, createCar, createRamp, createCoin, createPedestrian, createDog, PEDESTRIAN_STYLES } from '../src/actors.js';
-import { CityWorld, createCityGeometrySample } from '../src/world.js';
+import { CityWorld, createCityGeometrySample, DISTRICT_TOUR_MASKS, districtBankForTurn } from '../src/world.js';
 import { HarborTraffic, HARBOR_BOUNDS, HARBOR_ROUTES, HARBOR_WATER_HEIGHT } from '../src/harbor.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from '../src/mesh.js';
 import { groundHeight, ROAD_SURFACE_HEIGHT, ROAD_GRADE, rampDeckHeight, carClearanceHeight, CITY_BLOCK_LENGTH, SIDEWALK_WALK_X, ROAD_ANGLE, RAMP_SURFACE_ANGLE, SKATER_SCALE, SKATER_DECK_PIVOT, skaterContactOffset } from '../src/geometry.js';
@@ -398,10 +398,10 @@ test('new architecture families have distinct silhouettes, stable geometry and s
 });
 
 
-test('all twenty-two landscape layouts are grounded and fit their designated scenery zones', () => {
+test('all forty-four landscape layouts are grounded and fit their designated scenery zones', () => {
   const zones = [
-    ['park',6,9.7,19.1], ['garden',4,21.9,30.5],
-    ['coast',6,36.9,41.1], ['inland',6,-55,-43],
+    ['park',12,9.7,19.1], ['garden',8,21.9,30.5],
+    ['coast',12,36.9,41.1], ['inland',12,-55,-43],
   ];
   for (const [kind,count,minX,maxX] of zones) {
     for (const seed of [42,431,8242026]) for(let variant=0;variant<count;variant++) {
@@ -571,9 +571,9 @@ test('alternate city bank doubles the route cycle without adding active meshes o
   for(const count of disposal.values())assert.equal(count,1,'release both banks once');
 });
 
-test('six shoreline destinations and six neighborhood props are grounded and safely bounded', () => {
-  for(const seed of [42,431,8242026])for(let variant=0;variant<6;variant++){
-    for(const kind of ['shore','streetProp'])for(const side of kind==='shore'?[1]:[-1,1]){
+test('twelve shoreline destinations and six neighborhood props are grounded and safely bounded', () => {
+  for(const seed of [42,431,8242026])for(let variant=0;variant<12;variant++){
+    for(const kind of variant<6?['shore','streetProp']:['shore'])for(const side of kind==='shore'?[1]:[-1,1]){
       assertGroundedComponents(kind,{seed,variant,side});
       const {parts}=createCityGeometrySample(kind,{seed,variant,side});
       try{
@@ -638,6 +638,82 @@ test('harbor fleet has five bounded craft, deterministic recycling and reduced m
     }
     harbor.reset();
     assert.deepEqual(snapshot(),initial);
+  }finally{
+    for(const root of harbor.craft)root.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
+  }
+});
+
+
+test('mixed district tours create sixteen deterministic arrangements with the original mesh pool',()=>{
+  const scene=new THREE.Scene(), world=new CityWorld(scene,{layoutCycles:2,mixDistricts:true});
+  try{
+    const initial=new Map([...world.blocks].map(([i,g])=>[i,{group:g,geometry:g.children.map(m=>m.geometry)}]));
+    const count=initial.size, span=count*CITY_BLOCK_LENGTH;
+    const seen=new Set();
+    assert.equal(DISTRICT_TOUR_MASKS.length,16);
+    for(let turn=0;turn<16;turn++){
+      world.update(turn*span);
+      const signature=[...world.blocks].sort((a,b)=>a[0]-b[0]).map(([i,g])=>{
+        const origin=i-turn*count;
+        const slot=((i%count)+count)%count;
+        const variant=districtBankForTurn(turn,slot);
+        assert.equal(g,initial.get(origin).group);
+        assert.equal(g.userData.layoutVariant,variant);
+        assert.equal(g.children.length,2);
+        g.children.forEach((m,j)=>assert.equal(m.geometry,world.layoutBanks.get(g)[variant].geometries[j]));
+        return variant;
+      }).join('');
+      assert.ok(!seen.has(signature),'district arrangement repeated early');
+      seen.add(signature);
+      assert.equal(scene.children.length,6);
+      assert.equal([...world.blocks.values()].reduce((s,g)=>s+g.children.length,0),12);
+      const triangles=[...world.blocks.values()].flatMap(g=>g.children).reduce((s,m)=>s+m.geometry.index.count/3,0);
+      assert.ok(triangles<265000,'mixed district triangle budget');
+    }
+    assert.equal(seen.size,16);
+    world.update(16*span);
+    for(const [i,g] of world.blocks)assert.equal(g.userData.layoutVariant,0);
+    world.update(-19*span+CITY_BLOCK_LENGTH*.7);
+    for(const [i,g] of world.blocks){
+      const slot=((i%count)+count)%count;
+      const turn=Math.floor((i-g.userData.originalBlockIndex)/count);
+      assert.equal(g.userData.layoutVariant,districtBankForTurn(turn,slot));
+    }
+    world.update(0);
+    for(const [i,g] of world.blocks){
+      assert.equal(g,initial.get(i).group);
+      g.children.forEach((m,j)=>assert.equal(m.geometry,initial.get(i).geometry[j]));
+    }
+  }finally{world.dispose();}
+});
+
+test('harbor weather increases chop smoothly and keeps every craft inside its offshore lane',()=>{
+  const harbor=new HarborTraffic(new THREE.Scene());
+  try{
+    const calm={wind:.35,rain:0},rough={wind:1.35,rain:1};
+    harbor.update(.25,0,true,rough);
+    assert.ok(harbor.chop>0&&harbor.chop<1);
+    for(let i=0;i<80;i++){
+      harbor.update(.25,i*8,true,rough);
+      const bounds=harbor.craft.map(g=>new THREE.Box3().setFromObject(g,true));
+      for(let j=0;j<bounds.length;j++){
+        assert.ok(bounds[j].min.x>53&&bounds[j].max.x<69.55);
+        if(j)assert.ok(bounds[j-1].max.x<bounds[j].min.x,'rough weather shipping lanes overlap');
+        const wake=harbor.craft[j].userData.wake;
+        assert.ok(wake.scale.x>0&&wake.scale.x<=1.000001);
+        assert.ok(wake.scale.z>0&&wake.scale.z<=1.000001);
+      }
+    }
+    const chop=harbor.chop, time=harbor.elapsed;
+    assert.ok(chop>.95&&chop<=1);
+    harbor.update(.25,640,false,calm);
+    assert.equal(harbor.chop,chop);
+    assert.equal(harbor.elapsed,time);
+    assert.ok(harbor.craft.every(g=>!g.userData.wake.visible));
+    harbor.update(.25,640,true,calm);
+    assert.ok(harbor.chop<chop&&harbor.chop>0);
+    harbor.reset();
+    assert.equal(harbor.chop,0);
   }finally{
     for(const root of harbor.craft)root.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
   }
