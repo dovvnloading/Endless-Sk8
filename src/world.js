@@ -361,7 +361,12 @@ function airConditioner(b, x, y, z) {
   for (let k = 0; k < 4; k++) b.box(x - 0.33 + k * 0.22, y + 0.68, z, 0.08, 0.045, 0.47, '#becbc0');
 }
 // District-specific styles coexist with the original cottage/cafe variants.
-const ARCHITECTURE_DISTRICTS = [[12,14,16,18,17,20],[13,18,14,19,17,15],[15,21,19,17,13,12],[20,12,21,16,19,13]];
+const ARCHITECTURE_DISTRICTS = [
+  [12,14,16,18,17,20,22,25], // Seaside resort and civic landmarks
+  [13,18,14,19,17,15,23,22], // Heritage and timber houses
+  [15,21,19,17,13,12,24,23], // Arts and covered-market district
+  [20,12,21,16,19,13,25,24]  // Garden and modern civic district
+];
 
 function architectureVariant(index,lot,side,rear,variation) {
   // Keep familiar cottages and cafes as anchors among the new silhouettes.
@@ -388,7 +393,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
   // Every panel embeds slightly into its wall. Thin details remain attached.
   function panel(face,plane,along,y,width,height,tone,surface='paint',thickness=.14){
     const p=thickness*.43;
-    if(face==='front')box(plane+p,y,along,thickness,height,width,tone,surface);
+    if(face==='front'||face==='rear')box(plane+(face==='front'?p:-p),y,along,thickness,height,width,tone,surface);
     else box(along,y,plane+(face==='end+'?p:-p),width,height,thickness,tone,surface);
   }
   function window(face,plane,along,y,width,height,frame=trim,mullion=true){
@@ -397,14 +402,21 @@ function signatureBuilding(b,x,z,r,side,variant) {
     if(mullion)panel(face,plane,along,y,.045,height,frame,'paint',.24);
     panel(face,plane,along,y-height/2-.045,width+.20,.09,frame,'concrete',.26);
   }
-  function facade(u,v,ww,dd,bottom,height,{rows=2,bays=3,frame=trim,ribbon=false,ends=true}={}){
+  // Rear elevations use economical inset-look panes: the overhead camera
+  // should never see an empty box, but rear detailing needs fewer primitives.
+  function rearWindow(plane,v,y,width,height,frame=trim){
+    panel('rear',plane,v,y,width+.13,height+.13,frame,'paint',.12);
+    panel('rear',plane,v,y,width,height,glass,'window',.19);
+  }
+  function facade(u,v,ww,dd,bottom,height,{rows=2,bays=3,frame=trim,ribbon=false,ends=true,front=true,rear=true}={}){
     const rise=height/rows, gap=dd/bays, ph=Math.min(rise*.57,ribbon?1.05:1.65), pw=Math.min(gap*.69,ribbon?gap*.87:1.5);
     for(let row=0;row<rows;row++){
       const y=bottom+rise*(row+.54);
-      for(let bay=0;bay<bays;bay++){
+      if(front)for(let bay=0;bay<bays;bay++){
         if(row===0&&bay===Math.floor(bays/2))continue;
         window('front',u+ww/2,v+(bay-(bays-1)/2)*gap,y,pw,ph,frame,!ribbon);
       }
+      if(rear)for(const dir of [-1,1])rearWindow(u-ww/2,v+dir*dd*.24,y,Math.min(dd*.28,1.5),ph,frame);
       if(ends)for(const dir of [-1,1]){
         const n=ww>4?2:1;
         for(let j=0;j<n;j++)window(dir>0?'end+':'end-',v+dir*dd/2,u+(j-(n-1)/2)*ww*.39,y,Math.min(ww/(n+1)*.74,1.4),ph,frame,false);
@@ -438,7 +450,13 @@ function signatureBuilding(b,x,z,r,side,variant) {
         else box(u,top+(i+1)*step-.035,v+dir*(rd/2-.05),rw+.02,.10,.10,i%2?stone:tone,'terracotta');
       }
     }
-    slab(u,v,axis==='v'?ww/tiers+.43:ww+.43,axis==='v'?dd+.43:dd/tiers+.43,top+rise+.10,.14,tone,'terracotta');
+    const ridge=top+rise+.10;
+    slab(u,v,axis==='v'?ww/tiers+.43:ww+.43,axis==='v'?dd+.43:dd/tiers+.43,ridge,.14,tone,'terracotta');
+    // Contrasting chimney and cap, planted directly on the ridge.
+    const cu=u+(axis==='u'?ww*.23:0), cv=v+(axis==='v'?dd*.23:0);
+    box(cu,ridge+.32,cv,.56,.66,.58,wall,'terracotta');
+    box(cu,ridge+.68,cv,.74,.16,.76,cream,'concrete');
+    box(cu,ridge+.765,cv,.36,.03,.38,dark,'metal');
   }
   function balcony(plane,v,y,width,reach=.66){
     box(plane+reach*.45,y,v,reach,.16,width,cream,'concrete');
@@ -454,6 +472,26 @@ function signatureBuilding(b,x,z,r,side,variant) {
     box(u,top+.22,v,.82,.44,.68,'#9ba5a0','metal');
     box(u,top+.47,v,.88,.12,.74,dark,'metal');
     for(let i=0;i<3;i++)box(u-.25+i*.25,top+.54,v,.06,.03,.53,'#bbc4b8','metal');
+  }
+  // Small but legible rooftop objects share the building's level datum
+  // and the city batch. No individual textures, meshes or runtime actors.
+  function roofGarden(u,v,top,length=1.3){
+    box(u,top+.15,v,.66,.32,length,'#ad8069','terracotta');
+    box(u,top+.32,v,.58,.06,length-.08,'#746b51','ground');
+    for(const dir of [-1,1]){
+      box(u,top+.46,v+dir*length*.24,.54,.26,length*.44,'#648761','foliage');
+      box(u+.06,top+.62,v+dir*length*.24,.32,.10,length*.27,'#8bb17c','foliage');
+    }
+  }
+  function skylight(u,v,top,width=1.20,length=1.65){
+    slab(u,v,width+.20,length+.20,top+.16,.18,cream);
+    slab(u,v,width,length,top+.22,.09,'#618995','glass');
+    for(const dir of [-1,1])box(u+dir*width*.22,top+.235,v,.055,.04,length,dark,'metal');
+  }
+  function solar(u,v,top,width=1.55,length=1.05){
+    for(const dir of [-1,1])box(u,top+.095,v+dir*length*.31,width,.19,.10,dark,'metal');
+    slab(u,v,width,length,top+.25,.10,'#496b85','glass');
+    for(let i=1;i<4;i++)box(u-width/2+i*width/4,top+.26,v,.025,.026,length,'#a8b9b5','metal');
   }
   function band(u,v,ww,dd,y,tone=trim){slab(u,v,ww+.12,dd+.12,y+.08,.15,tone);}
   b.box(x,.10,z,w+1.5,.2,d+1.3,'#c9c5ac',{slope:true,flat:true,surface:'concrete'});
@@ -475,6 +513,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
       balcony(u+uw/2,.12,top+.19,ud*.79,.78);
       parapet(u,.12,uw,ud,floor+h);
       vent(u-.6,-ud*.22,floor+h+.17);
+      roofGarden(u+uw*.16,ud*.24,floor+h+.17);
       break;
     }
     case 13:{ // Art Deco: vertical pilasters and stepped crown.
@@ -488,6 +527,9 @@ function signatureBuilding(b,x,z,r,side,variant) {
       mass(0,0,w*.60,d*.43,floor+h+.10,.58,wall);
       slab(0,0,w*.66,d*.49,floor+h+.81,.15,cream);
       door(w/2,0,floor,1.22,accent);
+      // Tiny copper roof finial echoes the stepped Deco crown.
+      box(0,floor+h+1.03,0,.18,.44,.18,'#8c9d87','metal');
+      box(0,floor+h+1.28,0,.29,.12,.29,'#c5b28a','metal');
       break;
     }
     case 14:{ // Paired townhouses with contrasting roof axes and heights.
@@ -543,6 +585,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
       for(const dir of [-1,1]){
         window('front',w/2,dir*d*.28,floor+1.35,d*.30,1.7,dark);
         window(dir>0?'end+':'end-',dir*d/2,0,floor+1.36,w*.64,1.67,dark);
+        rearWindow(-w/2,dir*d*.24,floor+1.42,d*.26,1.52,dark);
       }
       door(w/2,0,floor,1.1,dark);
       for(let i=0;i<9;i++){
@@ -557,6 +600,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
       window('front',w*.07,-d*.18,floor+h+1.08,1.25,.9,cream,false);
       parapet(-w*.17,-d*.18,w*.48,d*.42,floor+h+1.97,cream);
       vent(-w*.20,d*.26,floor+h+.17);
+      roofGarden(w*.23,d*.22,floor+h+.17);
       h+=2;break;
     }
     case 18:{ // Mediterranean arcade: masonry surrounds, shutters and balcony.
@@ -575,6 +619,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
       }
       door(w/2,0,floor,1.1,dark);
       for(const dir of [-1,1])for(let row=0;row<2;row++)window(dir>0?'end+':'end-',dir*d/2,0,floor+1.35+row*2.65,1.4,1.6,cream);
+      for(let row=0;row<2;row++)for(const dir of [-1,1])rearWindow(-w/2,dir*d*.25,floor+1.35+row*2.65,1.28,1.52,cream);
       balcony(w/2,0,floor+2.86,d*.72,.68);
       band(0,0,w,d,floor+h-.13,cream);
       roof(0,0,w,d,floor+h,'#b77456','v',1.05);
@@ -583,7 +628,10 @@ function signatureBuilding(b,x,z,r,side,variant) {
     case 19:{ // Bay-window townhouse: projecting bays and roof cornice.
       h=7.1;
       mass(-.12,0,w-.24,d,floor,h,wall);
-      facade(-.12,0,w-.24,d,floor,h,{rows:3,frame:cream});
+      // The projected bays supply their own windows; don't waste hidden
+      // front glass inside them. Keep only exposed center upper-floor panes.
+      facade(-.12,0,w-.24,d,floor,h,{rows:3,frame:cream,front:false});
+      for(let row=1;row<3;row++)window('front',w/2-.24,0,floor+1.18+row*2.32,1.35,1.48,cream);
       const plane=w/2-.24;
       for(const dir of [-1,1]){
         const v=dir*d*.27,reach=.40,width=d*.22;
@@ -595,6 +643,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
       for(let i=1;i<3;i++)band(-.12,0,w-.24,d,floor+i*2.37,cream);
       parapet(-.12,0,w-.24,d,floor+h);
       vent(-w*.23,d*.22,floor+h+.17);
+      skylight(w*.13,-d*.24,floor+h+.17);
       break;
     }
     case 20:{ // Boutique hotel: stepped penthouse and continuous balcony.
@@ -612,9 +661,11 @@ function signatureBuilding(b,x,z,r,side,variant) {
       parapet(u,0,uw,ud,floor+h);
       mass(u-.34,0,uw*.43,ud*.42,floor+h+.14,.82,accent);
       slab(u-.34,0,uw*.48,ud*.47,floor+h+1.05,.18,cream);
+      solar(u-.34,0,floor+h+1.05);
+      roofGarden(u+uw*.27,ud*.27,floor+h+.17,1.05);
       break;
     }
-    default:{ // Civic gallery: sunshade fins, clerestory and offset wing.
+    case 21:{ // Civic gallery: sunshade fins, clerestory and offset wing.
       h=5.85;
       const mainD=d*.70,v=-d*.15,wingD=d*.30,wingV=d*.35;
       mass(-.08,v,w-.16,mainD,floor,h,wall);
@@ -629,6 +680,105 @@ function signatureBuilding(b,x,z,r,side,variant) {
       slab(-.08,v,w+.12,mainD+.22,floor+h+.2,.24,cream);
       mass(-.5,v,w*.55,mainD*.78,floor+h+.18,.68,dark,'concrete');
       slab(-.5,v,w*.60,mainD*.82,floor+h+1.0,.18,cream);
+      skylight(-.5,v,floor+h+1.0);
+      break;
+    }
+    case 22:{ // Coastal clockhouse: a low station wing and civic clock tower.
+      h=8.8;
+      mass(0,0,w,d,floor,3.1,'#dccbb0','concrete');
+      facade(0,0,w,d,floor,3.1,{rows:1,frame:dark});
+      door(w/2,0,floor,1.42,dark);
+      parapet(0,0,w,d,floor+3.1,cream);
+      const tw=w*.49,td=d*.38,u=-w*.08,base=floor+3.24;
+      mass(u,0,tw,td,base,h-3.24,wall);
+      for(const dir of [-1,1]){
+        window(dir>0?'end+':'end-',dir*td/2,u,base+1.24,tw*.43,1.3,cream,false);
+        const face=dir>0?'end+':'end-',plane=dir*td/2;
+        panel(face,plane,u,floor+h-1.15,1.38,1.38,dark,'concrete',.14);
+        panel(face,plane,u,floor+h-1.15,1.08,1.08,cream,'paint',.22);
+        panel(face,plane,u,floor+h-.98,.08,.39,dark,'metal',.30);
+        panel(face,plane,u+.14,floor+h-1.15,.36,.08,dark,'metal',.30);
+      }
+      const plane=u+tw/2, cy=floor+h-1.15;
+      panel('front',plane,0,cy,1.52,1.52,dark,'concrete',.14);
+      panel('front',plane,0,cy,1.18,1.18,cream,'paint',.22);
+      panel('front',plane,0,cy+.19,.09,.42,dark,'metal',.31);
+      panel('front',plane,.17,cy,.42,.09,dark,'metal',.31);
+      rearWindow(u-tw/2,0,base+1.6,1.2,1.8,cream);
+      band(u,0,tw,td,floor+h-.18,cream);
+      roof(u,0,tw,td,floor+h,'#718d8b','u',.8);
+      roofGarden(w*.28,d*.30,floor+3.27,1.0);
+      break;
+    }
+    case 23:{ // Timber townhouse: deep eaves, lattice windows and tiled roof.
+      h=5.3;
+      mass(0,0,w,d,floor,2.65,'#c6a17b','wood');
+      mass(-w*.05,0,w*.88,d*.91,floor+2.65,2.65,wall);
+      const plane=w/2,upper=w*.39;
+      for(const dir of [-1,1]){
+        window('front',plane,dir*d*.29,floor+1.42,d*.30,1.68,dark);
+        window('front',upper,dir*d*.24,floor+4.02,d*.29,1.44,dark,false);
+        rearWindow(-w/2,dir*d*.24,floor+1.42,1.5,1.4,dark);
+        rearWindow(-w*.49,dir*d*.24,floor+4.02,1.5,1.4,dark);
+        for(let i=0;i<3;i++)panel('front',upper,dir*d*.24+(i-1)*d*.065,floor+4.02,.07,1.48,'#765b49','wood',.27);
+        window(dir>0?'end+':'end-',dir*d*.455,0,floor+4.05,1.62,1.48,dark,false);
+        panel('front',plane,dir*d*.43,floor+1.42,.15,2.45,'#795e49','wood',.25);
+      }
+      door(plane,0,floor,1.22,dark);
+      for(let i=0;i<4;i++){
+        const reach=.74-i*.12;
+        slab(plane+reach*.36,0,reach,d+.30,floor+2.65+i*.09,.11,'#697e81','terracotta');
+      }
+      roof(-w*.05,0,w*.88,d*.91,floor+h,'#687d85','v',1.03);
+      break;
+    }
+    case 24:{ // Covered market: low glass clerestory and long pavilion roof.
+      h=3.55;
+      mass(0,0,w,d,floor,h,'#d9c7ad','concrete');
+      for(const dir of [-1,1]){
+        window('front',w/2,dir*d*.30,floor+1.63,d*.33,2.13,dark,false);
+        window(dir>0?'end+':'end-',dir*d/2,0,floor+1.63,w*.69,2.13,dark,false);
+        rearWindow(-w/2,dir*d*.26,floor+1.63,d*.32,2.05,dark);
+      }
+      door(w/2,0,floor,1.52,dark);
+      for(let i=0;i<5;i++)panel('front',w/2,(i-2)*d*.205,floor+1.77,.12,3.36,accent,'concrete',.24);
+      const top=floor+h;
+      slab(0,0,w+.38,d+.38,top+.18,.21,'#768e89','metal');
+      mass(0,0,w*.66,d*.86,top+.17,.52,accent,'metal');
+      for(const dir of [-1,1])for(let i=0;i<4;i++){
+        const v=(i-1.5)*d*.205;
+        panel(dir>0?'front':'rear',dir*w*.33,v,top+.44,d*.18,.38,glass,'glass',.18);
+      }
+      slab(0,0,w*.72,d*.91,top+.83,.16,'#768e89','metal');
+      for(let i=0;i<3;i++){
+        const v=(i-1)*d*.25;
+        skylight(0,v,top+.83,w*.52,d*.19);
+      }
+      break;
+    }
+    case 25:{ // Courtyard library: U-shaped masses around a planted forecourt.
+      h=5.8;
+      const backW=w*.43,backU=-w*.285,wingD=d*.25;
+      mass(backU,0,backW,d,floor,h,wall);
+      facade(backU,0,backW,d,floor,h,{rows:2,frame:dark,bays:3});
+      door(backU+backW/2,0,floor,1.3,dark);
+      parapet(backU,0,backW,d,floor+h,cream);
+      for(const dir of [-1,1]){
+        const v=dir*d*.375,height=dir<0?3.35:4.35;
+        mass(w*.215,v,w*.57,wingD,floor,height,dir<0?accent:wall);
+        window('front',w/2,v,floor+1.62,wingD*.65,1.63,cream,false);
+        window(dir>0?'end+':'end-',dir*d/2,w*.21,floor+1.63,w*.37,1.54,cream,false);
+        parapet(w*.215,v,w*.57,wingD,floor+height,cream);
+        roofGarden(w*.22,v,floor+height+.17,wingD*.60);
+      }
+      // Courtyard paving and low seating are fixed to the foundation top.
+      const deck=floor+.25;
+      slab(w*.215,0,w*.57,d*.49,deck+.09,.12,'#ddd3b7');
+      for(const dir of [-1,1]){
+        roofGarden(w*.24,dir*d*.16,deck+.09,1.05);
+        box(w*.36,deck+.26,dir*d*.12,.67,.34,.28,'#b99872','wood');
+      }
+      skylight(backU,0,floor+h+.17,1.10,1.85);
       break;
     }
   }
@@ -637,7 +787,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
 }
 
 function building(b, x, z, r, side, variant = 0) {
-  if (variant >= 12) return signatureBuilding(b, x, z, r, side, 12 + (variant - 12) % 10);
+  if (variant >= 12) return signatureBuilding(b, x, z, r, side, 12 + (variant - 12) % 14);
   const w = between(r, 5.3, 7.6), d = between(r, 6.3, 8.4);
   const floors = r() < 0.72 ? 2 : 1;
   const h = floors === 2 ? between(r, 4.5, 5.7) : between(r, 2.7, 3.4);
