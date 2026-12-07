@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { SKATER_SCALE, SKATER_DECK_PIVOT, SKATER_SHOE_DATUM, SKATER_WHEEL_RADIUS, SKATER_WHEEL_HALF_WIDTH } from './geometry.js';
+import { SKATER_SCALE, SKATER_DECK_PIVOT, SKATER_SHOE_DATUM, SKATER_WHEEL_RADIUS, SKATER_WHEEL_HALF_WIDTH, SKATER_WHEEL_BOTTOM } from './geometry.js';
 
 // A sculpted, faceted miniature rather than a block humanoid. All dimensions
 // are in model metres. The simulation retains its conservative collision hull.
-const TAU=Math.PI*2, UP=new THREE.Vector3(0,1,0);
+const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const unit=v=>clamp(Number.isFinite(+v)?+v:0,0,1);
 const smooth=v=>{v=unit(v);return v*v*(3-2*v);};
@@ -76,7 +76,7 @@ const STATIONS=[
   [.652,.080,.105],[.675,.035,.118],
 ];
 const ACROSS=[-1,-.60,0,.60,1];
-function deckLayer(lo,hi){
+function deckLayer(lo,hi,{top=false,bottom=false}={}){
   const p=[],uv=[],idx=[];
   const at=(i,j,y)=>{
     const [z,w,rise]=STATIONS[i],u=ACROSS[j];
@@ -88,8 +88,8 @@ function deckLayer(lo,hi){
   const N=STATIONS.length-1,M=ACROSS.length-1;
   for(let i=0;i<N;i++){
     for(let j=0;j<M;j++){
-      quad(at(i,j,hi),at(i+1,j,hi),at(i+1,j+1,hi),at(i,j+1,hi));
-      quad(at(i,j,lo),at(i,j+1,lo),at(i+1,j+1,lo),at(i+1,j,lo));
+      if(top)quad(at(i,j,hi),at(i+1,j,hi),at(i+1,j+1,hi),at(i,j+1,hi));
+      if(bottom)quad(at(i,j,lo),at(i,j+1,lo),at(i+1,j+1,lo),at(i+1,j,lo));
     }
     quad(at(i,0,lo),at(i+1,0,lo),at(i+1,0,hi),at(i,0,hi));
     quad(at(i,M,lo),at(i,M,hi),at(i+1,M,hi),at(i+1,M,lo));
@@ -106,7 +106,7 @@ function makeBoard(root,color,make){
   // The wheel chassis is the first child: it defines the exact road-contact
   // envelope, independently of the flexible deck and its carving pivot.
   const chassis=make('metal');
-  const cy=.01+SKATER_WHEEL_RADIUS,halfTread=.046;
+  const cy=SKATER_WHEEL_BOTTOM+SKATER_WHEEL_RADIUS,halfTread=.046;
   const wx=SKATER_WHEEL_HALF_WIDTH-halfTread,axles=[-.385,.385];
   for(const z of axles){
     chassis.surface('metal').box(0,.158,z,.155,.028,.137,steel);
@@ -128,8 +128,8 @@ function makeBoard(root,color,make){
   const db=make('wood');
   const plies=['#d59d68','#eac28d','#be865a','#e6b988','#c79062','#f1c891'];
   const lo=.168,ply=.009;
-  for(let i=0;i<plies.length;i++)db.surface('wood').geometry(deckLayer(lo+i*ply,lo+(i+1)*ply),plies[i]);
-  db.surface('rubber',{roughness:.98}).geometry(deckLayer(.222,.230),'#303b40');
+  for(let i=0;i<plies.length;i++)db.surface('wood').geometry(deckLayer(lo+i*ply,lo+(i+1)*ply,{bottom:i===0}),plies[i]);
+  db.surface('rubber',{roughness:.98}).geometry(deckLayer(.222,.230,{top:true}),'#303b40');
   // The underside gets a painted inlay that reads during a kickflip.
   db.surface('paint').box(0,.165-SKATER_DECK_PIVOT,0,.236,.006,.64,color);
   db.box(0,.161-SKATER_DECK_PIVOT,0,.195,.004,.34,'#e8d8b6',0,.22);
@@ -196,7 +196,8 @@ function chain(upper,lower,l1,l2){
 function solve(c,origin,target,forward){
   // Analytical two-bone IK. Project the requested bend direction onto the
   // plane perpendicular to the hip/ankle (or shoulder/wrist) line.
-  c.origin.copy(origin);c.axis.copy(target).sub(origin);
+  c.origin.copy(origin);c.target.copy(target);c.axis.copy(target).sub(origin);
+  if(c.axis.lengthSq()<1e-10)c.axis.set(0,-1,0);
   const d=clamp(c.axis.length(),Math.abs(c.l1-c.l2)+.001,c.l1+c.l2-.001);
   c.axis.normalize();c.end.copy(origin).addScaledVector(c.axis,d);
   const along=(c.l1*c.l1-c.l2*c.l2+d*d)/(2*d);
@@ -210,7 +211,10 @@ function solve(c,origin,target,forward){
 }
 function orient(c,object,a,b,forward){
   c.y.copy(a).sub(b).normalize();c.z.copy(forward).addScaledVector(c.y,-forward.dot(c.y));
-  if(c.z.lengthSq()<1e-8)c.z.set(0,0,1).addScaledVector(c.y,-c.y.z);
+  if(c.z.lengthSq()<1e-8){
+    if(Math.abs(c.y.z)<.9)c.z.set(0,0,1).addScaledVector(c.y,-c.y.z);
+    else c.z.set(1,0,0).addScaledVector(c.y,-c.y.x);
+  }
   c.z.normalize();c.x.crossVectors(c.y,c.z).normalize();c.z.crossVectors(c.x,c.y);
   c.matrix.makeBasis(c.x,c.y,c.z);
   object.position.copy(a);object.quaternion.setFromRotationMatrix(c.matrix);
@@ -284,6 +288,7 @@ export function poseSkater(root,{pitch=0,lean=0,tuck=false,brake=false,landing=0
   flipProgress=0,airborne=false,airTime=0,verticalSpeed=0,steer=0,wheelTravel=0,idle=0}={}){
   const {board,deck,hubs,feet,shoes,body,torso,head,legs,arms,scratch}=root.userData;
   lean=clamp(Number.isFinite(lean)?lean:0,-1,1);
+  steer=clamp(Number.isFinite(steer)?steer:0,-1,1);
   const t=unit(tuck),b=unit(brake),land=unit(landing),p=unit(flipProgress);
   const air=airborne?1:0;
   const arc=air*smooth(Math.max(0,airTime)/.18);
@@ -292,7 +297,14 @@ export function poseSkater(root,{pitch=0,lean=0,tuck=false,brake=false,landing=0
   const flick=Math.sin(Math.PI*p),spin=TAU*(p-.055*Math.sin(TAU*p));
   const pop=air*(-.26*Math.sin(Math.PI*unit(airTime/.37))+.075*descent);
   const bank=p>0&&p<1?0:-lean*.18;
-  const lift=p>0&&p<1?.275*Math.abs(Math.sin(spin))+.18*flick+.075*4*p*(1-p):0;
+  // Clear the rotating deck and wheels with the minimum useful lift. A
+  // smooth nose allowance covers the kick at the middle of the flip, not
+  // an exaggerated whole-body jump disconnected from the board.
+  const guard=smooth(p/.10)*smooth((1-p)/.10);
+  const c=Math.cos(spin),s=Math.abs(Math.sin(spin));
+  const boardSweep=Math.max((c>=0?.068+.118*guard:.002)*Math.abs(c)+.185*s,
+    (c>=0?-.01:.16)*Math.abs(c)+.24*s);
+  const lift=p>0&&p<1?Math.max(0,boardSweep-(SKATER_SHOE_DATUM-SKATER_DECK_PIVOT))*guard+.038*flick:0;
   // A little chassis roll seats the lower tire; the larger, independent
   // deck bank expresses the flex of the trucks during a carve.
   root.rotation.set(pitch,lean*.26+steer*.035,-lean*.075);
@@ -313,7 +325,7 @@ export function poseSkater(root,{pitch=0,lean=0,tuck=false,brake=false,landing=0
     shoe.updateMatrix();
   }
   const yaw=1.12+lean*.13-b*.17;
-  body.position.set(lean*.10+t*.015,SKATER_SHOE_DATUM+lift+.78-crouch+idleShift,
+  body.position.set(lean*.10+t*.015,SKATER_SHOE_DATUM+lift+Math.max(.48,.78-crouch-lift*.60)+idleShift,
     .015+t*.095-b*.105+land*.025);
   body.rotation.set(0,yaw,0);body.updateMatrix();
   const dx=lean*.17+.07+t*.10,dz=.10+t*.42-b*.31+arc*.08;
@@ -330,9 +342,10 @@ export function poseSkater(root,{pitch=0,lean=0,tuck=false,brake=false,landing=0
     scratch.shoulder.set(side*.193,.388,0).applyMatrix4(torso.matrix).applyMatrix4(body.matrix);
     const reach=.245+.085*b+.065*air-.09*t;
     const forwardArm=i===0?1:-1;
-    scratch.wrist.copy(scratch.shoulder).add(V(.12+t*.12+lean*.065,
-      -.315+.11*air+.045*b+forwardArm*lean*.08+idleShift,
-      forwardArm*(reach+.04*lean)+t*.065));
+    scratch.wrist.copy(scratch.shoulder);
+    scratch.wrist.x+=.12+t*.12+lean*.065;
+    scratch.wrist.y+=-.315+.11*air+.045*b+forwardArm*lean*.08+idleShift;
+    scratch.wrist.z+=forwardArm*(reach+.04*lean)+t*.065;
     scratch.forward.set(.15+side*.28,-.72,-side*.63).normalize();
     solve(arm,scratch.shoulder,scratch.wrist,scratch.forward);
   }
