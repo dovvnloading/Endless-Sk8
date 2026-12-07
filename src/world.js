@@ -75,6 +75,7 @@ class Batch {
     this.solid = [];
     this.flat = [];
     this.streetLights = [];
+    this.landscapeSites = [];
   }
   box(x, y, z, w, h, d, tone, options = {}) {
     const geo = boxTemplate.clone();
@@ -128,6 +129,7 @@ class Batch {
     const group = new THREE.Group();
     group.position.set(0, groundHeight(this.origin), this.origin);
     group.userData.streetLights = this.streetLights;
+    group.userData.landscapeSites = this.landscapeSites;
     for (const [parts, mat, casts] of [[this.solid, material, true], [this.flat, flatMaterial, false]]) {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts, false);
@@ -244,7 +246,7 @@ function bench(b, x, z, rotation = 0, baseHeight = 0.07) {
   b.levelZ = previousLevelZ;
   b.levelY = previousLevelY;
 }
-function lamp(b, x, z, side) {
+function lamp(b, x, z, side, pennant = side > 0 ? '#dc987f' : '#afc0ad') {
   b.box(x, 0.31, z, 0.42, 0.35, 0.42, C.iron, {slope: true});
   b.box(x, 2.1, z, 0.14, 3.8, 0.14, C.iron);
   b.box(x - side * 0.55, 3.98, z, 1.1, 0.14, 0.14, C.iron);
@@ -252,12 +254,12 @@ function lamp(b, x, z, side) {
   b.box(x - side * 1.03, 4.0, z, 0.51, 0.1, 0.54, C.iron);
   b.streetLights.push({x: x - side * 1.03, y: 3.75 + groundHeight(z), z});
   // A little hanging pennant makes the neighbourhood feel inhabited.
-  b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, side > 0 ? '#dc987f' : '#afc0ad');
+  b.box(x + side * 0.35, 2.87, z, 0.55, 0.85, 0.05, pennant, {surface:'fabric'});
   b.box(x + side * 0.35, 3.32, z, 0.65, 0.08, 0.08, C.iron);
 }
 function fence(b, x, z, length, alongX = false, tone = '#e8d7b8') {
   for (let p = -length / 2; p <= length / 2 + 0.02; p += 0.62) {
-    b.box(x + (alongX ? p : 0), 0.7, z + (alongX ? 0 : p), 0.13, 1.12, 0.14, tone);
+    b.box(x + (alongX ? p : 0), 0.63, z + (alongX ? 0 : p), 0.13, 1.26, 0.14, tone);
     b.box(x + (alongX ? p : 0), 1.29, z + (alongX ? 0 : p), 0.16, 0.12, 0.17, '#f2e3c8');
   }
   for (const y of [0.48, 0.98]) b.box(x, y, z, alongX ? length : 0.11, 0.12, alongX ? 0.11 : length, tone, {slope: true});
@@ -930,6 +932,252 @@ function building(b, x, z, r, side, variant = 0) {
   return {w, d, h, front};
 }
 
+function lotBoundary(b,x,z,variant){
+  // Four distinct garden edges with the same footprint as the old fence.
+  if(variant===0){fence(b,x,z,8.8,false);return;}
+  if(variant===1){
+    b.box(x,.34,z,.30,.66,8.65,'#d5c8af',{slope:true,surface:'concrete'});
+    b.box(x,.70,z,.43,.12,8.82,'#ede2c9',{slope:true,surface:'concrete'});
+    for(const dz of [-4.23,0,4.23]){
+      b.box(x,.59,z+dz,.50,1.25,.48,'#c4b6a0',{surface:'concrete'});
+      b.box(x,1.26,z+dz,.61,.13,.60,'#ede2c9',{surface:'concrete'});
+    }
+  }else if(variant===2){
+    b.box(x,.14,z,.40,.30,8.7,'#a09f82',{slope:true,surface:'concrete'});
+    for(let i=0;i<12;i++){
+      const height=.64+(i%3)*.08;
+      b.box(x,.26+height/2,z+(i-5.5)*.71,.59,height,.78,i%2?'#77986d':'#658961',{slope:true,surface:'foliage'});
+    }
+  }else{
+    for(let i=0;i<14;i++)b.box(x,.57,z+(i-6.5)*.63,.10,1.14,.085,'#536b73',{surface:'metal'});
+    for(const y of [.24,.99])b.box(x,y,z,.12,.075,8.65,'#536b73',{slope:true,surface:'metal'});
+    for(const dz of [-4.25,4.25])b.box(x,.62,z+dz,.29,1.24,.29,'#d6c9ae',{surface:'concrete'});
+  }
+}
+
+function sceneryVariant(index,lot,side,salt,count) {
+  // Independent of other scenery RNG: edits to flowers cannot reshuffle parks.
+  return ((index*5+lot*3+(side<0?2:0)+salt)%count+count)%count;
+}
+
+function landscape(b,x,z,r,zone,variant) {
+  b.landscapeSites.push({zone,variant});
+  const dimensions={park:[8.2,8.7],garden:[7.6,8.3],coast:[3.8,5.7],inland:[10.6,8.5]};
+  const [w,d]=dimensions[zone], oldZ=b.levelZ;
+  const stone='#d5c8ad', dark='#536b73', wood='#bb966c', cream='#ede2c9';
+  const fabric=pick(r,['#d6947e','#87aa9e','#d4af64','#8d9cab']);
+  // A thin sloped apron connects a level, low terrace to the terrain.
+  // The support reaches beneath the uphill edge instead of hovering above it.
+  const ground=zone==='coast'?.195:zone==='inland'?.11:.07;
+  b.box(x,ground-.025,z,w+.12,.055,d+.12,stone,{slope:true,flat:true,surface:'concrete'});
+  b.levelZ=z;
+  const floor=ground+ROAD_GRADE*d*.5+.075, bottom=ground-ROAD_GRADE*d*.5-.08;
+  const put=(u,y,v,ww,hh,dd,tone,surface='concrete',options={})=>
+    b.box(x+u,y,z+v,ww,hh,dd,tone,{surface,...options});
+  const slab=(u,v,ww,dd,top,thick,tone,surface='concrete')=>
+    put(u,top-thick/2,v,ww,thick,dd,tone,surface);
+  const baseTone=zone==='coast'?'#d8c6a8':zone==='garden'?'#9baf83':'#c8c3a4';
+  put(0,(floor+bottom)/2,0,w,floor-bottom,d,baseTone,zone==='garden'?'grass':'concrete');
+  function tile(u,v,ww,dd,tone,surface='concrete'){slab(u,v,ww,dd,floor+.035,.045,tone,surface);}
+  function green(u,v,ww,dd,tall=.35){
+    slab(u,v,ww,dd,floor+.16,.18,'#b3aa88');
+    slab(u,v,ww-.09,dd-.09,floor+.20,.09,'#746b51','ground');
+    for(const dir of [-1,1]){
+      put(u,floor+.20+tall*.45,v+dir*dd*.22,ww*.83,tall,dd*.43,pick(r,['#64875f','#799b6d','#96aa76']),'foliage');
+      put(u+ww*.09,floor+.20+tall*.95,v+dir*dd*.22,ww*.44,tall*.18,dd*.26,'#91aa79','foliage');
+    }
+  }
+  function flowers(u,v,ww,dd){
+    green(u,v,ww,dd,.17);
+    for(let i=0;i<4;i++)put(u+(i%2?-.19:.19)*ww,floor+.43,v+(i-1.5)*dd*.20,.16,.14,.16,
+      pick(r,['#e8a2a2','#efca83','#e3c4db','#f6e4bd']),'foliage');
+  }
+  function seat(u,v,length=1.8,back=true,turn=false){
+    // Seat and support boxes use a shared level datum and a fixed footprint.
+    const p=(dx,y,dz,ww,hh,dd,tone,surface)=>turn?
+      put(u+dz,y,v+dx,dd,hh,ww,tone,surface):put(u+dx,y,v+dz,ww,hh,dd,tone,surface);
+    p(0,floor+.49,0,.62,.12,length,wood,'wood');
+    for(const dir of [-1,1])p(0,floor+.22,dir*length*.34,.48,.44,.14,dark,'metal');
+    if(back){
+      for(const dir of [-1,1])p(-.27,floor+.72,dir*length*.34,.12,.52,.12,dark,'metal');
+      p(-.29,floor+.86,0,.10,.23,length,wood,'wood');
+    }
+  }
+  function pergola(u,v,ww,dd,h=2.6,striped=false){
+    for(const dx of [-1,1])for(const dz of [-1,1]){
+      put(u+dx*(ww/2-.12),floor+h*.5,v+dz*(dd/2-.12),.16,h,.16,wood,'wood');
+    }
+    for(const dir of [-1,1])put(u+dir*(ww/2-.12),floor+h-.025,v,.20,.22,dd,wood,'wood');
+    for(let i=0;i<7;i++){
+      const p=v+(i-3)*dd/7;
+      put(u,floor+h+.07,p,ww+.12,.13,striped?dd/7+.015:dd/13,
+        striped?(i%2?cream:fabric):wood,striped?'fabric':'wood');
+    }
+  }
+  function fountain(u,v,size=2.3){
+    slab(u,v,size,size,floor+.27,.27,stone);
+    slab(u,v,size-.26,size-.26,floor+.34,.09,'#75a6a7','water');
+    for(const dir of [-1,1]){
+      put(u+dir*(size/2-.075),floor+.39,v,.15,.20,size,cream);
+      put(u,floor+.39,v+dir*(size/2-.075),size-.28,.20,.15,cream);
+    }
+    put(u,floor+.68,v,.30,.70,.30,stone);
+    slab(u,v,.87,.87,floor+1.13,.15,cream);
+    slab(u,v,.66,.66,floor+1.18,.07,'#8db5b1','water');
+    put(u,floor+1.37,v,.08,.40,.08,'#a4c7c5','water');
+  }
+  function sculpture(u,v){
+    slab(u,v,1.25,1.25,floor+.22,.22,cream);
+    put(u,floor+.73,v,.48,1.06,.48,'#889d94','metal');
+    put(u+.15,floor+1.25,v,.92,.26,.28,'#b7a16f','metal');
+    put(u+.51,floor+1.54,v,.23,.78,.25,'#b7a16f','metal');
+    put(u+.12,floor+1.95,v,.96,.22,.25,'#b7a16f','metal');
+    put(u-.30,floor+1.68,v,.20,.60,.25,'#b7a16f','metal');
+  }
+  function picnic(u,v){
+    put(u,floor+.77,v,1.10,.15,1.85,wood,'wood');
+    for(const dir of [-1,1]){
+      put(u,floor+.35,v+dir*.66,.13,.70,1.64,dark,'metal',{rotation:Math.PI/2});
+      put(u+dir*.89,floor+.47,v,.37,.13,1.85,wood,'wood');
+      for(const q of [-1,1])put(u+dir*.89,floor+.205,v+q*.64,.16,.41,.16,dark,'metal');
+    }
+  }
+  function court(u,v,ww,dd){
+    tile(u,v,ww,dd,'#769b8b','paint');
+    const line='#eee2c6';
+    for(const dir of [-1,1]){
+      slab(u+dir*(ww/2-.13),v,.055,dd-.23,floor+.045,.02,line,'paint');
+      slab(u,v+dir*(dd/2-.13),ww-.23,.055,floor+.045,.02,line,'paint');
+    }
+    slab(u,v,ww-.23,.055,floor+.045,.02,line,'paint');
+    // A low net and two posts suggest a small community racquet court.
+    for(const dir of [-1,1])put(u+dir*(ww/2-.22),floor+.60,v,.12,1.18,.12,dark,'metal');
+    put(u,floor+.52,v,ww-.44,.82,.07,'#a7b4a7','metal');
+    put(u,floor+.96,v,ww-.34,.08,.12,cream,'fabric');
+  }
+  function greenhouse(u,v,ww=2.7,dd=3.8){
+    slab(u,v,ww,dd,floor+.18,.18,stone);
+    const h=1.70;
+    // Glazed wall panels are deliberately opaque stylized glass, no extra
+    // transparent sorting or material draw calls.
+    put(u,floor+.18+h/2,v,ww,h,dd,'#91bab8','glass');
+    for(const dir of [-1,1]){
+      for(let i=0;i<3;i++)put(u+dir*(ww/2+.03),floor+.18+h/2,v+(i-1)*dd*.39,.10,h+.10,.10,cream,'metal');
+      for(let i=0;i<3;i++)put(u+(i-1)*ww*.39,floor+.18+h/2,v+dir*(dd/2+.03),.10,h+.10,.10,cream,'metal');
+    }
+    for(let i=0;i<4;i++)slab(u,v,ww+.18-i*ww*.20,dd+.16,floor+.18+h+(i+1)*.16,.18,'#779f9f','glass');
+    slab(u,v,ww*.39,dd+.19,floor+.18+h+.70,.12,cream,'metal');
+    put(u,floor+.91,v+dd/2+.055,.75,1.42,.12,'#557e80','paint');
+  }
+  function play(u,v){
+    // Climbing tower, striped slide, ladder and seesaw, all within the park.
+    tile(u,v,4.5,5.4,'#cfad82','rubber');
+    for(const dx of [-1,1])for(const dz of [-1,1])put(u+dx*.68,floor+1.0,v+dz*.66,.16,2.0,.16,dark,'metal');
+    slab(u,v,1.6,1.6,floor+1.30,.16,wood,'wood');
+    slab(u,v,1.8,1.8,floor+2.12,.18,fabric,'paint');
+    for(let i=0;i<6;i++)put(u,floor+.13+i*.20,v-1.65+i*.15,.68,.23,.25,'#d49b5d','paint');
+    // Each slide step overlaps its neighbor, starting at the platform.
+    for(let i=0;i<5;i++)put(u,floor+1.19-i*.20,v+.81+i*.27,.68,.24,.39,'#7faaa4','paint');
+    put(u+1.57,floor+.30,v-.55,.16,.60,.18,dark,'metal');
+    put(u+1.57,floor+.62,v-.55,.20,.12,1.58,'#dba86b','wood');
+    for(const dir of [-1,1])put(u+1.57,floor+.72,v-.55+dir*.68,.36,.15,.26,fabric,'paint');
+  }
+  // Site plans trade repeated props for composed, recognizable destinations.
+  if(zone==='park'){
+    switch(variant%6){
+      case 0: // Fountain square
+        tile(0,0,w*.88,d*.84,'#ded2bb');fountain(0,0,2.55);
+        for(const dir of [-1,1]){seat(dir*2.45,0,2.25);flowers(dir*2.65,dir*2.85,1.15,1.65);}
+        break;
+      case 1: // Play garden
+        play(0,0);seat(-2.85,-2.9,1.5);green(2.75,2.95,1.25,1.5,.55);flowers(-2.75,2.8,1.15,1.6);
+        break;
+      case 2: // Reading garden
+        pergola(0,-.8,4.5,4.6);seat(-1.35,-.8,2.5);seat(1.35,-.8,2.5);
+        flowers(-2.8,2.8,1.3,1.65);flowers(2.8,2.8,1.3,1.65);tile(0,2.7,2.7,1.3,'#e5d8ba');
+        break;
+      case 3: // Neighborhood racquet court
+        court(0,0,5.7,7.2);seat(3.4,0,1.9,false);break;
+      case 4: // Sculpture garden
+        tile(0,0,3.2,7.1,'#e2d6b9');sculpture(0,-.3);
+        for(const dir of [-1,1]){green(dir*2.6,0,1.5,4.8,.62);seat(0,dir*3.1,1.8,true,true);}
+        break;
+      default: // Picnic green
+        tile(0,0,6.7,7.0,'#9caf80','grass');
+        picnic(-1.9,-1.9);picnic(1.9,1.9);flowers(2.7,-2.7,1.2,1.5);green(-2.7,2.7,1.2,1.5,.64);
+        break;
+    }
+  } else if(zone==='garden'){
+    switch(variant%4){
+      case 0: // Ordered allotment beds
+        for(const u of [-2.4,0,2.4])for(const v of [-2.0,2.0])green(u,v,1.35,3.20,.39);
+        break;
+      case 1: // Community greenhouse and potting beds
+        greenhouse(-1.8,0,2.65,5.0);green(1.65,-2.1,2.3,2.7,.35);flowers(1.65,1.8,2.3,2.7);break;
+      case 2: // Formal parterre garden
+        tile(0,0,1.25,d*.87,'#e7dbc0');tile(0,0,w*.85,1.25,'#e7dbc0');
+        for(const u of [-2.1,2.1])for(const v of [-2.1,2.1])flowers(u,v,2.2,2.3);
+        fountain(0,0,1.1);break;
+      default: // Shared backyard gathering space
+        pergola(0,0,4.6,4.5);picnic(0,0);
+        for(const dir of [-1,1])green(dir*2.8,dir*2.8,1.1,1.9,.52);break;
+    }
+  } else if(zone==='coast'){
+    switch(variant%6){
+      case 0: // Seaside shaded lounge
+        pergola(0,0,3.25,4.7,2.6,true);seat(.75,0,2.7,false);flowers(-.95,1.45,.75,1.3);break;
+      case 1: // Surfboard rental stand
+        put(-.43,floor+.66,0,1.6,1.32,2.2,'#c6a17b','wood');
+        slab(-.43,0,1.75,2.4,floor+1.38,.12,cream);
+        for(let i=0;i<5;i++){
+          put(.55,floor+1.05,(i-2)*.43,.16,2.02,.34,pick(r,['#d48e79','#78a9ae','#e1b968','#b1a1c1']),'paint');
+          put(.46,floor+.24,(i-2)*.43,.35,.17,.39,dark,'metal');
+        }
+        put(.45,floor+.36,0,.46,.23,2.35,wood,'wood');break;
+      case 2: // Ocean-view boardwalk seating
+        for(let i=0;i<10;i++)tile(0,(i-4.5)*.49,3.45,.46,i%2?'#b99673':'#cbaa84','wood');
+        seat(-.68,0,3.2,true);flowers(1.05,1.72,.90,1.25);break;
+      case 3: // Coastal public art
+        sculpture(0,0);seat(0,-1.8,1.8,true,true);green(0,1.8,1.6,.82,.39);break;
+      case 4: // Beach picnic kiosk
+        pergola(0,0,3.25,4.8,2.65,true);picnic(0,0);break;
+      default: // Small lookout garden
+        fountain(0,0,1.65);for(const dir of [-1,1])flowers(0,dir*1.95,2.0,.85);break;
+    }
+  } else {
+    switch(variant%6){
+      case 0: // Botanical park and fountain
+        tile(0,0,8.9,6.8,'#e0d3b5');fountain(0,0,3.1);
+        for(const dir of [-1,1]){flowers(dir*3.5,0,1.45,4.9);seat(0,dir*2.8,2.2,true,true);}
+        break;
+      case 1: // Recreation ground
+        court(-2.4,0,5.0,7.1);play(2.65,0);break;
+      case 2: // Covered picnic grove
+        pergola(0,0,7.5,5.8,2.9);picnic(-2,0);picnic(2,0);
+        flowers(0,-3.4,2.4,1.05);flowers(0,3.4,2.4,1.05);break;
+      case 3: // Formal hedge walks
+        tile(0,0,9.5,7.5,'#dfd3b7');
+        for(const dir of [-1,1]){
+          green(dir*3.55,0,1.5,6.0,.93);
+          green(dir*1.35,dir*1.85,2.4,1.3,.58);
+          seat(dir*1.9,-dir*2.5,1.55,true,true);
+        }
+        sculpture(0,0);break;
+      case 4: // Reflecting pool and viewing decks
+        tile(0,0,8.5,6.3,'#dfd1b2');
+        slab(0,0,6.1,3.8,floor+.18,.18,stone);
+        slab(0,0,5.8,3.5,floor+.22,.07,'#80aba7','water');
+        for(const dir of [-1,1]){seat(dir*3.8,0,2.7);green(0,dir*2.8,4.9,.85,.40);}
+        for(let i=0;i<5;i++)slab((i-2)*.95,.3,.76,.56,floor+.35,.15,cream);
+        break;
+      default: // Conservatory
+        greenhouse(-2.15,0,3.7,6.2);green(2.4,-2.1,3.6,2.4,.45);
+        flowers(2.4,1.7,3.6,2.6);seat(.25,0,1.5);break;
+    }
+  }
+  b.levelZ=oldZ;
+}
+
 // QA/modeling interface: return the unmerged primitives for the same
 // assemblies used by the city. Callers own and must dispose these geometries.
 export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1} = {}) {
@@ -937,6 +1185,11 @@ export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1
   let surfaceHeight = 0.07;
   switch (kind) {
     case 'building': building(b,side*15,18,r,side,variant); break;
+    case 'boundary': lotBoundary(b,side*19.2,18,variant); break;
+    case 'park': landscape(b,side*14.5,18,r,'park',variant); break;
+    case 'garden': landscape(b,side*26.2,18,r,'garden',variant); break;
+    case 'coast': surfaceHeight=.195; landscape(b,39.0,18,r,'coast',variant); break;
+    case 'inland': surfaceHeight=.11; landscape(b,-49,18,r,'inland',variant); break;
     case 'palm': surfaceHeight=0.195; palm(b,40.3,18,r,0.95); break;
     case 'bench': surfaceHeight=0.195; bench(b,38.2,18,0,surfaceHeight); break;
     case 'bicycle': bicycle(b,side*10.2,18,side,surfaceHeight); break;
@@ -1021,41 +1274,40 @@ function makeBlock(index, material, flatMaterial) {
       const z = 6.7 + k * 11.7;
       const x = side * between(r, 14.2, 15.4);
       const variation = ((index * 3 + k + (side > 0 ? 2 : 0)) % 12 + 12) % 12;
-      if (variation === 5) {
-        // A leafy pocket park breaks the building rhythm.
-        b.box(side * 14.5, 0.11, z, 9.3, 0.12, 9.8, '#9daf7a', {slope: true, flat: true});
-        b.box(side * 13.1, 0.2, z, 7.7, 0.12, 1.4, '#e3d5b5', {slope: true, flat: true});
-        tree(b, side * 16.4, z - 2.6, r, 1.0, true);
-        tree(b, side * 12.8, z + 3.1, r, 0.82);
-        bench(b, side * 13, z + 1.7, side < 0 ? Math.PI : 0, 0.17);
-        table(b, side * 17, z + 2.5, r, true, 0.17);
-        for (let i = 0; i < 12; i++) flower(b, side * between(r, 10.2, 18.4), z + between(r, -4, 4), r, 0.17);
+      // One public space per pooled block (plus the original pocket parks).
+      // Keep the architecture mix while making all six park layouts visible.
+      const phase=((index%4)+4)%4;
+      const extraPark=phase!==1 && side===(index%2===0?-1:1) && k===(index%2===0?1:2);
+      if (variation === 5 || extraPark) {
+        const siteRandom = rng((index+7731)*9137+k*523+side*31);
+        landscape(b, side*14.5, z, siteRandom, 'park', ((index+(variation===5&&side>0?2:0))%6+6)%6);
       } else {
         const house = building(b, x, z, r, side, architectureVariant(index, k, side, false, variation));
         if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side, 10.2 >= Math.abs(house.front) - 0.95 ? 0.21 : 0.07);
         if (variation === 0 || variation === 6) marketStall(b, side * 11.1, z + 5.35, r, side);
         if (variation % 3 === 0) table(b, side * 20.7, z + 0.6, r, true);
-        fence(b, side * 19.2, z, 8.8, false);
+        lotBoundary(b,side*19.2,z,sceneryVariant(index,k,side,3,4));
       }
       // Street tree in a tiled planter, deliberately beside rather than over the
       // racing line. Its canopy becomes a readable repeating rhythm overhead.
       const tz = z + 4.8;
       // Put fixtures on the outer edge, with a solid sloped planter base
       // and a trunk seated on its soil. Leave the curb-side walking path free.
-      b.box(side * STREET_TREE_X, 0.225, tz, 1.25, 0.37, 1.35, '#ddd2b3', {slope: true});
+      const planterTones=['#ddd2b3','#c5c7b2','#d7b79d','#c6c5be'];
+      b.box(side * STREET_TREE_X,0.225,tz,1.25,0.37,1.35,
+        planterTones[sceneryVariant(index,k,side,5,planterTones.length)],{slope:true,surface:'concrete'});
       b.box(side * STREET_TREE_X, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470', {slope: true});
       tree(b, side * STREET_TREE_X, tz, r, STREET_TREE_SCALE, variation === 6, 0.455);
-      if (k !== 1) lamp(b, side * STREET_FURNITURE_X, z - 2.6, side);
+      if (k !== 1) {
+        const banners=['#dc987f','#afc0ad','#d4af64','#a9a0bc','#789d86','#9bb0ba'];
+        lamp(b,side*STREET_FURNITURE_X,z-2.6,side,banners[sceneryVariant(index,k,side,4,banners.length)]);
+      }
       if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * STREET_FURNITURE_X, z - 3.0); }
       // A parallel second row of homes and cottage gardens.
       const rearX = side * between(r, 25.8, 26.8);
       if (variation === 2 || variation === 8) {
-        b.box(rearX, 0.13, z, 8, 0.15, 9.8, '#a0b17e', {slope: true, flat: true});
-        for (let row = 0; row < 3; row++) {
-          b.box(rearX - 2.1 + row * 2.1, 0.24, z, 1.3, 0.3, 6.5, '#997c5c', {slope: true});
-          for (let f = 0; f < 7; f++) shrub(b, rearX - 2.1 + row * 2.1, z - 2.6 + f * 0.85, r, 0.38, 0.3);
-        }
-        fence(b, rearX, z - 4.8, 8, true);
+        const gardenRandom = rng((index+5911)*8747+k*821+side*37);
+        landscape(b,rearX,z,gardenRandom,'garden',((Math.floor(index/2)+(side>0?2:0))%4+4)%4);
       } else {
         building(b, rearX, z, r, side, architectureVariant(index, k, side, true, variation));
       }
@@ -1077,22 +1329,27 @@ function makeBlock(index, material, flatMaterial) {
   b.box(45.2, -0.63, 18, 1.1, 0.07, BLOCK, '#83b5ad', {slope: true, flat: true});
   b.box(46.6, -0.623, 18, 1.8, 0.05, BLOCK, '#629e9a', {slope: true, flat: true});
   for (let i = 0; i < 35; i++) b.surface(between(r, 45.5, 68), -0.588 + (i % 3 ? 0 : 0.003), between(r, 0.1, 35.9), between(r, 0.3, 2.5), 0.09, i % 3 ? '#96c2ba' : '#afcfc4');
-  for (let z = 4; z < BLOCK; z += 10) {
-    palm(b, 40.3, z, r, 0.95);
-    bench(b, 38.2, z + 2.3, 0, 0.195);
+  for (const z of [4,32]) {
+    palm(b,40.3,z,r,between(r,.84,1.06));
+    bench(b,38.2,z+(z===4?2.3:-2.3),0,.195);
   }
+  const coastRandom = rng((index+4237)*7219);
+  landscape(b,39.0,13,coastRandom,'coast',sceneryVariant(index,0,1,0,6));
+  landscape(b,39.0,23,coastRandom,'coast',sceneryVariant(index,1,1,1,6));
   for (let z = 3; z < BLOCK; z += 10) b.box(41.4, 0.65, z, 0.14, 1.0, 0.14, '#a9b3a0');
   b.box(41.4, 1.13, 18, 0.08, 0.1, BLOCK, '#b5c0aa', {slope: true});
   // The inland edge is a terraced, tree-filled park, not empty background.
   b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#859e63', {slope: true, flat: true});
   b.box(-39.0, 0.13, 18, 2.2, 0.13, BLOCK, '#dbcfae', {slope: true, flat: true});
-  for (let z = 3; z < BLOCK; z += 10) {
+  for (const z of [3,30]) {
     tree(b, -44.3 + between(r, -2, 2), z, r, between(r, 0.95, 1.3), r() < 0.25);
     tree(b, -53 + between(r, -2, 2), z + 3, r, between(r, 1.1, 1.45), r() < 0.25);
     shrub(b, -40.5, z + 2.7, r, 0.9);
     bench(b, -40.5, z + 5.2, Math.PI, 0.11);
     for (let i = 0; i < 6; i++) flower(b, between(r, -50, -42), z + between(r, -3, 3), r, 0.11);
   }
+  // A central inland destination creates a recognizable neighborhood vista.
+  landscape(b,-49,18,rng((index+8363)*6397),'inland',sceneryVariant(index,0,-1,3,6));
   // Garden paths and low retaining walls close the composition on both sides.
   for (let z = 0; z < BLOCK; z += 18) {
     b.box(-49, 0.13, z + 8, 16, 0.08, 1.1, '#c9c59a', {slope: true, flat: true});

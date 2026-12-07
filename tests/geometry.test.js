@@ -395,3 +395,56 @@ test('new architecture families have distinct silhouettes, stable geometry and s
   assert.equal(signatures.size, 14, 'all fourteen building families must have distinct silhouettes');
   assert.ok(Math.max(...heights) - Math.min(...heights) > 4, 'skyline needs low and tall buildings');
 });
+
+
+test('all twenty-two landscape layouts are grounded and fit their designated scenery zones', () => {
+  const zones = [
+    ['park',6,9.7,19.1], ['garden',4,21.9,30.5],
+    ['coast',6,36.9,41.1], ['inland',6,-55,-43],
+  ];
+  for (const [kind,count,minX,maxX] of zones) {
+    for (const seed of [42,431,8242026]) for(let variant=0;variant<count;variant++) {
+      for(const side of kind==='park'||kind==='garden'?[-1,1]:[1]) {
+        assertGroundedComponents(kind,{seed,variant,side});
+        const {parts}=createCityGeometrySample(kind,{seed,variant,side});
+        try {
+          assert.ok(parts.length <= 60, `${kind} ${variant}: too many primitives`);
+          for(const p of parts){
+            p.computeBoundingBox();
+            const bounds=p.boundingBox;
+            const low=side===1?minX:-maxX,high=side===1?maxX:-minX;
+            assert.ok(bounds.min.x >= low && bounds.max.x <= high, `${kind} ${variant}: X bounds`);
+            assert.ok(bounds.min.z >= 12.5 && bounds.max.z <= 23.5, `${kind} ${variant}: Z bounds`);
+            assert.ok(p.attributes.position.array.every(Number.isFinite));
+            assert.ok(p.attributes.surface.array.every(Number.isFinite));
+          }
+        } finally {for(const p of parts)p.dispose();}
+      }
+    }
+  }
+});
+
+test('all four lot-boundary styles form grounded assemblies', () => {
+  for(const side of [-1,1])for(let variant=0;variant<4;variant++) {
+    assertGroundedComponents('boundary',{seed:42,variant,side});
+  }
+});
+
+test('every scenery layout occurs in the initial city pool and survives recycling', () => {
+  const world = new CityWorld(new THREE.Scene());
+  try {
+    function coverage() {
+      const result={park:new Set(),garden:new Set(),coast:new Set(),inland:new Set()};
+      for(const block of world.blocks.values())for(const {zone,variant} of block.userData.landscapeSites) {
+        result[zone].add(variant);
+      }
+      return Object.fromEntries(Object.entries(result).map(([zone,variants])=>[zone,[...variants].sort((a,b)=>a-b)]));
+    }
+    const expected={park:[0,1,2,3,4,5],garden:[0,1,2,3],coast:[0,1,2,3,4,5],inland:[0,1,2,3,4,5]};
+    assert.deepEqual(coverage(),expected);
+    world.update(123456);
+    assert.deepEqual(coverage(),expected);
+    world.update(0);
+    assert.deepEqual(coverage(),expected);
+  }finally {world.dispose();}
+});
