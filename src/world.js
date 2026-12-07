@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from './mesh.js';
 import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
+import { addWorldDetails } from './world-details.js';
 import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
@@ -389,11 +390,11 @@ function windowOnX(b, wallX, y, z, side, wide = 1.06, tall = 1.25) {
   b.box(wallX + side * 0.2, y, z, 0.04, tall, 0.065, '#e5dcc7');
   b.box(wallX + side * 0.18, y - tall / 2 - 0.09, z, 0.36, 0.12, wide + 0.27, '#e2cbb0');
 }
-function windowOnZ(b, x, y, wallZ, wide = 1.0, tall = 1.2) {
-  b.box(x, y, wallZ + 0.07, wide + 0.22, tall + 0.2, 0.16, '#f3e4cb');
-  b.box(x, y, wallZ + 0.16, wide, tall, 0.05, C.window);
-  b.box(x - wide * 0.2, y + tall * 0.2, wallZ + 0.19, wide * 0.35, tall * 0.42, 0.04, C.windowLight);
-  b.box(x, y, wallZ + 0.21, 0.06, tall, 0.03, '#e6d9c3');
+function windowOnZ(b, x, y, wallZ, wide = 1.0, tall = 1.2, direction = 1) {
+  b.box(x, y, wallZ + direction * 0.07, wide + 0.22, tall + 0.2, 0.16, '#f3e4cb');
+  b.box(x, y, wallZ + direction * 0.16, wide, tall, 0.05, C.window);
+  b.box(x - wide * 0.2, y + tall * 0.2, wallZ + direction * 0.19, wide * 0.35, tall * 0.42, 0.04, C.windowLight);
+  b.box(x, y, wallZ + direction * 0.21, 0.06, tall, 0.03, '#e6d9c3');
 }
 function airConditioner(b, x, y, z) {
   b.box(x, y + 0.3, z, 1.05, 0.6, 0.8, '#c9c7ba');
@@ -855,6 +856,24 @@ function building(b, x, z, r, side, variant = 0) {
   for (const dx of [-w * 0.29, w * 0.29]) {
     windowOnZ(b, x + dx, yy + h - 1.15, z + d / 2);
     if (floors === 2) windowOnZ(b, x + dx, yy + 1.4, z + d / 2);
+  }
+  // The overhead camera sees both the street and garden elevations.
+  // Finish the previously blank backs and uphill ends of original cottages
+  // without perturbing the RNG or expanding the building's lot.
+  const rear = x + side * w / 2;
+  for (const dz of [-d * .26, d * .26]) {
+    windowOnX(b, rear, yy + h - 1.12, z + dz, side, .98, 1.12);
+    if (floors === 2) windowOnX(b, rear, yy + 1.32, z + dz, side, .94, 1.08);
+  }
+  for (const dx of [-w * .27, w * .27]) {
+    windowOnZ(b, x + dx, yy + h - 1.15, z - d / 2, .98, 1.12, -1);
+    if (floors === 2) windowOnZ(b, x + dx, yy + 1.40, z - d / 2, .94, 1.08, -1);
+  }
+  // Downpipes attach to the rear wall, including the foundation.
+  for (const dz of [-d * .42, d * .42]) {
+    b.box(rear + side * .045, yy + h * .5, z + dz, .15, h, .12, '#8e9891', {surface:'metal'});
+    for (const height of [.64, h - .35])
+      b.box(rear + side * .055, yy + height, z + dz, .20, .12, .20, '#b8beb0', {surface:'metal'});
   }
   b.box(front - side * 0.1, yy + 1.12, z, 0.2, 2.15, 1.1, shop ? '#456f73' : '#7d9482');
   b.box(front - side * 0.20, yy + 1.52, z, 0.04, 0.75, 0.75, '#739497');
@@ -1813,6 +1832,7 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
     b.box(-49, 0.13, z + 8, 16, 0.08, 1.1, '#c9c59a', {slope: true, flat: true});
     b.box(-58, 0.55, z + 8, 0.4, 0.9, 15, '#b8b995', {slope: true});
   }
+  addWorldDetails(b,index,layoutSeed);
   const group = b.build(material, flatMaterial);
   group.name = `Sunnyvale block ${index}`;
   group.userData.blockIndex = index;
