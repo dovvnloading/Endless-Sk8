@@ -1367,7 +1367,7 @@ function landscape(b,x,z,r,zone,variant) {
 }
 
 function shoreFeature(b,z,r,variant){
-  // Six shoreline compositions occupy the narrow near-water strip; the
+  // Twelve shoreline compositions occupy the narrow near-water strip; the
   // offshore sea remains clear. The boardwalk supports extend below water.
   const oldZ=b.levelZ;b.levelZ=z;
   const deck=.15, wood='#bda17d', trim='#e8d9be', iron='#536b73';
@@ -1464,7 +1464,7 @@ function shoreFeature(b,z,r,variant){
       }
       for(let i=0;i<4;i++)slab(48.5+i*.63,0,.50,.68,-.17-i*.10,.55-i*.09,'#b6b0a0');
       break;
-    default: // Harbor beacon at the end of a broad viewing platform.
+    case 5: // Harbor beacon at the end of a broad viewing platform.
       access();platform(47.5,0,5.8,2.35);rail(47.5,0,5.8,2.35);
       platform(50.2,0,2.7,3.4);
       slab(50.2,0,1.55,1.55,deck+.24,.24,trim);
@@ -1476,6 +1476,68 @@ function shoreFeature(b,z,r,variant){
       slab(50.2,0,1.38,1.38,deck+2.97,.20,iron,'metal');
       slab(50.2,0,.82,.82,deck+3.12,.18,accent,'paint');
       break;
+    case 6: // Open kayak rental shed and launch ramp
+      access();platform(47.1,0,4.6,4.0);
+      for(const dx of [-1,1])for(const v of [-1.5,1.5])put(46.8+dx*1.35,deck+1.0,v,.16,2.0,.16,wood,'wood');
+      for(const v of [-1.5,1.5])put(46.8,deck+2.02,v,3.0,.14,.16,iron,'metal');
+      for(let i=0;i<7;i++)slab(46.8,(i-3)*.48,3.18,.49,deck+2.15,.14,i%2?trim:accent,'fabric');
+      for(const v of [-.85,.15,1.15]){
+        put(47.0,deck+.22,v,1.9,.44,.18,iron,'metal');
+        put(47.0,deck+.53,v,2.35,.28,.52,accent,'paint');
+        put(47.0,deck+.66,v,.63,.05,.35,'#526b73','rubber');
+      }
+      for(let i=0;i<4;i++)slab(49.6+i*.30,0,.36,1.30,deck-.10-i*.16,.19,wood,'wood');
+      break;
+    case 7: // Tidal bathing pool with deck chairs
+      access();
+      slab(46.65,0,4.6,5.7,-.11,.87,'#d2c1a5','concrete');
+      slab(46.9,0,2.8,3.5,-.06,.09,'#80b4ae','water');
+      for(const v of [-1.82,1.82])put(46.9,.02,v,3.02,.20,.18,trim);
+      for(const x of [45.42,48.38])put(x,.02,0,.18,.20,3.7,trim);
+      for(const v of [-1.1,1.1])lounger(44.85,v,-.11);
+      ladder(48.36,.6);break;
+    case 8: // Stone breakwater and tiny navigational marker
+      access();
+      slab(47.8,0,6.9,2.55,-.10,.90,'#a8a99b','concrete');
+      for(const v of [-1.1,1.1])for(let i=0;i<7;i++){
+        const h=between(r,.38,.68);
+        put(44.7+i*.92,-.10+h*.40,v,.88,h,.85,pick(r,['#949d96','#b1afa0','#b9b5a4']));
+      }
+      slab(47.8,0,6.6,1.02,.08,.18,'#d7ccb1','concrete');
+      put(50.70,.63,0,.48,1.10,.48,iron,'metal');
+      put(50.70,1.27,0,.62,.22,.62,'#d3a274','lamp');
+      slab(50.70,0,.72,.72,1.46,.20,iron,'metal');
+      break;
+    case 9: // Small waterside pavilion
+      access();platform(47.5,0,5.4,4.2);
+      for(const dx of [-1,1])for(const v of [-1.45,1.45])put(47.7+dx*1.52,deck+1.14,v,.19,2.28,.19,trim,'wood');
+      slab(47.7,0,3.5,3.5,deck+2.34,.18,accent,'terracotta');
+      for(let i=1;i<=3;i++)slab(47.7,0,3.5-i*.68,3.5-i*.68,deck+2.34+i*.17,.19,accent,'terracotta');
+      for(const v of [-1,1]){
+        put(47.7,deck+.24,v,2.2,.48,.18,iron,'metal');
+        put(47.7,deck+.54,v,2.45,.14,.47,wood,'wood');
+      }
+      break;
+    case 10: // Beach volleyball terrace
+      access();slab(46.9,0,4.5,6.0,-.05,.80,'#e1c99e','ground');
+      for(const x of [44.95,48.85])slab(x,0,.05,5.35,-.035,.025,trim,'paint');
+      for(const v of [-2.65,2.65])slab(46.9,v,3.9,.05,-.035,.025,trim,'paint');
+      for(const x of [45.0,48.8])put(x,.92,0,.13,1.94,.13,iron,'metal');
+      put(46.9,1.32,0,3.80,.95,.065,'#9baea4','metal');
+      put(46.9,1.81,0,3.85,.10,.10,trim,'fabric');
+      for(let i=0;i<7;i++)put(45.15+i*.58,1.31,0,.032,.96,.075,trim,'fabric');
+      break;
+    default: // Fisherman's landing and equipment hut
+      access();platform(47.4,0,5.5,3.8);
+      put(46.65,-.01+deck+.78,-.45,2.15,1.57,2.1,wood,'wood');
+      put(47.77,deck+1.10,-.45,.12,.58,1.35,'#6e929b','window');
+      slab(46.65,-.45,2.45,2.40,deck+1.70,.18,accent,'terracotta');
+      for(let i=1;i<4;i++)slab(46.65,-.45,2.45,2.4-i*.49,deck+1.70+i*.15,.17,accent,'terracotta');
+      for(const v of [-1.15,0,1.15]){
+        put(48.7,deck+.22,v,.68,.44,.66,'#a18a6e','wood');
+        put(48.7,deck+.46,v,.70,.075,.69,trim,'wood');
+      }
+      ladder(50.05,.9);break;
   }
   b.levelZ=oldZ;
 }
@@ -1733,7 +1795,7 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
   // destination. End posts keep the access gaps visually intentional.
   for(const z of [8,28])b.box(41.4,1.13,z,.08,.10,16,'#b5c0aa',{slope:true});
   for(const z of [16,20])b.box(41.4,.65,z,.14,1.0,.14,'#a9b3a0');
-  shoreFeature(b,18,rng((index+7819)*4261+layoutSeed*7879),sceneryVariant(index,0,1,layoutSeed*3,6));
+  shoreFeature(b,18,rng((index+7819)*4261+layoutSeed*7879),sceneryVariant(index,0,1,layoutSeed*3,6)+layoutSeed*6);
   // The inland edge is a terraced, tree-filled park, not empty background.
   b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#859e63', {slope: true, flat: true});
   b.box(-39.0, 0.13, 18, 2.2, 0.13, BLOCK, '#dbcfae', {slope: true, flat: true});
