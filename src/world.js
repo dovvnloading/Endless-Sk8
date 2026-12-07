@@ -206,6 +206,42 @@ function tree(b, x, z, r, scale = 1, flowering = false, baseHeight = 0) {
     b.surface(px, surface + 0.012, pz, 0.1, 0.14, '#efc1c3');
   }
 }
+function specimenTree(b,x,z,r,scale,baseHeight,variant){
+  // Six locally coherent tree species using exposed-face column geometry.
+  // Street specimens have a narrower crown and high clear trunks so that
+  // every species preserves the existing road and pedestrian envelopes.
+  const types=[
+    {height:4.9,radius:3.0,voxel:.43,shape:'round',tones:['#477b59','#63916a','#80a77c']},
+    {height:4.6,radius:2.8,voxel:.43,shape:'round',tones:['#d6a0ae','#e9b2bc','#f0c8c4']},
+    {height:6.1,radius:2.0,voxel:.39,shape:'spire',tones:['#466f59','#5f8b6b','#83a483']},
+    {height:4.8,radius:3.25,voxel:.45,shape:'umbrella',tones:['#60864d','#8da666','#a2b47b']},
+    {height:5.6,radius:2.7,voxel:.41,shape:'conifer',tones:['#3e6b61','#598a77','#78a291']},
+    {height:5.2,radius:2.8,voxel:.43,shape:'oval',tones:['#779457','#9fae71','#c4bc81']},
+  ];
+  const t=types[variant],oldZ=b.levelZ,oldY=b.levelY;
+  const h=t.height*scale*between(r,.92,1.08),cell=t.voxel*scale*between(r,.92,1.06);
+  const trunk=t.shape==='spire'?.28:.36;
+  b.levelZ=z;b.levelY+=baseHeight;
+  if(!baseHeight)b.box(x,.08,z,1.15*scale,.20,1.15*scale,'#929b70',{slope:true,surface:'ground'});
+  b.box(x,h*.39-.025,z,trunk*scale,h*.78+.05,trunk*scale,C.bark,{surface:'wood'});
+  // All columns have a shared interval and the center overlaps the trunk.
+  const columns=[],shift=between(r,-.13,.13);
+  const low=t.shape==='conifer'?.63:t.shape==='spire'?.62:.69;
+  for(let gx=-3;gx<=3;gx++)for(let gz=-3;gz<=3;gz++){
+    const radial=Math.hypot(gx+shift,gz)/(t.radius+(gx===0&&gz===0?.15:0));
+    if(radial>1)continue;
+    const dome=Math.sqrt(Math.max(0,1-radial*radial));
+    const height=t.shape==='spire'?.52*dome:t.shape==='conifer'?.49*(1-radial):
+      t.shape==='umbrella'?.17*dome:t.shape==='oval'?.39*dome:.30*dome;
+    const bottom=h*(low+(t.shape==='umbrella'?.05*(1-dome):.025*(1-dome)));
+    const top=Math.max(bottom+.20*scale,h*(.83+height)+between(r,-.035,.035)*h);
+    const tone=t.tones[Math.min(2,Math.floor(dome*1.8+r()*.8))];
+    columns.push({x:gx,z:gz,bottom,top,tone});
+  }
+  b.canopy(columns,cell,x,z);
+  b.levelZ=oldZ;b.levelY=oldY;
+}
+
 function palm(b, x, z, r, scale = 1) {
   const previousLevelZ = b.levelZ, previousLevelY = b.levelY;
   b.levelZ = z;
@@ -270,13 +306,15 @@ function hydrant(b, x, z) {
   b.box(x, 0.56, z, 0.65, 0.17, 0.22, '#d78e69');
   b.box(x, 0.95, z, 0.19, 0.12, 0.19, '#d78e69');
 }
-function trashBin(b, x, z) {
-  b.box(x, 0.56, z, 0.56, 0.9, 0.58, '#648c81');
-  b.box(x, 1.04, z, 0.65, 0.12, 0.66, '#54796e');
+function trashBin(b, x, z, variant=0) {
+  const palettes=[['#648c81','#54796e'],['#8ba6b1','#5c7a87'],['#c0a475','#99825f'],['#a3a59a','#7d8580']];
+  const [body,lid]=palettes[variant%palettes.length];
+  b.box(x, 0.56, z, 0.56, 0.9, 0.58, body,{surface:'paint'});
+  b.box(x, 1.04, z, 0.65, 0.12, 0.66, lid,{surface:'paint'});
   b.box(x, 0.94, z + 0.3, 0.33, 0.14, 0.04, '#345b56');
   b.box(x, 0.7, z + 0.31, 0.2, 0.24, 0.04, '#cee0ba');
 }
-function bicycle(b, x, z, side = 1, baseHeight = 0.07) {
+function bicycle(b, x, z, side = 1, baseHeight = 0.07, frameColor = '#d99770') {
   const previousLevelY = b.levelY;
   b.levelY += baseHeight - 0.13;
   // Square wheels are an intentional little voxel flourish.
@@ -284,11 +322,11 @@ function bicycle(b, x, z, side = 1, baseHeight = 0.07) {
     b.box(x, 0.46, z + zz, 0.13, 0.66, 0.66, '#405b61', {slope: true});
     b.box(x + side * 0.07, 0.46, z + zz, 0.04, 0.45, 0.45, '#b8c0ac');
   }
-  b.line(x, 0.45, z - 0.55, x, 0.95, z - 0.2, 0.1, '#d99770');
-  b.line(x, 0.45, z + 0.55, x, 0.9, z + 0.22, 0.1, '#d99770');
-  b.line(x, 0.9, z - 0.2, x, 0.9, z + 0.22, 0.1, '#d99770');
-  b.line(x, 0.45, z - 0.55, x, 0.5, z, 0.09, '#d99770');
-  b.line(x, 0.5, z, x, 0.9, z + 0.22, 0.09, '#d99770');
+  b.line(x, 0.45, z - 0.55, x, 0.95, z - 0.2, 0.1, frameColor);
+  b.line(x, 0.45, z + 0.55, x, 0.9, z + 0.22, 0.1, frameColor);
+  b.line(x, 0.9, z - 0.2, x, 0.9, z + 0.22, 0.1, frameColor);
+  b.line(x, 0.45, z - 0.55, x, 0.5, z, 0.09, frameColor);
+  b.line(x, 0.5, z, x, 0.9, z + 0.22, 0.09, frameColor);
   b.box(x, 1.03, z - 0.2, 0.27, 0.1, 0.26, '#586a69');
   b.line(x,0.9,z+0.22,x,1.14,z+0.25,0.08,'#536d70',0.08,0.02);
   b.box(x, 1.14, z + 0.25, 0.48, 0.08, 0.08, '#536d70');
@@ -1196,6 +1234,7 @@ export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1
     case 'market': marketStall(b,side*11.1,18,r,side); break;
     case 'table': surfaceHeight=0.17; table(b,side*17,18,r,true,surfaceHeight); break;
     case 'tree': surfaceHeight=0.455; tree(b,side*STREET_TREE_X,18,r,STREET_TREE_SCALE,false,surfaceHeight); break;
+    case 'specimen': surfaceHeight=.455; specimenTree(b,side*STREET_TREE_X,18,r,STREET_TREE_SCALE,surfaceHeight,variant); break;
     case 'planter': planter(b,side*10.3,18,r,0.45); break;
     case 'lamp': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; lamp(b,side*STREET_FURNITURE_X,18,side); break;
     case 'trash': surfaceHeight=SIDEWALK_SURFACE_HEIGHT; trashBin(b,side*8.7,18); break;
@@ -1215,11 +1254,15 @@ function makeBlock(index, material, flatMaterial) {
   b.box(-13.75, -0.46, 18, 110.5, 0.85, BLOCK, C.grass, {slope: true, flat: true});
   for (const side of [-1, 1]) {
     b.box(side * 21, 0.035, 18, 23.3, 0.07, BLOCK, '#91a66f', {slope: true, flat: true});
-    b.box(side * 7.85, SIDEWALK_SURFACE_HEIGHT - 0.125, 18, 2.7, 0.25, BLOCK, C.pavement, {slope: true, flat: true});
+    const paving=['#bdbbb0','#c8bfaf','#c0c4bb','#c9b6a6','#c7c5b7','#b5b9b1'];
+    const pavingTone=paving[sceneryVariant(index,0,side,1,paving.length)];
+    b.box(side * 7.85, SIDEWALK_SURFACE_HEIGHT - 0.125, 18, 2.7, 0.25, BLOCK, pavingTone, {slope: true, flat: true,surface:'concrete'});
     b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
     // Fine paving joints, not a large checkerboard texture.
-    for (let z = 0; z < BLOCK; z += 1.2) b.surface(side * 7.9, SIDEWALK_SURFACE_HEIGHT + 0.006, z, 2.5, 0.024, '#babda7');
+    const jointPitch=[1.2,.9,1.5][sceneryVariant(index,0,side,3,3)];
+    for(let z=jointPitch/2;z<BLOCK;z+=jointPitch)
+      b.surface(side*7.9,SIDEWALK_SURFACE_HEIGHT+.006,z,2.5,.024,'#abae9d',{surface:'concrete'});
     b.surface(side * 7.82, SIDEWALK_SURFACE_HEIGHT + 0.009, 18, 0.023, BLOCK, '#bebea8');
   }
   b.box(0, ROAD_SURFACE_HEIGHT - 0.08, 18, 13.0, 0.16, BLOCK, C.road, {slope: true, flat: true});
@@ -1283,7 +1326,11 @@ function makeBlock(index, material, flatMaterial) {
         landscape(b, side*14.5, z, siteRandom, 'park', ((index+(variation===5&&side>0?2:0))%6+6)%6);
       } else {
         const house = building(b, x, z, r, side, architectureVariant(index, k, side, false, variation));
-        if (variation % 3 === 1) bicycle(b, side * 10.2, z + house.d * 0.3, side, 10.2 >= Math.abs(house.front) - 0.95 ? 0.21 : 0.07);
+        if (variation % 3 === 1) {
+          const bikes=['#d99770','#648c81','#8e9bb8','#e0bb72','#c28f9e','#6f8a9c'];
+          bicycle(b,side*10.2,z+house.d*.3,side,10.2>=Math.abs(house.front)-.95?.21:.07,
+            bikes[sceneryVariant(index,k,side,2,bikes.length)]);
+        }
         if (variation === 0 || variation === 6) marketStall(b, side * 11.1, z + 5.35, r, side);
         if (variation % 3 === 0) table(b, side * 20.7, z + 0.6, r, true);
         lotBoundary(b,side*19.2,z,sceneryVariant(index,k,side,3,4));
@@ -1297,12 +1344,13 @@ function makeBlock(index, material, flatMaterial) {
       b.box(side * STREET_TREE_X,0.225,tz,1.25,0.37,1.35,
         planterTones[sceneryVariant(index,k,side,5,planterTones.length)],{slope:true,surface:'concrete'});
       b.box(side * STREET_TREE_X, 0.43, tz, 1.02, 0.05, 1.12, '#8c9470', {slope: true});
-      tree(b, side * STREET_TREE_X, tz, r, STREET_TREE_SCALE, variation === 6, 0.455);
+      const species=sceneryVariant(index,k,side,0,6);
+      specimenTree(b,side*STREET_TREE_X,tz,rng((index+3179)*4729+k*313+side*79),STREET_TREE_SCALE,.455,species);
       if (k !== 1) {
         const banners=['#dc987f','#afc0ad','#d4af64','#a9a0bc','#789d86','#9bb0ba'];
         lamp(b,side*STREET_FURNITURE_X,z-2.6,side,banners[sceneryVariant(index,k,side,4,banners.length)]);
       }
-      if (k === 1) { trashBin(b, side * 8.7, z - 3.8); hydrant(b, side * STREET_FURNITURE_X, z - 3.0); }
+      if (k === 1) { trashBin(b,side*8.7,z-3.8,sceneryVariant(index,k,side,1,4)); hydrant(b, side * STREET_FURNITURE_X, z - 3.0); }
       // A parallel second row of homes and cottage gardens.
       const rearX = side * between(r, 25.8, 26.8);
       if (variation === 2 || variation === 8) {
@@ -1311,7 +1359,7 @@ function makeBlock(index, material, flatMaterial) {
       } else {
         building(b, rearX, z, r, side, architectureVariant(index, k, side, true, variation));
       }
-      tree(b, side * 21.4, z + 4.7, r, between(r, 0.8, 1.02), variation === 7);
+      specimenTree(b,side*21.4,z+4.7,r,between(r,.85,1.16),0,sceneryVariant(index,k,side,3,6));
       shrub(b, side * 20.7, z - 3.5, r, 0.65);
       // Tiny ground details provide depth when the camera catches them.
       for (let i = 0; i < 5; i++) flower(b, side * between(r, 19.8, 22.5), z + between(r, -4, 4), r);
@@ -1342,8 +1390,8 @@ function makeBlock(index, material, flatMaterial) {
   b.box(-49, 0.06, 18, 26, 0.1, BLOCK, '#859e63', {slope: true, flat: true});
   b.box(-39.0, 0.13, 18, 2.2, 0.13, BLOCK, '#dbcfae', {slope: true, flat: true});
   for (const z of [3,30]) {
-    tree(b, -44.3 + between(r, -2, 2), z, r, between(r, 0.95, 1.3), r() < 0.25);
-    tree(b, -53 + between(r, -2, 2), z + 3, r, between(r, 1.1, 1.45), r() < 0.25);
+    specimenTree(b,-44.3+between(r,-2,2),z,r,between(r,1.05,1.35),0,sceneryVariant(index,z,1,2,6));
+    specimenTree(b,-53+between(r,-2,2),z+3,r,between(r,1.1,1.45),0,sceneryVariant(index,z,-1,4,6));
     shrub(b, -40.5, z + 2.7, r, 0.9);
     bench(b, -40.5, z + 5.2, Math.PI, 0.11);
     for (let i = 0; i < 6; i++) flower(b, between(r, -50, -42), z + between(r, -3, 3), r, 0.11);
