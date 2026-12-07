@@ -1468,9 +1468,33 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
     b.surface(patchX, ROAD_SURFACE_HEIGHT + .004, patchZ, .36 + detailRandom() * .68,
       .6 + detailRandom() * 1.3, C.roadDark, {roughness: .86});
   }
+  // Flush directional chevrons and small lane-edge inlays distinguish
+  // neighborhoods without distracting from obstacle silhouettes.
+  for(const side of [-1,1]){
+    const detailZ=9+((index+layoutSeed*3+(side>0?3:0))%5+5)%5*4;
+    for(let i=0;i<3;i++){
+      const x=side*(5.18+i*.17),z=detailZ+i*.21;
+      b.surface(x,ROAD_SURFACE_HEIGHT+.014,z,.15,.18,'#dedbc6',{surface:'paint',roughness:.79,metalness:0});
+    }
+    b.surface(side*5.63,ROAD_SURFACE_HEIGHT+.014,detailZ-.75,.10,.66,'#e2d5ac',{surface:'paint',roughness:.79,metalness:0});
+  }
   // A regularly spaced, quiet pedestrian crossing.
   if ((index % 3 + 3) % 3 === 1) {
-    for (let x = -5.2; x < 5.7; x += 1.05) b.surface(x, ROAD_SURFACE_HEIGHT + 0.020, 1.8, 0.64, 2.4, '#eae4cb', {surface: 'paint', roughness: .79, metalness: 0});
+    // Four painted crossing treatments across the two scenery banks. All
+    // use the original road surface and never change the collision mesh.
+    const crossing=((Math.floor(index/3)+layoutSeed*2)%4+4)%4;
+    const marking=(x,z,w,d,tone='#eae4cb')=>b.surface(x,ROAD_SURFACE_HEIGHT+.019,z,w,d,tone,
+      {surface:'paint',roughness:.79,metalness:0});
+    if(crossing===0||crossing===2){
+      const pitch=crossing===0?1.05:.82;
+      for(let x=-5.2;x<5.7;x+=pitch)marking(x,1.8,crossing===0?.64:.45,crossing===0?2.4:1.98);
+    }else{
+      for(const z of [.72,2.88])marking(0,z,11.05,.13);
+      for(let x=-5.2;x<5.7;x+=crossing===1?1.4:1.05){
+        if(crossing===1)marking(x,1.8,.46,1.95);
+        else for(const z of [1.33,2.27])marking(x,z,.57,.69);
+      }
+    }
     for (const side of [-1, 1]) {
       b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
       // Signs belong in the fixture strip. The old curb-side post crossed
@@ -1595,8 +1619,8 @@ export class CityWorld {
     this.lastIndex = null;
     // Two banks are built once, not while skating. Only the active bank is
     // attached to the fixed pool of groups; the other bank holds geometry.
-    // Set layoutCycles:1 for constrained devices or specialized QA.
-    this.layoutCycles=options.layoutCycles===1?1:2;
+    // The game opts into two banks; isolated fixtures use one by default.
+    this.layoutCycles=options.layoutCycles===2?2:1;
     this.layoutBanks=new Map();
     this.update(0);
   }
