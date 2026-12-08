@@ -293,6 +293,15 @@ const surfaceColour = /* glsl */`
   if (surfaceId == 14) {
     float dryGrass = smoothstep(.42, .72, weather.g) * .65;
     diffuseColor.rgb *= mix(vec3(.90, 1.025, .86), vec3(1.09, 1.025, .79), dryGrass);
+    if(surfaceWorldSpace > .5 && surfaceNormal.y > .8){
+      float across=abs(vSurfacePosition.x);
+      float residential= smoothstep(9.35,9.65,across)*(1.0-smoothstep(31.5,32.0,across));
+      residential *= 1.0-smoothstep(.035,.10,abs(vSurfaceElevation-.07));
+      float dryPatches=smoothstep(.48,.75,weather.g);
+      float mowing=(grain.g-.5)*.055;
+      diffuseColor.rgb *= mix(vec3(1.0),vec3(1.08,.98,.86),residential*dryPatches*.75*detail);
+      diffuseColor.rgb *= 1.0+residential*mowing*detail;
+    }
     diffuseColor.rgb *= 1.0 + (grain.g - .5) * .16;
     surfaceHeight += (grain.r - .5) * .012 * detail;
   }
@@ -411,6 +420,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v6-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v7-${mixed ? 'mixed' : 'single'}`;
   return material;
 }

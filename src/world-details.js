@@ -1,6 +1,7 @@
 import {
   CITY_BLOCK_LENGTH, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT,
 } from './geometry.js';
+import { addSidewalkEdge } from './frontage.js';
 
 // A second, independent scenery layer. It never consumes the architecture,
 // traffic or landscape RNG and uses the existing two Batch meshes.
@@ -77,21 +78,7 @@ export function addWorldDetails(b, index, bank=0) {
       decal(side*6.58,.409,z,.16,.92,accent,'paint');
       decal(side*6.58,.409,z+1.02,.16,.92,cream,'paint');
     }
-    // Outer sidewalk mosaic bands stay flat and leave the entire dog and
-    // pedestrian envelope unchanged. Broad enough to read overhead.
-    const y=SIDEWALK_SURFACE_HEIGHT+.015;
-    decal(side*8.19,y,18,.11,L,pale);
-    for(let z=1.0;z<L-.7;z+=2.0){
-      decal(side*8.19,y+.002,z,.34,.34,accent);
-      decal(side*8.19,y+.004,z,.16,.16,cream);
-    }
-    for(let z=6;z<L;z+=12){
-      // Utility access covers use an inset-looking frame and slots.
-      decal(side*8.05,y+.006,z,.52,.76,dark,'metal');
-      decal(side*8.05,y+.008,z,.40,.60,'#a0aaa0','metal');
-      for(let k=0;k<3;k++)
-        decal(side*8.05,y+.010,z+(k-1)*.16,.32,.045,dark,'metal');
-    }
+    addSidewalkEdge(b,index,bank,side);
 
     // RESIDENTIAL ALLEYS: narrow paved passages through the actual spaces
     // between 11.7 m lots, connecting the gardens to the service lane.

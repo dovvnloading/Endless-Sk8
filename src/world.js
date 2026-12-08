@@ -4,6 +4,7 @@ import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometr
 import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
 import { addWorldDetails, districtStyle } from './world-details.js';
 import { addStreetMacroDetails } from './street-macro.js';
+import { addLotFrontage, addCrossingLanding } from './frontage.js';
 import { addDistrictLandmarks, buildInlandLandmark, buildCoastalLandmark, buildDistrictPlaque } from './world-landmarks.js';
 import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH, sidewalkJointPitch } from './geometry.js';
 
@@ -94,7 +95,7 @@ class Batch {
       const xx = p.getX(i) * w, zz = p.getZ(i) * d;
       const px = xx * cs + zz * sn + x;
       const pz = zz * cs - xx * sn + z;
-      p.setXYZ(i, px, p.getY(i) * h + y + this.levelY + groundHeight(options.slope ? pz : (this.levelZ ?? z)), pz);
+      p.setXYZ(i, px, p.getY(i) * h + y + this.levelY + groundHeight(options.slope ? pz : (this.levelZ ?? z)) + (options.crossfall || 0) * (px-x), pz);
       // Lighting supplies face contrast; retain only gentle underside tint.
       const face = Math.floor(i / 4);
       const f = (face === 3 ? 0.95 : 1) * firing;
@@ -424,6 +425,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
   // datum, on the same sloped pad and within the existing 11.7m lot pitch.
   const w=between(r,5.85,6.65), d=between(r,6.7,7.8);
   const floor=.29, front=x-side*w/2, oldZ=b.levelZ;
+  const entries=[];
   const cream='#e9dfc8', stone='#c7bba5', dark='#536b73', glass='#658d98';
   const [wall,accent,trim]=pick(r,[
     ['#e4c3a1','#a76650','#f1dfc3'],['#c7d1c0','#628a83','#eee6d5'],
@@ -467,6 +469,7 @@ function signatureBuilding(b,x,z,r,side,variant) {
     }
   }
   function door(plane,v,bottom=floor,width=1,tone=accent){
+    entries.push({offset:v,width});
     panel('front',plane,v,bottom+1.05,width+.19,2.18,trim,'concrete',.13);
     panel('front',plane,v,bottom+1.05,width,2.04,tone,'paint',.19);
     panel('front',plane,v,bottom+1.48,width*.74,.84,'#739b9e','window',.24);
@@ -826,7 +829,8 @@ function signatureBuilding(b,x,z,r,side,variant) {
     }
   }
   b.levelZ=oldZ;
-  return {w,d,h,front};
+  return {w,d,h,front,padEdge:Math.abs(front)-.75,padBack:Math.abs(x)+w/2+.75,
+    padHeight:.20,faceEdge:Math.abs(front),entries};
 }
 
 function building(b, x, z, r, side, variant = 0) {
@@ -988,7 +992,8 @@ function building(b, x, z, r, side, variant = 0) {
     }
   }
   b.levelZ = previousLevelZ;
-  return {w, d, h, front};
+  return {w,d,h,front,padEdge:Math.abs(front)-.95,padBack:Math.abs(x)+w/2+.95,
+    padHeight:.21,faceEdge:Math.abs(front),entries:[{offset:0,width:shop?1.4:1.25}]};
 }
 
 function lotBoundary(b,x,z,variant){
@@ -1651,6 +1656,7 @@ export function createCityGeometrySample(kind, {seed = 42, variant = 0, side = 1
 function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
   const r = rng((index + 9328) * 7919 + layoutSeed * 0x6a09e667);
   const b = new Batch(index * BLOCK);
+  const frontages=[];
   // Broad ground slab and subtle mosaic lawn. The sloping geometry meets
   // exactly across chunk seams; architecture remains individually upright.
   // Stop the land at the seawall (X=41.5). A full-width slab would cover
@@ -1661,7 +1667,14 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
     const paving=['#bdbbb0','#c8bfaf','#c0c4bb','#c9b6a6','#c7c5b7','#b5b9b1'];
     const pavingTone=paving[sceneryVariant(index,0,side,1,paving.length)];
     b.box(side * 7.85, SIDEWALK_SURFACE_HEIGHT - 0.125, 18, 2.7, 0.25, BLOCK, pavingTone, {slope: true, flat: true,surface:'concrete'});
-    b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
+    if ((index % 3 + 3) % 3 === 1) {
+      // Depressed curb at the marked crossing. The walking plane stays
+      // exactly where the pedestrian/dog simulation expects it.
+      for(const [a,c,top] of [[0,.65,.405],[.65,2.95,SIDEWALK_SURFACE_HEIGHT],[2.95,BLOCK,.405]])
+        b.box(side*6.58,top-.165,(a+c)/2,.22,.33,c-a,C.curb,{slope:true,flat:true});
+    } else {
+      b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
+    }
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
     // Fine paving joints, not a large checkerboard texture.
     const jointPitch=sidewalkJointPitch(index,side);
@@ -1716,7 +1729,7 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
       }
     }
     for (const side of [-1, 1]) {
-      b.box(side * 6.7, 0.25, 1.8, 0.4, 0.1, 2.3, '#e5ba7f', {slope: true, flat: true});
+      addCrossingLanding(b,side);
       // Signs belong in the fixture strip. The old curb-side post crossed
       // the dog path and the outside edge of a pedestrian's grocery bag.
       b.box(side * STREET_FURNITURE_X, 1.35, 2.6, 0.09, 2.5, 0.09, C.iron);
@@ -1733,11 +1746,15 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
       // Keep the architecture mix while making all six park layouts visible.
       const phase=((index%4)+4)%4;
       const extraPark=phase!==1 && side===(index%2===0?-1:1) && k===(index%2===0?1:2);
+      let front,rear;
       if (variation === 5 || extraPark) {
         const siteRandom = rng((index+7731)*9137+k*523+side*31+layoutSeed*7879);
         landscape(b, side*14.5, z, siteRandom, 'park', ((index+(variation===5&&side>0?2:0))%6+6)%6+layoutSeed*6);
+        front={park:true,padEdge:14.5-8.2/2,padBack:14.5+8.2/2+.06,
+          padHeight:.07+ROAD_GRADE*8.7/2+.075,faceEdge:14.5-8.2/2,entries:[{offset:0,width:1.55}]};
       } else {
         const house = building(b, x, z, r, side, architectureVariant(index, k, side, false, variation,layoutSeed));
+        front=house;
         if (variation % 3 === 1) {
           const bikes=['#d99770','#648c81','#8e9bb8','#e0bb72','#c28f9e','#6f8a9c'];
           bicycle(b,side*10.2,z+house.d*.3,side,10.2>=Math.abs(house.front)-.95?.21:.07,
@@ -1770,19 +1787,35 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
       if (variation === 2 || variation === 8) {
         const gardenRandom = rng((index+5911)*8747+k*821+side*37+layoutSeed*7879);
         landscape(b,rearX,z,gardenRandom,'garden',((Math.floor(index/2)+(side>0?2:0))%4+4)%4+layoutSeed*4);
+        rear={padEdge:Math.abs(rearX)-7.6/2-.06};
       } else {
-        building(b, rearX, z, r, side, architectureVariant(index, k, side, true, variation,layoutSeed));
+        rear=building(b, rearX, z, r, side, architectureVariant(index, k, side, true, variation,layoutSeed));
       }
       specimenTree(b,side*21.4,z+4.7,r,between(r,.85,1.16),0,sceneryVariant(index,k,side,3,6));
       shrub(b, side * 20.7, z - 3.5, r, 0.65);
-      // Tiny ground details provide depth when the camera catches them.
-      for (let i = 0; i < 5; i++) flower(b, side * between(r, 19.8, 22.5), z + between(r, -4, 4), r);
+      // Retain the three random draws per old flower so other architecture
+      // and tree choices remain identical. Structured beds replace the scatter.
+      for(let i=0;i<15;i++)r();
+      frontages.push({index,bank:layoutSeed,side,lot:k,z,front,rear,palette:districtStyle(index,layoutSeed)});
     }
     // Service lane and ornamental roadside hedges.
     b.box(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT - 0.05, 18, 3.8, 0.1, BLOCK, '#777f81', {slope: true, flat: true});
     for (let z = 1; z < BLOCK; z += 4) b.surface(side * 33.7, SERVICE_LANE_SURFACE_HEIGHT + 0.006, z, 0.08, 1.15, '#d6d8bb', {surface: 'paint', roughness: .79, metalness: 0});
     b.box(side * 31.6, 0.16, 18, 0.28, 0.24, BLOCK, '#d8d2b6', {slope: true, flat: true});
   }
+  // Inspect the actual low solid footprints before placing gardens. This
+  // excludes existing trees, porches, fences, bicycles and furniture.
+  const occupied=[];
+  for(const geo of b.solid){
+    geo.computeBoundingBox();
+    const {min,max}=geo.boundingBox;
+    if(max.x<-23||min.x>23|| (min.x>-9.35&&max.x<9.35))continue;
+    if(min.y+ROAD_GRADE*min.z>1.0)continue;
+    occupied.push([min.x,max.x,min.z,max.z]);
+  }
+  const clear=(x,z,w,d)=>!occupied.some(([x0,x1,z0,z1])=>
+    x+w/2+.035>x0&&x-w/2-.035<x1&&z+d/2+.035>z0&&z-d/2-.035<z1);
+  const frontageSites=frontages.map(site=>addLotFrontage(b,site,clear));
   // On the seaward side, a little promenade and luminous turquoise water.
   b.box(39.0, 0.12, 18, 5.0, 0.15, BLOCK, '#e7d9b8', {slope: true, flat: true});
   b.box(42.2, -0.13, 18, 1.4, 0.5, BLOCK, '#d1ba94', {slope: true, flat: true});
@@ -1827,6 +1860,7 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
   group.name = `Sunnyvale block ${index}`;
   group.userData.blockIndex = index;
   group.userData.originalBlockIndex = index;
+  group.userData.frontageSites=frontageSites;
   return group;
 }
 
@@ -1883,6 +1917,7 @@ export class CityWorld {
           block.children.forEach((mesh,i)=>{mesh.geometry=bank.geometries[i];});
           block.userData.streetLights=bank.streetLights;
           block.userData.landscapeSites=bank.landscapeSites;
+          block.userData.frontageSites=bank.frontageSites;
           block.userData.layoutVariant=variant;
         }
         block.position.set(0, groundHeight(index * BLOCK), index * BLOCK);
@@ -1894,6 +1929,7 @@ export class CityWorld {
           geometries:group.children.map(mesh=>mesh.geometry),
           streetLights:group.userData.streetLights,
           landscapeSites:group.userData.landscapeSites,
+          frontageSites:group.userData.frontageSites,
         });
         const banks=[snapshot(block)];
         for(let variant=1;variant<this.layoutCycles;variant++){

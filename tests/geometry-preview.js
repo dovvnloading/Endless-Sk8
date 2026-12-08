@@ -46,6 +46,8 @@ const cases = {
   // Fixed cameras show the full asphalt width and both sidewalks instead
   // of leaving the street outside the facade-oriented fixture.
   'street-macro': {z:18,target:[0,.1,18],offset:[9,24,12],height:24},
+  'sidewalk-frontage': {z:6.7,target:[-9.8,.5,6.7],offset:[10,16,9],height:12},
+  'yard-gardens': {z:18.4,target:[-21.0,.6,18.4],offset:[8,18,9],height:13},
   'street-macro-rain': {z:18,target:[0,.1,18],offset:[9,24,12],height:24,
     environment:{weather:'rain'}},
   'street-macro-recycled': {z:360018,target:[0,.1,360018],offset:[9,24,12],height:24},

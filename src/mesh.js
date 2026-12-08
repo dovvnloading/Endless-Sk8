@@ -73,8 +73,8 @@ export function createColumnCanopyGeometry(columns, cellSize, originX = 0, origi
 // Paint, paving joints and water highlights are decals, not cuboids. Build
 // just the road-facing surface: no hidden bottom or four useless side faces.
 // Elevation is measured vertically above the same grade used by the terrain.
-export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone, {rotation = 0, segments, chamfer = 0} = {}) {
-  if (![x,y,z,width,depth,grade,rotation].every(Number.isFinite) || !(width > 0 && depth > 0))
+export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone, {rotation = 0, segments, chamfer = 0, crossfall = 0} = {}) {
+  if (![x,y,z,width,depth,grade,rotation,crossfall].every(Number.isFinite) || !(width > 0 && depth > 0))
     throw new RangeError('Decal coordinates, dimensions, grade and rotation must be finite and valid');
   if (!Number.isFinite(chamfer) || chamfer < 0 || chamfer > .4 || (chamfer && segments !== undefined))
     throw new RangeError('Chamfer must be 0 to .4 and is only valid for rectangular decals');
@@ -96,12 +96,12 @@ export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone, {ro
   for (const [u,v] of corners) {
     const px = x + u*width*cs + v*depth*sn;
     const pz = z - u*width*sn + v*depth*cs;
-    positions.push(px,y-pz*grade,pz);
+    positions.push(px,y-pz*grade+crossfall*(px-x),pz);
     uvs.push(u+.5,v+.5);
   }
   // Convex, clockwise-in-XZ rim: upward-facing triangles, no hidden faces.
   for(let i=1;i<corners.length-1;i++) indices.push(0,i,i+1);
-  const normal = new THREE.Vector3(0, 1, grade).normalize();
+  const normal = new THREE.Vector3(-crossfall, 1, grade).normalize();
   const color = new THREE.Color(tone);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
