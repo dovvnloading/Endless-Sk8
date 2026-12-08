@@ -1,5 +1,6 @@
 import './style.css';
 import './session-ui.css';
+import { addSession, normalizeHistory, durationLabel } from './session-data.js';
 import { menuDirection, nextMenuIndex, MenuRepeat } from './menu-input.js';
 import { SkateGame, GAME_CONFIG } from './game.js';
 import { SkateScene } from './scene.js';
@@ -29,6 +30,7 @@ const settings = {
   season: ['cycle', ...SEASONS].includes(saved.season) ? saved.season : 'cycle',
 };
 const storedBest = read('endless-sk8-best', {});
+let history=normalizeHistory(read('endless-sk8-history',[]));
 const validRecord = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
 let best = {distance: validRecord(storedBest.distance), score: validRecord(storedBest.score)};
 let scene, game, audio, environment;
@@ -48,7 +50,7 @@ perf.id = 'performance-meter'; perf.hidden = true; app.appendChild(perf);
 const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('debug');
 const format = n => Math.floor(n).toLocaleString();
 const setInputMode = mode => { if(app.dataset.input!==mode) app.dataset.input=mode; };
-const modalKickers = {pause:'Session / on hold',help:'Rider guide',settings:'Game / preferences',conditions:'Course / customize',end:'Session / results'};
+const modalKickers = {pause:'Session / on hold',help:'Rider guide',settings:'Game / preferences',conditions:'Course / customize',end:'Session / results',history:'Rider / session log'};
 const modalAction = (action, label, primary = false) => `<button class="${primary?'primary-button':'secondary-button'}" data-action="${action}">${label}</button>`;
 const backgroundIds = ['topbar','welcome','hud','controls-hint','mobile-controls','game-view','conditions-button'];
 const conditionPresets = Object.freeze({
@@ -138,7 +140,15 @@ function toast(label, detail = '', duration = 1250, kind = 'trick') {
   $('trick-points').hidden = !detail;
   $('trick-toast').dataset.kind = kind;
   $('trick-toast').hidden = false;
+  pulse($('trick-toast'), 'toast');
   toastTimer = setTimeout(clearToast,duration);
+}
+const feedbackAnimations=new WeakMap();
+function pulse(element,kind='score') {
+  if(!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches||!element.animate)return;
+  feedbackAnimations.get(element)?.cancel();
+  const frames=kind==='toast'?[{opacity:.45},{opacity:1}]:kind==='hit'?[{opacity:.45},{opacity:1}]:[{opacity:.6},{opacity:1}];
+  feedbackAnimations.set(element,element.animate(frames,{duration:kind==='hit'?320:230,easing:'ease-out'}));
 }
 function syncPreferences() {
   app.classList.toggle('is-still', !settings.motion);
@@ -187,6 +197,7 @@ function updateHud() {
   Array.from($('lives').children).forEach((heart,i)=>heart.classList.toggle('lost',i>=s.lives));
   $('combo').hidden = s.combo < 2 || s.phase !== 'playing';
   $('combo-value').textContent = `×${s.combo}`;
+  $('combo-meter').style.transform=`scaleX(${game.comboRemaining})`;
   if(s.distance >= 10) $('player-tag').hidden = true;
 }
 function recordRun() {
@@ -196,6 +207,7 @@ function recordRun() {
   const records={distance:s.distance>best.distance,score:s.score>best.score};
   best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,s.score)};
   save('endless-sk8-best',best);
+  history=addSession(history,s);save('endless-sk8-history',history);
   syncPreferences();
   return records;
 }
@@ -334,6 +346,10 @@ function showConditions({fromPause=false,fromSettings=false}={}) {
   $('weather-setting').onchange=e=>applyConditions({weather:e.target.value});
   $('season-setting').onchange=e=>applyConditions({season:e.target.value});
 }
+function showHistory() {
+  const rows=history.map((row,i)=>`<li class="history-row"><div><span class="history-index">#${String(i+1).padStart(2,'0')} · ${row.completed?'Complete':'Ended early'}</span><strong>${format(row.score)} <small>PTS</small></strong></div><div class="history-detail"><span>${format(row.distance)} m</span><span>${durationLabel(row.elapsed)} · ×${row.bestCombo} combo</span></div></li>`).join('');
+  openModal('history',`<h2>Session history</h2><p>Your latest rides, stored on this device.</p>${rows?`<ol class="history-list">${rows}</ol>`:'<div class="history-empty"><strong>No rides yet</strong><p>Start a ride to build your session log.</p></div>'}<div class="modal-actions">${modalAction('close','Back to menu',true)}</div>`);
+}
 function showEnd() {
   const s=game.state;
   if(s.phase!=='crashed') return;
@@ -342,11 +358,14 @@ function showEnd() {
   openModal('end',`<h2>Run complete</h2>
     <div class="end-score"><span>Final score</span><strong>${format(s.score)}</strong>${badge?`<div class="best-badge">${badge}</div>`:''}</div>
     <div class="end-stats"><div><strong>${format(s.distance)} m</strong><span>Distance</span></div><div><strong>${format(s.coins)}</strong><span>Coins</span></div><div><strong>${format(s.flips)}</strong><span>Kickflips</span></div></div>
+    <div class="end-stats end-telemetry"><div><strong>×${s.bestCombo}</strong><span>Best combo</span></div><div><strong>${Math.round(s.peakSpeed*3.6)} <small>km/h</small></strong><span>Top speed</span></div><div><strong>${durationLabel(s.elapsed)}</strong><span>Ride time</span></div><div><strong>${format(s.nearMisses)}</strong><span>Close calls</span></div><div><strong>${format(s.ramps)}</strong><span>Ramps</span></div><div><strong>${s.totalAirTime.toFixed(1)} <small>s</small></strong><span>Air time</span></div></div>
     <div class="end-record"><span>Personal best <strong>${format(best.score)}</strong></span><span>Best distance <strong>${format(best.distance)} m</strong></span></div>
     <div class="modal-actions">${modalAction('restart','Ride again',true)}${modalAction('home','Main menu')}</div>`);
 }
 function handleEvent(event) {
   scene?.event(event); audio?.play(event.type);
+  if(['coin','land','near-miss'].includes(event.type))pulse($('score-value'));
+  if(event.type==='hit')pulse($('lives'),'hit');
   if(event.type==='ramp') toast('Big air',app.dataset.input==='gamepad'?'Press A / ✕ again to flip':touchDevice()?'Tap Ollie again to flip':'Press Space again to flip');
   if(event.type==='trick') toast('Kickflip','Land it for style points');
   if(event.type==='near-miss'||event.type==='land') toast(event.label,event.points?`+${format(event.points)} points`:'');
@@ -515,6 +534,7 @@ async function init() {
   audio=new GameAudio();game=new SkateGame({onEvent:handleEvent});environment=new EnvironmentController(settings);scene=new SkateScene($('game-view'),settings);
   $('play-button').onclick=startRun;
   $('help-button').onclick=()=>showHelp();
+  $('history-button').onclick=showHistory;
   $('settings-button').onclick=()=>showSettings();
   $('conditions-button').onclick=()=>showConditions();
   $('pause-button').onclick=pauseRun;
@@ -544,6 +564,7 @@ async function init() {
     if(settings.color!==button.dataset.color){scene.setColor(button.dataset.color);syncPreferences();persistSettings();}
   });
   setInputMode(touchDevice()?'touch':'keyboard');
+  app.addEventListener('click',e=>{if(!e.target.closest('button:not(:disabled)')||settings.muted)return;audio.unlock().then(ok=>{if(ok&&!settings.muted)audio.play('ui-select');});});
   app.addEventListener('pointerdown',e=>setInputMode(e.pointerType==='touch'?'touch':'pointer'),{passive:true});
   bindTouch();bindKeyboard();
   addEventListener('resize',()=>{if(!fatalError){syncPhase();scene.resize();}});

@@ -278,6 +278,9 @@ export class GameAudio {
     if (time - last < (eventType === 'coin' ? 0.065 : 0.08)) return;
     this.lastEffects.set(eventType, time);
     switch (eventType) {
+      case 'ui-select':
+        this.tone(440,time,.045,.045,'triangle',this.effects,660);
+        break;
       case 'coin':
         this.tone(1046.5, time, 0.11, 0.14);
         this.tone(1568, time + 0.055, 0.23, 0.11);

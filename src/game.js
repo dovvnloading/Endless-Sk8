@@ -89,6 +89,8 @@ export class SkateGame {
     return this._state;
   }
 
+  get comboRemaining() { return clamp(this.chainTimer / 7, 0, 1); }
+
   setEnvironment({ grip = 1, visibility = 1 } = {}) {
     this.environment.grip = Number.isFinite(grip) ? clamp(grip, 0.45, 1) : 1;
     this.environment.visibility = Number.isFinite(visibility) ? clamp(visibility, 0.25, 1) : 1;
@@ -115,6 +117,7 @@ export class SkateGame {
       vy: 0,
       velocityX: 0,
       speed: 0,
+      peakSpeed: 0,
       distance: 0,
       score: 0,
       coins: 0,
@@ -144,6 +147,7 @@ export class SkateGame {
     if (this._state.phase === 'crashed') this.reset();
     this._state.phase = 'playing';
     this._state.speed = 10;
+    this._state.peakSpeed = 10;
     this.jumpHeld = false;
   }
 
@@ -438,6 +442,7 @@ export class SkateGame {
     targetSpeed = Math.min(GAME_CONFIG.maxSpeed, targetSpeed);
     const grip = this.environment.grip;
     s.speed += (targetSpeed - s.speed) * (1 - Math.exp(-dt * (input.brake ? 5 * grip : 1.5)));
+    s.peakSpeed = Math.max(s.peakSpeed,s.speed);
 
     const steeringSpeed = (input.brake ? 7.1 : 8.6) * (s.grounded ? 1 : 0.83);
     const targetX = input.steer * steeringSpeed;

@@ -1,4 +1,5 @@
 import { carYaw } from './collision.js';
+import { menuCameraOffset } from './session-data.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -31,6 +32,7 @@ export class SkateScene {
     this.time = 0;
     this.frame = 0;
     this.cameraZ = 0;
+    this.menuTime = 0;
     this.flipTime = 0;
     this.landing = 0;
     this.shake = 0;
@@ -202,7 +204,7 @@ export class SkateScene {
   }
 
   reset() {
-    this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
+    this.cameraZ=0;this.menuTime=0;this.flipTime=0;this.landing=0;this.shake=0;
     this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();this.harbor.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
@@ -298,7 +300,9 @@ export class SkateScene {
     poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
     this.harbor.update(animdt,state.z,this.settings.motion!==false,atmosphere);
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
-    const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
+    if(state.phase==='ready'&&this.settings.motion)this.menuTime+=animdt;
+    else this.menuTime=0;
+    const shot=menuCameraOffset(this.menuTime,this.width/this.height,state.phase==='ready'&&this.settings.motion);
     const z=this.cameraZ+12;
     const y=groundHeight(z);
     this.shake=Math.max(0,this.shake-animdt);
@@ -306,8 +310,8 @@ export class SkateScene {
     // Reduce diagonal drift in portrait so the road stays on screen for
     // longer; retain the original angled city view on wider displays.
     const cameraSide=this.width/this.height<.75?5:19;
-    this.camera.position.set(cameraSide+drift+shake,y+94,z+28);
-    this.camera.lookAt(state.x*.1+drift,y+.1,z);
+    this.camera.position.set(cameraSide+shot.side+shake,y+94+shot.height,z+28+shot.depth);
+    this.camera.lookAt(state.x*.1+shot.target,y+.1,z);
     this.camera.updateMatrixWorld();
     // Snap the following light in its own image plane: shadows stay attached
     // to the tiny voxels instead of crawling as the camera moves downhill.
