@@ -1,7 +1,9 @@
 # Endless Sk8
 
 
-![Endless Sk8 — the extra-wide overhead view of Sunshine Hills](docs/sunshine-hills.jpg)
+![Golden hour in Sunshine Hills — Cinematic-quality render from the original lighting QA](docs/visual-golden-hour.png)
+
+[View the visual gallery and QA record](docs/QA.md#cinematic-lighting-and-visual-qa--december-4-2026)
 
 **Good days roll downhill.**
 
@@ -9,7 +11,7 @@ An endless downhill skating game set in Sunshine Hills, a miniature neighborhood
 
 The city uses two prebuilt banks of six recyclable blocks, recombined in sixteen deterministic district tours. The full arrangement sequence repeats after 3,456 metres while only six blocks and twelve city meshes are attached to the scene. Across the two banks, 44 landscape layouts and 12 shoreline destinations add parks, basketball courts, music pavilions, gardens, botanical markets, cafés, bathing pools and other coastal landmarks. Five independently moving boats travel offshore with compact animated wakes and wind- and rain-responsive motion; reduced-motion mode freezes the ambient movement.
 
-Each block also has a seeded street-detail layer: district-colored sidewalk mosaics and curb stones, asphalt repairs, garden alleys with planted herb beds, service-lane verge furniture, tiled promenade edges, beach umbrellas and board racks, nearshore foam, and a continuous inland ridge trail with seating. Cottage backs and uphill elevations now have windows and downpipes. Six named district mosaics accompany six small park-side landmarks (sundial, sail sculpture, book exchange, outdoor art, pollinator arbor and birdbath), while a second coastal scene adds moored sailing dinghies, oyster rafts, rescue floats, stone islets, breakwater markers and fishing skiffs. Both banks choose different landmark combinations without adding runtime meshes or changing the race. The details share the existing world batches, do not consume the layout RNG, and keep the original road, pedestrian, parked-car and offshore traffic corridors open.
+Each block also has a seeded street-detail layer: worn asphalt, repaired sidewalk slabs, tactile crossing landings, entrance paths, front and rear planting beds, garden alleys with planted herb beds, service-lane verge furniture, tiled promenade edges, beach umbrellas and board racks, nearshore foam, and a continuous inland ridge trail with seating. Cottage backs and uphill elevations now have windows and downpipes. Six named district mosaics accompany six small park-side landmarks (sundial, sail sculpture, book exchange, outdoor art, pollinator arbor and birdbath), while a second coastal scene adds moored sailing dinghies, oyster rafts, rescue floats, stone islets, breakwater markers and fishing skiffs. Both banks choose different landmark combinations without adding runtime meshes or changing the race. The details share the existing world batches, do not consume the layout RNG, and keep the original road, pedestrian, parked-car and offshore traffic corridors open.
 
 The world is rendered in real time with Three.js. The skater, vehicles, ramps, scenery, particles, music, and sound effects are generated in code; the game does not depend on downloaded models, texture packs, or audio files.
 
@@ -49,7 +51,7 @@ The default starts on a clear summer afternoon. Automatic weather fronts vary wi
 
 Rain creates wind-blown streaks, road ripples, darker porous surfaces and reflective puddles. Wetness lingers and dries gradually. Winter adds frost and snow to upward surfaces while leaving clearer road tracks; snow accumulates and melts across transitions. Spring petals and autumn leaves drift through the open spaces. Foliage and grass palettes blend smoothly between seasons. Extra motion disables decorative precipitation and drifting particles while retaining the weather's lighting, surface appearance, and grip.
 
-Sunlight shifts direction and color through the day. Night has cooler ambient light, warm occupied windows, glowing street lamps, ground light pools and vehicle headlights. Brake lights show traffic slowing. Street lighting and weather particles have fixed budgets, and sky reflections are cached rather than regenerated every frame. The soundtrack gains a quiet rain layer; rolling and wind sounds follow the road conditions.
+Sunlight shifts direction and color through the day. The fixed Golden hour preset holds at 17:15, keeping warm direct sunlight on the street. Night has cooler ambient light, warm occupied windows, glowing street lamps, ground light pools and vehicle headlights. Light sources have soft, depth-tested halos and restrained diffraction stars. On Balanced and Cinematic, wet roads also carry elongated amber, blue and red light streaks. A small face-shaped fill keeps the rider visible, and gold pickups glow warmly after dark. Brake lights show traffic slowing. Street lighting and weather particles have fixed budgets, and sky reflections are cached rather than regenerated every frame. The soundtrack gains a quiet rain layer; rolling and wind sounds follow the road conditions.
 
 Wet and snowy pavement slightly reduces steering response and braking grip. Traffic leaves more room and slows in poor visibility. The changes remain playable arcade skating rather than a rigid-body vehicle simulator.
 
@@ -97,21 +99,25 @@ A current browser with **WebGL 2** and hardware acceleration is required. The de
 
 The renderer keeps the original voxel silhouettes and overhead camera while giving surfaces a more photographic response to light. Asphalt aggregate, concrete pores, weathered plaster, terracotta, wood grain, cloth, rubber, painted metal, glass, and water use distinct roughness and reflection properties. The detail is generated deterministically in code, filtered with mipmaps, and mapped at a consistent physical scale. Static materials stay attached to the world as blocks recycle; moving actors carry their textures with them.
 
-A generated HDR coastal sky provides roughness-aware reflections and indirect illumination. Warm directional sunlight, cooler sky fill, stable sun shadows, soft wheel contact, subtle aerial haze, and restrained highlight bloom give the blocky surfaces depth. The linear HDR image passes through filmic tone mapping once; a light display-space finish adds a vignette and optional grain. Water ripples change shading without displacing the voxel geometry and stop when Extra motion is disabled or the game is paused.
+A generated HDR coastal sky provides roughness-aware reflections and indirect illumination. Warm directional sunlight, cooler sky fill, stable sun shadows, soft wheel contact, subtle aerial haze, and highlight bloom give the blocky surfaces depth. Filtered asphalt mineral flecks, plaster speckle, concrete pores, and polished paint create small changes in roughness instead of noisy geometry. Water ripples and wet-road films catch the light while retaining the original voxel silhouettes.
+
+The optical pass reuses the HDR bloom pyramid for narrow glare streaks, faint dispersed lens reflections, and warm halation around bright sources. These effects follow visible scene highlights and disappear with their sources. Light is combined before one filmic tone-mapping operation. A final coastal color grade adds cool shadows, honey highlights, a soft vignette, and fine luminance-aware photographic grain. The rider, obstacles, and interface stay sharp.
+
+**Lens & film effects** switches the extra optics, grain, vignette, and backlit dust on or off. **Extra motion** independently stops animated grain, dust, water ripples, precipitation, decorative movement and camera shake; static surface detail and lighting remain. Pausing freezes the scene's effect clock. The particle system uses one fixed-capacity point batch and clear road/park/coast corridors.
 
 Quality settings trade rendering cost for detail. All presets retain the surface materials, environment reflections, atmosphere, and gameplay:
 
 | Preset | Rendering behavior |
 | --- | --- |
-| **Cinematic** | Full-resolution ambient occlusion, restrained bloom, up to 4096-pixel sun shadows, and pixel ratio capped at 1.75 |
-| **Balanced** | Half-resolution ambient occlusion, bloom, up to 2048-pixel sun shadows, and pixel ratio capped at 1.3 |
-| **Performance** | Ambient occlusion and bloom disabled, up to 1024-pixel sun shadows, and pixel ratio capped at 1 |
+| **Cinematic** | Full-resolution ambient occlusion, bloom and full lens finish, up to 120 backlit motes, up to 4096-pixel sun shadows, and pixel ratio capped at 1.75 |
+| **Balanced** | Half-resolution ambient occlusion, bloom and gentler lens finish, up to 64 backlit motes, up to 2048-pixel sun shadows, and pixel ratio capped at 1.3 |
+| **Performance** | Ambient occlusion, bloom, lens scattering, backlit motes, and wet-light streaks disabled; source halos and fine grain retained; up to 1024-pixel sun shadows and pixel ratio capped at 1 |
 
 Choose Balanced or Performance if the frame-rate display drops or movement feels uneven. Performance varies with the device, display resolution, and browser. The presets preserve the same gameplay and camera choices.
 
 World chunks are generated deterministically and recycled as the skater travels. Static voxel details are merged into shared meshes, vehicle models are cached, and particles use a fixed-capacity instanced system. Traffic and collectible generation keep the active simulation bounded during long runs.
 
-Material identity is stored per vertex before merging. This preserves the six-block city's twelve mesh batches and one mesh per car while allowing glass, paint, tires, trim, and other surfaces to respond differently within the same draw call. No downloaded texture pack, HDR file, or model is required.
+Material identity is stored per vertex before merging. This preserves the six-block city's twelve mesh batches and one mesh per car while allowing glass, paint, tires, trim, and other surfaces to respond differently within the same draw call. Halos and wet reflections each use one bounded instanced batch; only the existing four nearest street lamps use real point lights. No downloaded texture pack, HDR file, font, or model is required.
 
 ## Sound, preferences, and accessibility
 
@@ -138,12 +144,15 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 | `src/scene.js` | Three.js scene, overhead camera, lighting, postprocessing, model animation, and quality presets |
 | `src/materials.js` | Seeded surface textures, physical material profiles, triplanar mapping, and batched material attributes |
 | `src/lighting.js` | Procedural HDR sky, soft contact texture, sun direction, and graphics quality budgets |
+| `src/cinematic.js` | HDR highlight-driven lens optics, film finish, and optical quality budgets |
+| `src/atmosphere-fx.js` | Bounded backlit coastal dust and its weather, motion, and quality lifecycle |
 | `src/audio.js` | Gesture-unlocked procedural music, ambience, event sounds, and audio lifecycle |
 | `src/main.js` | Input, gamepad and touch support, UI state, modals, settings, and local records |
 | `src/style.css` | Responsive interface, menus, HUD, controls, and interaction styling |
 | `tests/game.test.js` | Simulation regression tests using Node's built-in test runner |
 | `tests/geometry.test.js` | Three.js mesh bounds, raycast alignment, walkable corridors, and world recycling regression tests |
 | `tests/rendering.test.js` | Surface semantics, material batching, distant recycling, HDR orientation, contact falloff, and quality budgets |
+| `tests/cinematic.test.js` / `tests/light-effects.test.js` | Live bloom references, lens/quality transitions, particle/light budgets, distant recycling, and resource disposal |
 | `index.html` | Application structure and accessible interface controls |
 | `vite.config.js` | Development and production configuration, including relative asset paths |
 
@@ -165,7 +174,7 @@ Automated simulation and mesh tests cover:
 - Ramp side-entry and landing continuity, actor grounding, road and ocean raycasts, unobstructed walking corridors, and deterministic block recycling.
 - Mesh face winding and degeneracy, canopy hidden-face culling, connected beams, deck-centered flips, and wheel contact under lean.
 
-The Geometry QA workflow runs the tests and production build on pull requests. Its parallel Chromium jobs upload geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots-fixtures` and `geometry-screenshots-ui` artifacts. The render checks cover all three quality presets and night/rain/winter/autumn fixtures, explicitly fail on shader compilation errors, and preserve shader diagnostics on failure. They record draw-call and particle budgets, compare day/night luminance, and exercise desktop and mobile conditions controls. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene; add `?quality=balanced` or `?quality=high` to inspect those presets.
+The Geometry QA workflow runs the tests and production build on pull requests. Its parallel Chromium jobs upload geometry close-ups and desktop/mobile screenshots as the `geometry-screenshots-fixtures` and `geometry-screenshots-ui` artifacts. The render checks cover all three quality presets, including night, rain, wet night, winter, autumn, and sunset. They explicitly fail on shader compilation errors and preserve shader diagnostics on failure. They record draw-call, particle and light budgets, compare day/night luminance, verify lens/quality transitions and preference persistence, and exercise desktop/mobile conditions controls and graphics-context-loss recovery. Open `/tests/geometry-preview.html` on the Vite development server to inspect the deterministic diagnostic scene; add `?quality=balanced` or `?quality=high` to inspect those presets. The browser script accepts `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when using a locally installed Chromium instead of Playwright's bundled browser.
 
 For browser verification, check both a wide desktop view and a narrow touch layout, play through ramps and traffic, open and close each modal, switch all quality presets, test mute and pause behavior, and confirm that a finished run updates the saved personal best. Automated simulation tests do not replace visual inspection or a playthrough.
 

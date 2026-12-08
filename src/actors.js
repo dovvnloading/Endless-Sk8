@@ -46,23 +46,26 @@ function carSurface(active) {
             transformed.yz = carWheelPivot.xy + wheelRotation * (transformed.yz - carWheelPivot.xy);
           }
         `);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float carLightLevel;\nuniform float carActive;')
-        .replace('totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 2.8;',
-          'totalEmissiveRadiance += diffuseColor.rgb * carLightLevel * carActive * 3.1;');
+      // Vehicle lamp emission is selected by a material define, independently of architectural lamp tuning.
     },
   });
   material.name = active ? 'Traffic paint and rolling hubs' : 'Parked vehicle surfaces';
-  material.customProgramCacheKey = () => 'voxel-vehicle-v1';
+  material.defines = {...material.defines, USE_VEHICLE_LAMP: ''};
+  material.customProgramCacheKey = () => 'voxel-vehicle-v2';
   return material;
 }
 const movingCarMaterial = carSurface(true);
 const parkedCarMaterial = carSurface(false);
-const gold = createSurfaceMaterial('mixed', { vertexColors: true, emissive: '#d58b28', emissiveIntensity: 0.045 });
+const riderMaterial = createSurfaceMaterial('mixed', { vertexColors: true, nightFill: .18 });
+riderMaterial.name = 'Readable rider surfaces';
+const gold = createSurfaceMaterial('mixed', { vertexColors: true, emissive: '#d58b28', emissiveIntensity: 0.045, emissionDetail: 1 });
+const goldDayEmission = new THREE.Color('#d58b28');
+const goldNightEmission = new THREE.Color('#ffd582');
 gold.name = 'Brushed gold tokens';
 export function setCoinLighting(night = 0) {
   const darkness = Number.isFinite(night) ? THREE.MathUtils.clamp(night, 0, 1) : 0;
-  gold.emissiveIntensity = .045 + darkness * .275;
+  gold.emissive.copy(goldDayEmission).lerp(goldNightEmission, darkness);
+  gold.emissiveIntensity = .045 + darkness * .9;
 }
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const tempColor = new THREE.Color();
@@ -154,7 +157,7 @@ export function createSkater(colour = '#e98066') {
     }
     for (const x of [-0.13, 0.13]) deck.surface('metal', { roughness: 0.25 }).box(x, 0.307, z, 0.025, 0.012, 0.025, '#c9d5cf');
   }
-  const boardMesh = deck.finish();
+  const boardMesh = deck.finish(riderMaterial);
   boardMesh.geometry.translate(0, -SKATER_DECK_PIVOT, 0);
   board.position.y = SKATER_DECK_PIVOT;
   board.add(boardMesh);
@@ -188,7 +191,7 @@ export function createSkater(colour = '#e98066') {
   b.box(0.05, 0.84, 0.299, 0.08, 0.08, 0.014, '#e7ae54');
   b.box(0, 0.98, -0.255, 0.38, 0.15, 0.18, '#f19d80');
   b.surface('skin').box(0, 1.095, 0.02, 0.24, 0.16, 0.26, '#e5b487');
-  body.add(b.finish());
+  body.add(b.finish(riderMaterial));
 
   const head = new THREE.Group();
   head.name = 'Helmet and face';
@@ -210,7 +213,7 @@ export function createSkater(colour = '#e98066') {
   h.box(0, -0.115, 0.246, 0.07, 0.024, 0.02, '#9d6455');
   h.surface('fabric').box(-0.238, -0.075, -0.03, 0.025, 0.24, 0.04, '#557577');
   h.box(0.238, -0.075, -0.03, 0.025, 0.24, 0.04, '#557577');
-  head.add(h.finish());
+  head.add(h.finish(riderMaterial));
   body.add(head);
 
   const arms = [];
@@ -223,11 +226,11 @@ export function createSkater(colour = '#e98066') {
     a.box(side * 0.16, -0.08, 0, 0.28, 0.24, 0.26, colour, 0, 0, side * 0.28);
     a.surface('skin').box(side * 0.31, -0.15, 0.04, 0.2, 0.22, 0.23, '#efb58d');
     a.box(side * 0.4, -0.15, 0.04, 0.11, 0.2, 0.25, '#f4c396');
-    arm.add(a.finish());
+    arm.add(a.finish(riderMaterial));
     body.add(arm);
     arms.push(arm);
   }
-  feet.add(shoes.finish());
+  feet.add(shoes.finish(riderMaterial));
   root.add(feet, body);
   root.userData = { board, body, feet, head, leftArm: arms[0], rightArm: arms[1], arms };
   return root;
@@ -1037,6 +1040,7 @@ export class ParticleSystem {
 
   dispose() {
     this.mesh.removeFromParent();
+    this.mesh.dispose();
     this.geometry.dispose();
     this.material.dispose();
   }

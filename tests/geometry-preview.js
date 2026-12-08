@@ -35,6 +35,7 @@ const cases = {
   fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:12.5,fleet:true,motion:true},
   'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:12.5,fleet:true,motion:true,environment:{timeOfDay:'night'}},
   'ai-traffic': {z:12,target:[1.4,.8,19],offset:[7,11,9],height:17,aiTraffic:true,environment:{timeOfDay:'night'}},
+  'ai-traffic-rain': {z:12,target:[1.4,.8,19],offset:[7,11,9],height:17,aiTraffic:true,environment:{timeOfDay:'night',weather:'rain'}},
   ramp: {z:28, y:rampDeckHeight(-1), pitch:RAMP_SURFACE_ANGLE,
     target:[0,1.1,29], offset:[8,9,-8], height:7.2},
   kickflip: {z:40, y:2.4, airborne:true, flip:0.45,
@@ -60,6 +61,8 @@ const cases = {
   night: {z:0, environment:{timeOfDay:'night'}},
   'night-street': {z:18.4, target:[-7.3,2.5,18.4], offset:[10,9,11], height:18,
     environment:{timeOfDay:'night'}},
+  'rainy-night': {z:18.4, target:[-3.4,1.6,18.4], offset:[10,13,14], height:23,
+    environment:{timeOfDay:'night',weather:'rain',season:'spring'}, motion:true},
   rain: {z:24, target:[0,.65,24], offset:[8,10,9], height:12.5,
     environment:{weather:'rain'}, motion:true},
   winter: {z:18.4, target:[-13.1,3.25,18.4], offset:[8,6,8], height:10,
@@ -69,8 +72,10 @@ const cases = {
     environment:{season:'spring'}, motion:true},
   fog: {z:0, environment:{weather:'fog',season:'autumn'}},
   sunset: {z:0, environment:{timeOfDay:'sunset'}},
+  'sunset-street': {z:18.4, target:[-3.4,1.6,18.4], offset:[10,13,14], height:23,
+    environment:{timeOfDay:'sunset'}, motion:true},
 };
-window.renderGeometryCase = (name, quality = initialQuality) => {
+window.renderGeometryCase = (name, quality = initialQuality, {lensEffects=true} = {}) => {
   const spec = cases[name];
   if (!spec) throw new Error('Unknown geometry preview: '+name);
   if (!qualities.has(quality)) throw new Error('Unknown rendering quality: '+quality);
@@ -81,6 +86,7 @@ window.renderGeometryCase = (name, quality = initialQuality) => {
   // Manual fixtures never depend on screenshot or shader compilation timing.
   const environment = new EnvironmentController({timeOfDay:'day',weather:'clear',season:'summer',...spec.environment});
   view.settings.motion = Boolean(spec.motion);
+  view.settings.lensEffects = lensEffects;
   view.time = 0;
   view.cameraZ = spec.z;
   view.resize();
@@ -132,6 +138,9 @@ window.renderGeometryCase = (name, quality = initialQuality) => {
     pixelRatio:view.renderer.getPixelRatio(), aoEnabled:view.ao.enabled,
     aoWidth:view.ao.width, aoHeight:view.ao.height,
     shadowSize:view.sun.shadow.mapSize.x,
+    opticsEnabled:view.optics.enabled, lensEffects:view.settings.lensEffects,
+    motes:view.motes.geometry.drawRange.count,
+    lightBudget:{halos:view.nightLights.halos.count,reflections:view.nightLights.reflections.count},
     programs:view.renderer.info.programs.length, shaderErrors:window.geometryShaderErrors.length,
     environment:{season:environment.state.season,weather:environment.state.weather,timeOfDay:environment.settings.timeOfDay,
       night:environment.state.night,wetness:environment.state.wetness,snow:environment.state.snowCover},

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { WEATHER_BUDGETS } from '../src/weather.js';
+import { NIGHT_LIGHT_BUDGET } from '../src/night-lights.js';
+import { opticsPreset } from '../src/cinematic.js';
 
 const suite = process.argv[2] ?? 'all';
 assert.ok(['all','fixtures','ui'].includes(suite),'Unknown QA suite: '+suite);
@@ -177,7 +179,9 @@ try {
   }
   assert.ok(ready,'Vite did not become ready');
   // CI uses software WebGL only; this flag enables Chromium's SwiftShader.
-  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({headless:true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{}),
+    args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   if(suite!=='ui') {
   const fixture=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
   activePage=fixture;
@@ -217,13 +221,18 @@ try {
   // Exercise every new lighting/material path on all tiers. The diagnostic
   // page has no animation loop, keeping software WebGL cost predictable.
   for(const quality of ['performance','balanced','high']) {
-    const names=quality==='performance'?['night','night-street','fleet-night','rain','winter','autumn','spring','fog','sunset']:['night','rain','winter','autumn'];
+    const names=quality==='performance'?['night','night-street','fleet-night','rain','rainy-night','winter','autumn','spring','fog','sunset','sunset-street']:['night','night-street','rain','rainy-night','ai-traffic-rain','winter','autumn','sunset','sunset-street'];
     for(const name of names){
       const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
       assert.equal(info.shaderErrors,0,`${quality}/${name}: shader diagnostics`);
       assert.equal(info.blocks,6,'climate must not allocate extra world blocks');
       assert.equal(info.weatherBudget.overlays,4,'weather must keep a fixed set of overlay meshes');
       assert.ok(info.renderBudget.calls<450,`${quality}/${name}: unbounded render calls ${info.renderBudget.calls}`);
+      assert.equal(info.opticsEnabled,quality!=='performance');
+      assert.ok(info.motes<=opticsPreset(quality).motes);
+      assert.ok(info.lightBudget.halos<=NIGHT_LIGHT_BUDGET.halos);
+      assert.ok(info.lightBudget.reflections<=NIGHT_LIGHT_BUDGET.reflections);
+      if((name==='rainy-night'||name==='ai-traffic-rain')&&quality!=='performance')assert.ok(info.lightBudget.reflections>0,'wet night must produce light reflections');
       const budget=WEATHER_BUDGETS[quality];
       for(const field of ['rain','snow','drift','splashes']){
         assert.ok(info.weatherBudget[field]<=budget[field],`${quality}/${name}: exceeded ${field} budget`);
@@ -246,10 +255,15 @@ try {
     }
   }
   await writeFile(`${output}/render-budgets.json`,JSON.stringify(renderBudgets,null,2));
+  const lensOff=await fixture.evaluate(()=>window.renderGeometryCase('night-street','high',{lensEffects:false}));
+  assert.equal(lensOff.opticsEnabled,false,'lens toggle must immediately stop the optical pass');
+  assert.equal(lensOff.shaderErrors,0);
+  await capture(fixture,'render-high-lens-off');
   // Returning to the lightweight tier verifies live render-target changes.
   const restored=await fixture.evaluate(()=>window.renderGeometryCase('overview','performance'));
   assert.equal(restored.shaderErrors,0);
   assert.equal(restored.aoEnabled,false);
+  assert.equal(restored.opticsEnabled,false,'Performance must not sample stale bloom targets');
   assert.deepEqual(errors,[],'fixture browser or WebGL errors');
   await fixture.close();
   }
@@ -278,6 +292,9 @@ try {
   await checkModal(page,'Settings');
   await page.locator('#zoom-setting').selectOption('wide');
   await page.locator('#fps-setting').check();
+  assert.ok(await page.locator('#lens-setting').isChecked());
+  await page.locator('#lens-setting').uncheck();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('endless-sk8-settings')).lensEffects),false);
   await capture(page,'desktop-settings');
   await page.locator('[data-action="conditions"]').click();
   await checkModal(page,'Ride conditions');
@@ -335,6 +352,11 @@ try {
   assert.ok((await page.locator('#conditions-detail').textContent()).includes('Wet road'));
   await page.locator('#modal-close').click();
   assert.ok(await page.locator('#conditions-button').evaluate(el=>!el.inert&&document.activeElement===el),'closing from the menu must restore the conditions button focus');
+  await page.locator('#settings-button').click();
+  await checkModal(page,'Settings');
+  assert.equal(await page.locator('#lens-setting').isChecked(),false,'lens preference must survive reload');
+  await page.locator('#lens-setting').check();
+  await page.locator('#modal-close').click();
   await page.close();
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
@@ -348,6 +370,11 @@ try {
   assert.ok(await mobile.locator('#conditions-button').evaluate(el=>!el.inert),'mobile menu conditions must be reachable again after closing');
   await startGame(mobile);
   await mobile.locator('#mobile-controls').waitFor({state:'visible'});
+  // Tap through the browser's real touch input. Waiting for a completed
+  // ollie proves the short touch pulse reached gameplay, without assuming
+  // a particular frame rate or exposing internal simulation state.
+  await mobile.locator('[data-control="jump"]').tap();
+  await mobile.locator('#trick-label').filter({hasText:/^CLEAN OLLIE$/}).waitFor({state:'visible'});
   await assertLayout(mobile,'playing');
   assert.equal(await mobile.locator('[data-control]').count(),5);
   assert.ok(await mobile.locator('#controls-hint').isHidden(),'Touch must not display keyboard hints');
@@ -382,6 +409,50 @@ try {
   await mobile.locator('#play-button').scrollIntoViewIfNeeded();
   await mobile.close();
   assert.deepEqual(errors,[],'browser or WebGL errors');
+
+  // An actual lost WebGL context must stop scheduling renders and leave a
+  // keyboard-accessible recovery action, rather than churn a broken loop.
+  const recovery=await browser.newPage({viewport:{width:1000,height:700}});
+  activePage=recovery;
+  await recovery.addInitScript(()=>{
+    const request=window.requestAnimationFrame.bind(window);
+    window.qaFrameCallbacks=0;
+    window.requestAnimationFrame=callback=>request(time=>{window.qaFrameCallbacks++;callback(time);});
+  });
+  await prepareGame(recovery);
+  await startGame(recovery);
+  const beforeLoss=errors.length;
+  await recovery.evaluate(()=>{
+    const context=document.querySelector('#game-view canvas').getContext('webgl2');
+    const extension=context.getExtension('WEBGL_lose_context');
+    if(!extension)throw new Error('Context loss test extension unavailable');
+    extension.loseContext();
+  });
+  await recovery.locator('#error-panel').waitFor({state:'visible'});
+  assert.ok(await recovery.locator('#reload-button').evaluate(el=>document.activeElement===el),'graphics recovery must receive keyboard focus');
+  const stopped=await recovery.evaluate(()=>window.qaFrameCallbacks);
+  await recovery.waitForTimeout(300);
+  assert.equal(await recovery.evaluate(()=>window.qaFrameCallbacks),stopped,'context loss must stop the render loop');
+  assert.ok(errors.slice(beforeLoss).length>0,'the context loss must be reported');
+  assert.ok(errors.slice(beforeLoss).every(message=>/WebGL.*context.*lost/i.test(message)),'unexpected error during context-loss recovery');
+  await capture(recovery,'graphics-recovery');
+  // Exercise the offered recovery action, including a new WebGL renderer
+  // and a working subsequent ride. A visible error card alone is not proof
+  // that reloading actually recovers the game.
+  const beforeReload=errors.length;
+  await Promise.all([
+    recovery.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}),
+    recovery.locator('#reload-button').click(),
+  ]);
+  await recovery.locator('#loading').waitFor({state:'hidden'});
+  assert.ok(await recovery.locator('#error-panel').isHidden(),'reload must create a clean graphics context');
+  assert.ok(await recovery.locator('#app').evaluate(el=>el.classList.contains('is-ready')),'recovery must return to the ready state');
+  assert.ok(await recovery.locator('#play-button').isEnabled(),'Play must be usable after graphics recovery');
+  await assertLayout(recovery,'ready');
+  await startGame(recovery);
+  assert.deepEqual(errors.slice(beforeReload),[],'reloaded game must initialize and run without browser or WebGL errors');
+  await capture(recovery,'graphics-recovered');
+  await recovery.close();
   }
 } catch(error) {
   // Preserve the actual UI state and browser errors when any smoke assertion
