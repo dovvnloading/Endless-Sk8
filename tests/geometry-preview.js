@@ -43,6 +43,14 @@ const cases = {
   'ridge-landmark': {z:11.1,target:[-56.3,.9,11.1],offset:[8,10,9],height:8.5},
   'district-mosaic': {z:23.7,target:[-56.35,.2,23.7],offset:[4,13,3],height:5.8},
   street: {z:6.7, target:[-11,1.9,6.7], offset:[8,5,8], height:8},
+  // Fixed cameras show the full asphalt width and both sidewalks instead
+  // of leaving the street outside the facade-oriented fixture.
+  'street-macro': {z:18,target:[0,.1,18],offset:[9,24,12],height:24},
+  'sidewalk-frontage': {z:6.7,target:[-9.8,.5,6.7],offset:[10,16,9],height:12},
+  'yard-gardens': {z:18.4,target:[-21.0,.6,18.4],offset:[8,18,9],height:13},
+  'street-macro-rain': {z:18,target:[0,.1,18],offset:[9,24,12],height:24,
+    environment:{weather:'rain'}},
+  'street-macro-recycled': {z:360018,target:[0,.1,360018],offset:[9,24,12],height:24},
   // A single real facade exposes plaster, roof tiles, glazing, wood and
   // foliage together; use identical framing when comparing quality tiers.
   materials: {z:18.4, target:[-13.1,3.25,18.4], offset:[8,6,8], height:8.6},
