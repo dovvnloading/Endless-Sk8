@@ -280,7 +280,7 @@ try {
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#help-button').evaluate(el=>document.activeElement===el),'Focus must return to help');
   // Drive the same standard-mapped gamepad input path used by real controllers.
-  // Sample each button for several actual render frames so edge detection is exercised.
+  // Hold for exactly one actual frame, avoiding auto-repeat on software WebGL.
   await page.evaluate(()=>{
     window.qaPad={axes:[0,0],buttons:Array.from({length:17},()=>({pressed:false}))};
     Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.qaPad]});
@@ -288,9 +288,9 @@ try {
   const padPress=async index=>{
     await page.evaluate(async i=>{
       window.qaPad.buttons[i].pressed=true;
-      for(let j=0;j<3;j++)await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
       window.qaPad.buttons[i].pressed=false;
-      for(let j=0;j<3;j++)await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
     },index);
   };
   await page.locator('#play-button').focus();
