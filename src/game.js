@@ -182,7 +182,7 @@ export class SkateGame {
 
   _emit(type, details = {}) {
     const s = this._state;
-    const event = { type, x: s.x, z: s.z, y: s.y, ...details };
+    const event = { type, x: s.x, z: s.z, y: s.y, atDistance: Math.max(s.distance, s.z), ...details };
     if (type === 'coin' || type === 'land' || type === 'near-miss' || type === 'hit') this.lineEvents.push(event);
     this.onEvent(event);
   }
@@ -365,6 +365,7 @@ export class SkateGame {
       if (!first) break;
       const { object, contact, halfWidth, halfLength, height } = first;
       resolved.add(object);
+      if (object.type === 'car') object.lineTouched = true;
       // A descending board meets a roof from above. It can ride off or ollie
       // again; it must never fall through the cabin during the grace period.
       const overRoof = Math.abs(s.x - object.x) < halfWidth && Math.abs(s.z - object.z) < halfLength;
@@ -373,6 +374,10 @@ export class SkateGame {
         s.surfacePitch = ROAD_ANGLE;
         continue;
       }
+      // A solid contact counts even during the heart-loss grace period.
+      // A supported roof landing above is not a damaging side/bumper hit.
+      this.lineEvents.push({ type: 'line-contact', atDistance: Math.max(s.distance, mix(previous.z, s.z, contact.enter)) });
+      if (!s.grounded) this.airDamaged = true;
       if (contact.normalX) {
         const outside = object.x + contact.normalX * (halfWidth + COLLISION.skin);
         const bodyEdge = object.x + contact.normalX * halfWidth;
@@ -432,7 +437,7 @@ export class SkateGame {
   _step(dt, input) {
     const s = this._state;
     this.lineEvents.length = 0;
-    const previous = { x: s.x, z: s.z, y: s.y };
+    const previous = { x: s.x, z: s.z, y: s.y, distance: s.distance };
     s.elapsed += dt;
     s.invincible = Math.max(0, s.invincible - dt);
     this.impactSlowdown = Math.max(0, this.impactSlowdown - dt);
@@ -533,6 +538,20 @@ export class SkateGame {
       const x1 = s.x - object.x;
       const z0 = previous.z - object.previousZ;
       const z1 = s.z - object.z;
+      // A clean pass is credited at full longitudinal clearance, not the
+      // centre of the car. Mark it once, even after braking or a recrossing.
+      if (object.type === 'car' && !object.linePassed) {
+        const clear = footprint(object).halfLength + COLLISION.rider.halfLength + COLLISION.skin;
+        if (z0 < -clear) object.lineApproached = true;
+        if (object.lineApproached && z1 >= clear) {
+          object.linePassed = true;
+          if (!object.lineTouched && !object.hit) {
+            const t = clamp((clear - z0) / (z1 - z0 || 1), 0, 1);
+            this.lineEvents.push({ type: 'line-pass', objectId: object.id,
+              atDistance: Math.max(previous.distance, mix(previous.z, s.z, t)) });
+          }
+        }
+      }
       if (Math.min(Math.abs(z0), Math.abs(z1)) > 5 && z0 * z1 > 0) continue;
 
       if (object.type === 'coin') {
@@ -543,7 +562,8 @@ export class SkateGame {
         object.collected = true;
         s.coins++;
         const points = this._reward(25);
-        this._emit('coin', { x: object.x, z: object.z, y: object.y ?? 0.85, points, objectId: object.id });
+        this._emit('coin', { x: object.x, z: object.z, y: object.y ?? 0.85, points, objectId: object.id,
+          atDistance: Math.max(previous.distance, mix(previous.z, s.z, (contact.enter + contact.exit) / 2)) });
         continue;
       }
 
@@ -561,7 +581,7 @@ export class SkateGame {
       if (s.phase === 'crashed') break;
     }
 
-    const lineEvent = advanceLine(s.line, s.distance, this.lineEvents);
+    const lineEvent = advanceLine(s.line, s.distance, this.lineEvents, s);
     if (lineEvent) {
       if (lineEvent.type === 'line-complete') {
         this.bonusScore += lineEvent.points;

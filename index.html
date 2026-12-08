@@ -58,7 +58,7 @@
       </div>
       <div class="record-strip" aria-label="Personal records">
         <div><span>Best distance</span><strong id="best-distance">—</strong></div>
-        <div><span>Best score</span><strong id="best-score">—</strong></div>
+        <div><span id="best-score-label">Best score</span><strong id="best-score">—</strong></div>
       </div>
       <div class="welcome-signoff" aria-hidden="true"><span class="signoff-line"></span><span>FIND YOUR LINE // FREE RIDE</span><svg viewBox="0 0 24 24"><path d="M4 13c3-5 5-5 8 0s5 5 8 0M4 13c3 5 5 5 8 0s5-5 8 0"/></svg></div>
     </div>
@@ -72,10 +72,11 @@
     <div class="hud-stat hud-health"><span class="stat-label">Hearts</span><div class="lives" id="lives" role="img" aria-label="3 hearts remaining"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div></div>
     <section id="line-card" class="line-card" aria-label="Line challenge">
       <div class="line-heading"><span id="line-number">LINE 01</span><div id="combo" class="combo" hidden><span>Combo</span><strong id="combo-value">×1</strong></div></div>
-      <div class="line-title-row"><strong id="line-title">Sun trail</strong><span id="line-reward">+350 pts</span></div>
+      <div class="line-title-row"><strong id="line-title">Sun trail</strong><span id="line-reward">+250 pts</span></div>
       <div id="line-goals" class="line-goals"></div>
-      <progress id="line-meter" max="1" value="0" aria-label="Challenge progress"></progress>
-      <div class="line-footer"><span id="line-distance">135 m left</span><span id="line-streak">0 cleared</span></div>
+      <div class="line-footer"><span id="line-distance">95 m left</span><span id="line-streak">0 cleared</span></div>
+      <div class="line-detail" id="line-detail"><span id="line-guide"></span><span id="line-gold"></span></div>
+      <div class="line-result" id="line-result" hidden></div>
       <span id="line-announcement" class="line-sr" role="status" aria-live="polite" aria-atomic="true"></span>
     </section>
   </section>

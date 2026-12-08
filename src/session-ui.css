@@ -230,14 +230,9 @@ kbd { color: var(--paper); background: #ffffff0a; border: 1px solid #ffffff37; b
 #line-reward { color: var(--green); font-size: 11px; font-weight: 800; white-space: nowrap; }
 .line-goals { font-size: 11px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 .line-footer { font-size: 10px; color: #c8d0c0; font-variant-numeric: tabular-nums; flex-wrap: wrap; gap: 2px 8px; }
-#line-meter { width: 100%; height: 4px; display: block; border: 0; border-radius: 0; background: #ffffff24; color: var(--green); accent-color: var(--green); }
-#line-meter::-webkit-progress-bar { background: #ffffff24; }
-#line-meter::-webkit-progress-value { background: var(--green); }
-#line-meter::-moz-progress-bar { background: var(--green); }
 .line-card[data-status="missed"] { border-left-color: #c8d0c0; }
 .line-card[data-status="missed"] #line-reward { color: #c8d0c0; }
 .line-card[data-status="complete"] { border-left-color: #f5cf78; }
-.line-card[data-status="complete"] #line-title { color: #f5cf78; }
 .line-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .end-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
 @media (min-width: 480px) { .end-stats { grid-template-columns: repeat(4,minmax(0,1fr)); } }
@@ -245,4 +240,43 @@ kbd { color: var(--paper); background: #ffffff0a; border: 1px solid #ffffff37; b
   .line-card { padding: 5px 8px; gap: 3px; }
   #line-title { font-size: 14px; }
   .line-goals { font-size: 10px; }
+}
+
+
+/* Every goal has its own readable progress meter. Keep the whole card within
+   the telemetry footprint on small screens, and never animate the countdown. */
+.line-card { gap: 6px; }
+.line-goals { display: grid; gap: 5px; }
+.line-goal { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 8px; row-gap: 2px; align-items: baseline; }
+.line-goal > strong { font-variant-numeric: tabular-nums; color: var(--paper); white-space: nowrap; font-size: 11px; }
+.line-goal[data-done="true"] > strong { color: var(--green); }
+.line-goal progress { grid-column: 1/-1; width: 100%; height: 3px; display: block; border: 0; border-radius: 0; background: #ffffff24; accent-color: var(--green); }
+.line-goal progress::-webkit-progress-bar { background: #ffffff24; }
+.line-goal progress::-webkit-progress-value { background: var(--green); }
+.line-goal progress::-moz-progress-bar { background: var(--green); }
+.line-card[data-urgent="true"] #line-distance { color: #ffb39e; font-weight: 850; }
+.line-detail { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 6px; font-size: 10px; color: #c8d0c0; border-top: 1px solid #ffffff1f; padding-top: 5px; }
+#line-guide { font-weight: 700; }
+#line-gold { font-weight: 800; color: #f5cf78; white-space: nowrap; }
+#line-gold[data-available="false"] { color: #a7b0a7; font-weight: 650; }
+.line-result { color: var(--green); font-size: 10px; font-weight: 900; letter-spacing: .03em; border-top: 1px solid #ffffff24; padding-top: 4px; }
+.line-card[data-status="gold"] { border-left-color: #f5cf78; }
+.line-card[data-status="gold"] .line-result { color: #f5cf78; }
+.line-card[data-status="missed"] .line-result { color: #c8d0c0; }
+.line-card[data-status="complete"] #line-title { color: var(--paper); }
+.line-card[data-status="missed"] #line-reward { color: var(--green); }
+.line-recap { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 12px; margin-bottom: 10px; padding: 10px; background: #ffffff08; border: 1px solid #ffffff20; border-radius: 3px; font-size: 11px; color: var(--muted); }
+.line-recap span { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.line-recap strong { color: var(--paper); font-variant-numeric: tabular-nums; }
+@media (max-width: 570px) and (orientation: portrait) {
+  .is-touch:not(.is-ready) .conditions-button { top: calc(var(--top) + 54px); width: 46px; height: 46px; padding: 10px; justify-content: center; }
+  .is-touch:not(.is-ready) .conditions-button > span,
+  .is-touch:not(.is-ready) .conditions-button .conditions-adjust { display: none; }
+  .line-card { padding: 7px 8px; gap: 4px; }
+  .line-goals { gap: 4px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .line-card { gap: 3px; }
+  .line-goals { gap: 3px; }
+  .line-detail { padding-top: 3px; }
 }

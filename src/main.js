@@ -2,7 +2,7 @@ import './style.css';
 import './session-ui.css';
 import { menuDirection, nextMenuIndex, MenuRepeat } from './menu-input.js';
 import { SkateGame, GAME_CONFIG } from './game.js';
-import { lineProgress } from './line-challenges.js';
+import { lineProgress, lineCue } from './line-challenges.js';
 import { SkateScene } from './scene.js';
 import { GameAudio } from './audio.js';
 import { FrameMeter } from './frame-meter.js';
@@ -32,7 +32,8 @@ const settings = {
 const storedBest = read('endless-sk8-best', {});
 const validRecord = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
 let best = {distance: validRecord(storedBest.distance), score: validRecord(storedBest.score),
-  lines: validRecord(storedBest.lines), lineStreak: validRecord(storedBest.lineStreak)};
+  lines: validRecord(storedBest.lines), lineStreak: validRecord(storedBest.lineStreak),
+  lineScore: validRecord(storedBest.lineScore), golds: validRecord(storedBest.golds)};
 let scene, game, audio, environment;
 const keys = new Set();
 const pointers = new Map(['left','right','jump','brake','tuck'].map(key => [key,new Set()]));
@@ -156,7 +157,8 @@ function syncPreferences() {
   audio?.setMuted(settings.muted);
   perf.hidden = !(settings.showFps || debug);
   $('best-distance').textContent = best.distance > 0 ? `${format(best.distance)} m` : '—';
-  $('best-score').textContent = best.score > 0 ? format(best.score) : '—';
+  $('best-score-label').textContent = best.lineScore ? 'Best line score' : 'Best classic score';
+  $('best-score').textContent = best.lineScore || best.score ? format(best.lineScore || best.score) : '—';
 }
 function syncPhase() {
   const phase = game.state.phase, ready = phase === 'ready', playing = phase === 'playing', touch = touchDevice();
@@ -184,28 +186,63 @@ function setLineText(id, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 function updateLineHud(s) {
-  const line = s.line, active = line.active;
-  const { fraction, remaining } = lineProgress(line, s.distance);
-  const result = line.lastResult;
-  const card = $('line-card');
-  card.dataset.status = active ? 'active' : result.success ? 'complete' : 'missed';
-  setLineText('line-number', 'LINE ' + String(active?.number ?? result.number).padStart(2, '0') +
-    (active ? ' / TIER ' + active.tier : ''));
-  setLineText('line-title', active ? active.title : result.success ? 'Line complete' : 'Line missed');
-  setLineText('line-reward', active ? '+' + format(active.reward) + ' pts' :
-    result.success ? '+' + format(result.points) + ' pts' : 'Keep rolling');
-  setLineText('line-goals', active ? active.goals.map(g =>
-    g.label + ' ' + format(g.value) + '/' + format(g.target)).join(' · ') :
-    result.title + (result.success ? ' cleared' : ' · ' + result.reason));
-  $('line-meter').value = active ? fraction : result.success ? 1 : 0;
-  setLineText('line-distance', active ? remaining + ' m left' : 'Next line in ' + remaining + ' m');
+  const line = s.line, a = line.active, result = line.lastResult;
+  const { remaining, goldRemaining } = lineProgress(line, s.distance);
+  const card = $('line-card'), goals = $('line-goals');
+  setLineText('line-number', 'LINE ' + String(a.number).padStart(2, '0') + ' / TIER ' + a.tier);
+  setLineText('line-title', a.title);
+  setLineText('line-reward', '+' + format(a.reward) + ' pts');
+  // Build once for a new objective, update only the values for subsequent frames.
+  const signature = a.number + ':' + a.goals.map(g => g.kind + g.target).join(',');
+  if (goals.dataset.signature !== signature) {
+    goals.dataset.signature = signature;
+    goals.replaceChildren(...a.goals.map(g => {
+      const row = document.createElement('div');
+      row.className = 'line-goal';
+      const label = document.createElement('span'), count = document.createElement('strong');
+      const bar = document.createElement('progress');
+      label.textContent = g.label;
+      bar.max = g.target;
+      bar.setAttribute('aria-label', g.label);
+      row.append(label, count, bar);
+      return row;
+    }));
+  }
+  a.goals.forEach((g, i) => {
+    const row = goals.children[i], done = g.value + 1e-6 >= g.target;
+    const value = done ? g.target : Math.floor(g.value);
+    const count = row.children[1], bar = row.children[2];
+    const text = (done ? '✓ ' : '') + format(value) + '/' + format(g.target);
+    if (count.textContent !== text) count.textContent = text;
+    if (bar.value !== g.value) bar.value = g.value;
+    row.dataset.done = String(done);
+  });
+  setLineText('line-distance', remaining + ' m left');
+  card.dataset.urgent = String(remaining <= 20);
   setLineText('line-streak', line.completed + ' cleared' + (line.streak > 1 ? ' · ' + line.streak + ' streak' : ''));
-  const message = active ? 'Line ' + active.number + ': ' + active.title + '. ' +
-    active.goals.map(g => g.label + ' ' + g.target).join(', ') + '. ' + active.reward + ' bonus points.' :
-    result.success ? result.title + ' complete. ' + result.points + ' bonus points.' :
-    result.title + ' missed. A new line is coming.';
+  const cue = lineCue(line, s);
+  const needed = kind => a.goals.some(g => g.kind === kind && g.value < g.target);
+  const hint = cue ? (cue.kind === 'ramp' ? 'Ramp' : 'Coin') + ' · ' +
+    Math.max(0, Math.ceil(cue.z - s.z)) + ' m · ' + (cue.x < -1 ? 'left' : cue.x > 1 ? 'right' : 'centre') :
+    needed('pass') ? 'Clear cars with room to spare' :
+    needed('flip-land') ? 'Ollie · flip · land' :
+    needed('ramp-land') ? 'Look for the next ramp' :
+    needed('clean') ? 'Brake if needed · stay clear' : 'Follow the coin trail';
+  setLineText('line-guide', hint);
+  setLineText('line-gold', goldRemaining ? 'Gold +' + format(a.goldBonus) + ' · ' + goldRemaining + ' m' : 'Gold closed');
+  $('line-gold').dataset.available = String(goldRemaining > 0);
+  const feedback = Boolean(result && s.elapsed < result.until);
+  $('line-result').hidden = !feedback;
+  card.dataset.status = feedback ? result.gold ? 'gold' : result.success ? 'complete' : 'missed' : 'active';
+  if (feedback) setLineText('line-result', (result.gold ? 'GOLD' : result.success ? 'CLEARED' : 'NEXT LINE') +
+    ' · ' + (result.success ? '+' + format(result.points) + ' pts' : result.title + ' missed'));
+  const message = (result ? (result.success ? (result.gold ? 'Gold line. ' : 'Line cleared. ') +
+    result.points + ' bonus points. ' : 'Previous line missed. ') : '') +
+    'Line ' + a.number + ': ' + a.title + '. ' + a.goals.map(g => g.label + ' ' + g.target).join(', ') +
+    '. ' + a.reward + ' points. Gold adds ' + a.goldBonus + ' for an early, contact-free finish.';
   setLineText('line-announcement', s.phase === 'playing' ? message : '');
 }
+
 function updateHud() {
   const s = game.state;
   $('score-value').textContent = format(s.score);
@@ -221,12 +258,14 @@ function updateHud() {
   if(s.distance >= 10) $('player-tag').hidden = true;
 }
 function recordRun() {
-  if(runRecorded || game.state.phase==='ready') return {distance:false,score:false};
+  if(runRecorded || game.state.phase==='ready') return {distance:false,score:false,classic:false};
   runRecorded = true;
   const s=game.state;
-  const records={distance:s.distance>best.distance,score:s.score>best.score};
-  best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,s.score),
-    lines:Math.max(best.lines,s.line.completed),lineStreak:Math.max(best.lineStreak,s.line.bestStreak)};
+  const classicScore = s.score - s.line.bonus;
+  const records={distance:s.distance>best.distance,score:s.score>best.lineScore,classic:classicScore>best.score};
+  best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,classicScore),
+    lineScore:Math.max(best.lineScore,s.score), lines:Math.max(best.lines,s.line.completed),
+    lineStreak:Math.max(best.lineStreak,s.line.bestStreak), golds:Math.max(best.golds,s.line.golds)};
   save('endless-sk8-best',best);
   syncPreferences();
   return records;
@@ -321,7 +360,7 @@ function showHelp(fromPause=false) {
   ];
   openModal('help',`<h2>How to play</h2><p>Roll downhill automatically. Avoid traffic, collect coins and ride ramps to build your combo. Complete the line shown under your score before its distance runs out to earn bonus points.</p>
     <div class="help-list">${items.map(([keys,title,detail])=>`<div class="help-item"><span>${keys}</span><div><strong>${title}</strong><small>${detail}</small></div></div>`).join('')}</div>
-    <p class="help-footnote">Missing a line only resets its streak; the next line arrives after 15 m. Successive lines give bigger rewards. Three impacts end a run. Standard gamepads: left stick to steer, bottom face button to jump, triggers for speed, Start to pause. In menus, use the D-pad or left stick to navigate, bottom face button to select and right face button to go back.</p>
+    <p class="help-footnote">Lines rotate immediately. The road marker points to a coin or ramp, never a car. Clean passes require clearing a whole car without contact; close calls are optional. Finish early without contact for 20% extra (gold). Clean-distance streaks restart on contact but can recover within the window. Missing a line only resets its streak. Three impacts end a run. Standard gamepads: left stick to steer, bottom face button to jump, triggers for speed, Start to pause. In menus, use the D-pad or left stick to navigate, bottom face button to select and right face button to go back.</p>
     <div class="modal-actions">${modalAction(game.state.phase==='ready'?'start':'close',game.state.phase==='ready'?'Start ride':fromPause?'Back to pause':'Resume ride',true)}</div>`,fromPause);
 }
 function showSettings(fromPause=false) {
@@ -374,15 +413,20 @@ function showEnd() {
   openModal('end',`<h2>Run complete</h2>
     <div class="end-score"><span>Final score</span><strong>${format(s.score)}</strong>${badge?`<div class="best-badge">${badge}</div>`:''}</div>
     <div class="end-stats"><div><strong>${format(s.distance)} m</strong><span>Distance</span></div><div><strong>${format(s.coins)}</strong><span>Coins</span></div><div><strong>${format(s.flips)}</strong><span>Kickflips</span></div><div><strong>${format(s.line.completed)}</strong><span>Lines cleared</span></div></div>
-    <div class="end-record"><span>Line bonuses <strong>+${format(s.line.bonus)}</strong></span><span>Best line streak this ride <strong>${format(s.line.bestStreak)}</strong></span></div>
-    <div class="end-record"><span>Record lines <strong>${format(best.lines)}</strong></span><span>Record streak <strong>${format(best.lineStreak)}</strong></span></div>
-    <div class="end-record"><span>Personal best <strong>${format(best.score)}</strong></span><span>Best distance <strong>${format(best.distance)} m</strong></span></div>
+    <div class="line-recap"><span>Classic score <strong>${format(s.score-s.line.bonus)}</strong></span><span>Line bonuses <strong>+${format(s.line.bonus)}</strong></span><span>Gold lines <strong>${format(s.line.golds)} / ${format(s.line.completed)}</strong></span><span>Best streak <strong>${format(s.line.bestStreak)}</strong></span></div>
+    <div class="end-record"><span>Line record <strong>${format(best.lineScore)}</strong></span><span>Classic record <strong>${format(best.score)}</strong></span></div>
+    <div class="end-record"><span>Record lines <strong>${format(best.lines)}</strong></span><span>Record golds <strong>${format(best.golds)}</strong></span><span>Record streak <strong>${format(best.lineStreak)}</strong></span></div>
+    <div class="end-record"><span>Best distance <strong>${format(best.distance)} m</strong></span></div>
     <div class="modal-actions">${modalAction('restart','Ride again',true)}${modalAction('home','Main menu')}</div>`);
 }
 function handleEvent(event) {
   if (event.type.startsWith('line-')) {
     // The card is its own result display; never override a trick or hit toast.
     updateLineHud(game.state);
+    if (event.type === 'line-complete') {
+      audio?.play(event.gold ? 'line-gold' : 'line-complete');
+      scene?.event(event);
+    }
     return;
   }
   scene?.event(event); audio?.play(event.type);

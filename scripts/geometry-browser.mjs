@@ -90,6 +90,11 @@ async function assertLayout(page,phase) {
     } else if(phase==='playing'){
       check('#hud');check('#pause-button');
       const hud=rect(document.querySelector('#hud'));
+      check('#line-card');
+      const lineCard=rect(document.querySelector('#line-card'));
+      if(intersects(lineCard,conditionsBox))issues.push('Line card overlaps ride conditions');
+      for(const action of actions)if(intersects(lineCard,rect(action)))issues.push('Line card overlaps '+action.id);
+      for(const goal of document.querySelectorAll('.line-goal'))if(!inside(rect(goal),lineCard)||goal.scrollWidth>goal.clientWidth+2)issues.push('Clipped line goal');
       for(const action of actions)if(intersects(hud,rect(action)))issues.push('HUD overlaps '+action.id);
       if(intersects(hud,conditionsBox))issues.push('Ride conditions overlaps HUD');
       if(innerWidth<=570&&innerHeight<=650&&innerHeight>innerWidth){
@@ -111,7 +116,7 @@ async function assertLayout(page,phase) {
         for(const button of touch.querySelectorAll('button')){
           const b=rect(button);
           if(!inside(b,viewport)||b.width<44||b.height<44)issues.push('Invalid touch target: '+button.dataset.control);
-          if(intersects(hud,b))issues.push('Touch controls overlap HUD');
+          if(intersects(hud,b)||intersects(lineCard,b))issues.push('Touch controls overlap run telemetry');
           if(intersects(conditionsBox,b))issues.push('Ride conditions overlaps touch '+button.dataset.control);
         }
         const groups=[...touch.querySelectorAll('.steering-controls,.action-controls')];
@@ -321,6 +326,14 @@ try {
   await startGame(page);
   await assertLayout(page,'playing');
   await capture(page,'desktop-playing');
+  // The authored opening lets a straight rider clear four coins before the
+  // first ramp. The second line must be active even while gold feedback shows.
+  await page.waitForFunction(()=>document.querySelector('#line-number').textContent.startsWith('LINE 02'),null,{timeout:90000});
+  assert.ok((await page.locator('#line-title').textContent()).includes('Above the road'));
+  assert.equal(await page.locator('.line-goal progress').count(),1);
+  assert.ok((await page.locator('#line-streak').textContent()).includes('1 cleared'));
+  await assertLayout(page,'playing');
+  await capture(page,'desktop-line-cleared');
   await page.keyboard.press('KeyP');
   await checkModal(page,'Paused');
   const pausedDistance=await page.locator('#distance-value').textContent();
