@@ -1,4 +1,6 @@
 import './style.css';
+import './session-ui.css';
+import { menuDirection, nextMenuIndex, MenuRepeat } from './menu-input.js';
 import { SkateGame, GAME_CONFIG } from './game.js';
 import { SkateScene } from './scene.js';
 import { GameAudio } from './audio.js';
@@ -34,6 +36,8 @@ const keys = new Set();
 const pointers = new Map(['left','right','jump','brake','tuck'].map(key => [key,new Set()]));
 const held = key => pointers.get(key).size > 0;
 let jumpPulse = false, gamepadJump = false, gamepadMenu = false, padStartLatch = false, lastTime = 0, toastTimer, runRecorded = false;
+let gamepadBack = false;
+const menuRepeat = new MenuRepeat();
 let modalKind = '', modalFromPause = false, resumeOnClose = false, previousFocus = null;
 let conditionsReturn = null;
 let currentLayout = '';
@@ -43,6 +47,8 @@ const perf = document.createElement('div');
 perf.id = 'performance-meter'; perf.hidden = true; app.appendChild(perf);
 const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('debug');
 const format = n => Math.floor(n).toLocaleString();
+const setInputMode = mode => { if(app.dataset.input!==mode) app.dataset.input=mode; };
+const modalKickers = {pause:'Session / on hold',help:'Rider guide',settings:'Game / preferences',conditions:'Course / customize',end:'Session / results'};
 const modalAction = (action, label, primary = false) => `<button class="${primary?'primary-button':'secondary-button'}" data-action="${action}">${label}</button>`;
 const backgroundIds = ['topbar','welcome','hud','controls-hint','mobile-controls','game-view','conditions-button'];
 const conditionPresets = Object.freeze({
@@ -219,12 +225,13 @@ function openModal(kind,html,fromPause=false) {
   modalKind=kind;
   modalFromPause=fromPause;
   conditionsReturn=null;
-  $('modal-content').innerHTML=html;
+  $('modal-content').innerHTML=`<span class="modal-kicker">${modalKickers[kind]||'Session'}</span>${html}<p class="pad-hint"><kbd>A / ✕</kbd> Select &nbsp; <kbd>B / ○</kbd> Back &nbsp; <kbd>← →</kbd> Adjust</p>`;
   $('modal-content').querySelector('h2').id='modal-title';
   $('modal-close').setAttribute('aria-label',kind==='end'?'Return to menu':fromPause?'Back to pause menu':'Close dialog');
   $('modal-backdrop').hidden=false;
   setBackgroundInert(true); syncPhase(); updateHud();
   $('modal').scrollTop=0; $('modal').focus({preventScroll:true});
+  if(app.dataset.input==='gamepad') focusMenuPrimary();
 }
 function dismissModal(resume=true,restore=true) {
   const focus=previousFocus;
@@ -251,7 +258,9 @@ function closeModal() {
   dismissModal();
 }
 function showPause() {
-  openModal('pause',`<h2>Paused</h2><p>Your run is saved in place. Resume when you're ready.</p>
+  const s=game.state;
+  openModal('pause',`<h2>Paused</h2><p>Take a break. Your current ride is on hold.</p>
+    <div class="pause-summary" aria-label="Current run"><div><span>Score</span><strong>${format(s.score)}</strong></div><div><span>Distance</span><strong>${format(s.distance)} m</strong></div></div>
     <div class="modal-actions">
       ${modalAction('resume','Resume ride',true)}
       <div class="modal-actions-row">${modalAction('settings','Settings')}${modalAction('help','Controls')}</div>
@@ -280,8 +289,8 @@ function showHelp(fromPause=false) {
   ];
   openModal('help',`<h2>How to play</h2><p>Roll downhill automatically. Avoid traffic, collect coins and ride ramps to build your combo.</p>
     <div class="help-list">${items.map(([keys,title,detail])=>`<div class="help-item"><span>${keys}</span><div><strong>${title}</strong><small>${detail}</small></div></div>`).join('')}</div>
-    <p class="help-footnote">Three impacts end a run. Standard gamepads work with the left stick, bottom face button, triggers and Start.</p>
-    <div class="modal-actions">${modalAction(game.state.phase==='ready'?'start':'close',game.state.phase==='ready'?"Let's roll":fromPause?'Back to pause':'Resume ride',true)}</div>`,fromPause);
+    <p class="help-footnote">Three impacts end a run. Standard gamepads: left stick to steer, bottom face button to jump, triggers for speed, Start to pause. In menus, use the D-pad or left stick to navigate, bottom face button to select and right face button to go back.</p>
+    <div class="modal-actions">${modalAction(game.state.phase==='ready'?'start':'close',game.state.phase==='ready'?'Start ride':fromPause?'Back to pause':'Resume ride',true)}</div>`,fromPause);
 }
 function showSettings(fromPause=false) {
   openModal('settings',`<h2>Settings</h2><p>Changes are saved on this device.</p>
@@ -333,15 +342,53 @@ function showEnd() {
   openModal('end',`<h2>Run complete</h2>
     <div class="end-score"><span>Final score</span><strong>${format(s.score)}</strong>${badge?`<div class="best-badge">${badge}</div>`:''}</div>
     <div class="end-stats"><div><strong>${format(s.distance)} m</strong><span>Distance</span></div><div><strong>${format(s.coins)}</strong><span>Coins</span></div><div><strong>${format(s.flips)}</strong><span>Kickflips</span></div></div>
+    <div class="end-record"><span>Personal best <strong>${format(best.score)}</strong></span><span>Best distance <strong>${format(best.distance)} m</strong></span></div>
     <div class="modal-actions">${modalAction('restart','Ride again',true)}${modalAction('home','Main menu')}</div>`);
 }
 function handleEvent(event) {
   scene?.event(event); audio?.play(event.type);
-  if(event.type==='ramp') toast('Big air',touchDevice()?'Tap Ollie again to flip':'Press Space again to flip');
+  if(event.type==='ramp') toast('Big air',app.dataset.input==='gamepad'?'Press A / ✕ again to flip':touchDevice()?'Tap Ollie again to flip':'Press Space again to flip');
   if(event.type==='trick') toast('Kickflip','Land it for style points');
   if(event.type==='near-miss'||event.type==='land') toast(event.label,event.points?`+${format(event.points)} points`:'');
   if(event.type==='hit' && event.lives) {updateHud();toast('Collision',`${event.lives} ${event.lives===1?'heart':'hearts'} remaining`,1400,'hit');}
   if(event.type==='gameover') {clearInputs();syncPhase();showEnd();}
+}
+// Menu focus stays in the visible, non-inert UI; the game view is never a menu target.
+function menuControls() {
+  const root=modalKind?$('modal'):app;
+  return [...root.querySelectorAll('button:not(:disabled),a[href],select:not(:disabled),input:not(:disabled)')]
+    .filter(el=>!el.closest('[hidden],[inert]') && el.getClientRects().length && getComputedStyle(el).visibility!=='hidden');
+}
+function focusMenuPrimary() {
+  const root=modalKind?$('modal'):app;
+  const preferred=modalKind==='settings'?root.querySelector('.setting-select'):
+    modalKind==='conditions'?root.querySelector('[aria-pressed="true"],.condition-preset'):
+    modalKind?root.querySelector('.primary-button'):$('play-button');
+  const controls=menuControls();
+  const target=controls.includes(preferred)?preferred:controls[0];
+  target?.focus();
+  return target;
+}
+function moveMenuFocus(direction) {
+  const controls=menuControls(), active=document.activeElement;
+  if(!controls.includes(active)) { focusMenuPrimary(); return; }
+  // Native select widgets retain their keyboard/mouse behavior; controller
+  // horizontal inputs step through their options without opening an OS popup.
+  if(active.tagName==='SELECT' && (direction==='left'||direction==='right')) {
+    const next=active.selectedIndex+(direction==='left'?-1:1);
+    if(next>=0 && next<active.options.length && !active.options[next].disabled) {
+      active.selectedIndex=next;
+      active.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    return;
+  }
+  const i=nextMenuIndex(controls.map(el=>el.getBoundingClientRect()),controls.indexOf(active),direction);
+  controls[i]?.focus();
+}
+function confirmMenu() {
+  const controls=menuControls();
+  const target=controls.includes(document.activeElement)?document.activeElement:focusMenuPrimary();
+  if(target?.tagName!=='SELECT') target?.click();
 }
 function inputState() {
   const input={
@@ -354,19 +401,32 @@ function inputState() {
   try {
     const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);
     if(pad) {
-      const jump=!!pad.buttons[0]?.pressed,menu=!!pad.buttons[9]?.pressed;
-      if(menu&&!gamepadMenu) {
-        if(game.state.phase==='ready'&&!modalKind){padStartLatch=jump;startRun();}
+      const jump=!!pad.buttons[0]?.pressed,menu=!!pad.buttons[9]?.pressed,back=!!pad.buttons[1]?.pressed;
+      const direction=menuDirection(pad);
+      if(direction||jump||menu||back||Math.abs(pad.axes[0]||0)>.2||pad.buttons[6]?.pressed||pad.buttons[7]?.pressed) setInputMode('gamepad');
+      const inMenu=!!modalKind||game.state.phase==='ready';
+      if(back&&!gamepadBack&&modalKind) {
+        padStartLatch=jump; closeModal();
+      } else if(menu&&!gamepadMenu) {
+        padStartLatch=jump;
+        if(game.state.phase==='ready'&&!modalKind)startRun();
         else if(game.state.phase==='playing'||modalKind==='pause')pauseRun();
+      } else if(inMenu) {
+        if(menuRepeat.poll(direction,performance.now())) moveMenuFocus(direction);
+        if(jump&&!gamepadJump){padStartLatch=true;confirmMenu();}
+      } else {
+        menuRepeat.reset();
       }
-      if(jump&&!gamepadJump && game.state.phase==='ready' && !modalKind){padStartLatch=true;startRun();}
       if(!jump)padStartLatch=false;
       if(game.state.phase==='playing'&&!modalKind) {
         if(Math.abs(pad.axes[0]||0)>.15)input.steer=pad.axes[0];
         input.jump ||= jump&&!padStartLatch;input.brake ||= !!pad.buttons[6]?.pressed;input.tuck ||= !!pad.buttons[7]?.pressed;
       }
-      gamepadJump=jump;gamepadMenu=menu;
-    } else {gamepadJump=false;gamepadMenu=false;padStartLatch=false;}
+      gamepadJump=jump;gamepadMenu=menu;gamepadBack=back;
+    } else {
+      gamepadJump=false;gamepadMenu=false;gamepadBack=false;padStartLatch=false;menuRepeat.reset();
+      if(app.dataset.input==='gamepad')setInputMode(touchDevice()?'touch':'keyboard');
+    }
   } catch {}
   return input;
 }
@@ -419,8 +479,10 @@ function bindTouch() {
 function bindKeyboard() {
   addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
+    setInputMode('keyboard');
     const interactive=e.target.closest?.('button,a,input,select,textarea,[contenteditable]');
     if(modalKind) {
+      if(modalKind==='end'&&e.code==='KeyR'&&!e.repeat&&!interactive?.matches('input,select,textarea,[contenteditable]')) {e.preventDefault();startRun();return;}
       if(e.code==='Escape'||(e.code==='KeyP'&&modalKind==='pause')) {e.preventDefault();if(!e.repeat)closeModal();return;}
       if(e.code==='Tab'){
         const focusables=[...$('modal').querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href]')].filter(el=>el.getClientRects().length);
@@ -481,6 +543,8 @@ async function init() {
   document.querySelectorAll('.color-dot').forEach(button=>button.onclick=()=>{
     if(settings.color!==button.dataset.color){scene.setColor(button.dataset.color);syncPreferences();persistSettings();}
   });
+  setInputMode(touchDevice()?'touch':'keyboard');
+  app.addEventListener('pointerdown',e=>setInputMode(e.pointerType==='touch'?'touch':'pointer'),{passive:true});
   bindTouch();bindKeyboard();
   addEventListener('resize',()=>{if(!fatalError){syncPhase();scene.resize();}});
   const resizeObserver=new ResizeObserver(()=>{if(!fatalError)scene.resize();});
