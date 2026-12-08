@@ -279,6 +279,42 @@ try {
   await checkModal(page,'How to play');
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#help-button').evaluate(el=>document.activeElement===el),'Focus must return to help');
+  // Drive the same standard-mapped gamepad input path used by real controllers.
+  // Sample each button for several actual render frames so edge detection is exercised.
+  await page.evaluate(()=>{
+    window.qaPad={axes:[0,0],buttons:Array.from({length:17},()=>({pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.qaPad]});
+  });
+  const padPress=async index=>{
+    await page.evaluate(async i=>{
+      window.qaPad.buttons[i].pressed=true;
+      for(let j=0;j<3;j++)await new Promise(requestAnimationFrame);
+      window.qaPad.buttons[i].pressed=false;
+      for(let j=0;j<3;j++)await new Promise(requestAnimationFrame);
+    },index);
+  };
+  await page.locator('#play-button').focus();
+  await padPress(13);
+  assert.equal(await page.locator('#app').getAttribute('data-input'),'gamepad');
+  assert.ok(await page.locator('#help-button').evaluate(el=>document.activeElement===el),'D-pad must move to the next menu action');
+  await padPress(0);
+  await checkModal(page,'How to play');
+  assert.ok(await page.locator('#modal .primary-button').evaluate(el=>document.activeElement===el),'Controller focus must enter the dialog');
+  await padPress(1);
+  assert.ok(await page.locator('#modal-backdrop').isHidden(),'Controller Back must close help');
+  assert.ok(await page.locator('#help-button').evaluate(el=>document.activeElement===el),'Controller Back must restore menu focus');
+  await page.locator('#settings-button').focus();
+  await padPress(0);
+  await checkModal(page,'Settings');
+  assert.ok(await page.locator('#quality-setting').evaluate(el=>document.activeElement===el),'Settings should focus its first option');
+  await page.locator('#zoom-setting').focus();
+  await padPress(15);
+  assert.equal(await page.locator('#zoom-setting').inputValue(),'wide','D-pad right must adjust select options');
+  await padPress(14);
+  assert.equal(await page.locator('#zoom-setting').inputValue(),'extra','D-pad left must adjust select options');
+  await padPress(1);
+  assert.ok(await page.locator('#modal-backdrop').isHidden());
+  await page.evaluate(()=>delete navigator.getGamepads);
   await page.locator('[aria-label="Mint rider"]').click();
   assert.equal(await page.locator('[aria-label="Mint rider"]').getAttribute('aria-pressed'),'true');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('endless-sk8-settings')).color),'#87c9ba');
@@ -288,6 +324,7 @@ try {
   await page.keyboard.press('KeyP');
   await checkModal(page,'Paused');
   const pausedDistance=await page.locator('#distance-value').textContent();
+  assert.equal(await page.locator('.pause-summary strong').last().textContent(),pausedDistance,'Pause telemetry must match the current run');
   await page.locator('[data-action="settings"]').click();
   await checkModal(page,'Settings');
   await page.locator('#zoom-setting').selectOption('wide');
