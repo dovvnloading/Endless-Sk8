@@ -362,7 +362,7 @@ function menuControls() {
 function focusMenuPrimary() {
   const root=modalKind?$('modal'):app;
   const preferred=modalKind==='settings'?root.querySelector('.setting-select'):
-    modalKind==='conditions'?root.querySelector('[aria-pressed="true"],.condition-preset'):
+    modalKind==='conditions'?(root.querySelector('[data-preset][aria-pressed="true"]')||root.querySelector('.condition-preset')):
     modalKind?root.querySelector('.primary-button'):$('play-button');
   const controls=menuControls();
   const target=controls.includes(preferred)?preferred:controls[0];
