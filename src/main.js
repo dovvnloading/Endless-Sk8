@@ -2,6 +2,7 @@ import './style.css';
 import './session-ui.css';
 import { menuDirection, nextMenuIndex, MenuRepeat } from './menu-input.js';
 import { SkateGame, GAME_CONFIG } from './game.js';
+import { lineProgress } from './line-challenges.js';
 import { SkateScene } from './scene.js';
 import { GameAudio } from './audio.js';
 import { FrameMeter } from './frame-meter.js';
@@ -30,7 +31,8 @@ const settings = {
 };
 const storedBest = read('endless-sk8-best', {});
 const validRecord = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
-let best = {distance: validRecord(storedBest.distance), score: validRecord(storedBest.score)};
+let best = {distance: validRecord(storedBest.distance), score: validRecord(storedBest.score),
+  lines: validRecord(storedBest.lines), lineStreak: validRecord(storedBest.lineStreak)};
 let scene, game, audio, environment;
 const keys = new Set();
 const pointers = new Map(['left','right','jump','brake','tuck'].map(key => [key,new Set()]));
@@ -176,6 +178,34 @@ function syncPhase() {
     scene?.resize();
   }
 }
+// Only announce a changed objective or outcome, not the per-frame countdown.
+function setLineText(id, value) {
+  const element = $(id);
+  if (element.textContent !== value) element.textContent = value;
+}
+function updateLineHud(s) {
+  const line = s.line, active = line.active;
+  const { fraction, remaining } = lineProgress(line, s.distance);
+  const result = line.lastResult;
+  const card = $('line-card');
+  card.dataset.status = active ? 'active' : result.success ? 'complete' : 'missed';
+  setLineText('line-number', 'LINE ' + String(active?.number ?? result.number).padStart(2, '0') +
+    (active ? ' / TIER ' + active.tier : ''));
+  setLineText('line-title', active ? active.title : result.success ? 'Line complete' : 'Line missed');
+  setLineText('line-reward', active ? '+' + format(active.reward) + ' pts' :
+    result.success ? '+' + format(result.points) + ' pts' : 'Keep rolling');
+  setLineText('line-goals', active ? active.goals.map(g =>
+    g.label + ' ' + format(g.value) + '/' + format(g.target)).join(' · ') :
+    result.title + (result.success ? ' cleared' : ' · ' + result.reason));
+  $('line-meter').value = active ? fraction : result.success ? 1 : 0;
+  setLineText('line-distance', active ? remaining + ' m left' : 'Next line in ' + remaining + ' m');
+  setLineText('line-streak', line.completed + ' cleared' + (line.streak > 1 ? ' · ' + line.streak + ' streak' : ''));
+  const message = active ? 'Line ' + active.number + ': ' + active.title + '. ' +
+    active.goals.map(g => g.label + ' ' + g.target).join(', ') + '. ' + active.reward + ' bonus points.' :
+    result.success ? result.title + ' complete. ' + result.points + ' bonus points.' :
+    result.title + ' missed. A new line is coming.';
+  setLineText('line-announcement', s.phase === 'playing' ? message : '');
+}
 function updateHud() {
   const s = game.state;
   $('score-value').textContent = format(s.score);
@@ -187,6 +217,7 @@ function updateHud() {
   Array.from($('lives').children).forEach((heart,i)=>heart.classList.toggle('lost',i>=s.lives));
   $('combo').hidden = s.combo < 2 || s.phase !== 'playing';
   $('combo-value').textContent = `×${s.combo}`;
+  updateLineHud(s);
   if(s.distance >= 10) $('player-tag').hidden = true;
 }
 function recordRun() {
@@ -194,7 +225,8 @@ function recordRun() {
   runRecorded = true;
   const s=game.state;
   const records={distance:s.distance>best.distance,score:s.score>best.score};
-  best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,s.score)};
+  best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,s.score),
+    lines:Math.max(best.lines,s.line.completed),lineStreak:Math.max(best.lineStreak,s.line.bestStreak)};
   save('endless-sk8-best',best);
   syncPreferences();
   return records;
@@ -287,9 +319,9 @@ function showHelp(fromPause=false) {
     ['<kbd>Shift</kbd>','Tuck','Hold for extra speed.'],
     ['<kbd>P</kbd><kbd>Esc</kbd>','Pause','Press R to restart.'],
   ];
-  openModal('help',`<h2>How to play</h2><p>Roll downhill automatically. Avoid traffic, collect coins and ride ramps to build your combo.</p>
+  openModal('help',`<h2>How to play</h2><p>Roll downhill automatically. Avoid traffic, collect coins and ride ramps to build your combo. Complete the line shown under your score before its distance runs out to earn bonus points.</p>
     <div class="help-list">${items.map(([keys,title,detail])=>`<div class="help-item"><span>${keys}</span><div><strong>${title}</strong><small>${detail}</small></div></div>`).join('')}</div>
-    <p class="help-footnote">Three impacts end a run. Standard gamepads: left stick to steer, bottom face button to jump, triggers for speed, Start to pause. In menus, use the D-pad or left stick to navigate, bottom face button to select and right face button to go back.</p>
+    <p class="help-footnote">Missing a line only resets its streak; the next line arrives after 15 m. Successive lines give bigger rewards. Three impacts end a run. Standard gamepads: left stick to steer, bottom face button to jump, triggers for speed, Start to pause. In menus, use the D-pad or left stick to navigate, bottom face button to select and right face button to go back.</p>
     <div class="modal-actions">${modalAction(game.state.phase==='ready'?'start':'close',game.state.phase==='ready'?'Start ride':fromPause?'Back to pause':'Resume ride',true)}</div>`,fromPause);
 }
 function showSettings(fromPause=false) {
@@ -341,11 +373,18 @@ function showEnd() {
   const badge=records.score&&records.distance?'New score and distance records':records.score?'New best score':records.distance?'New best distance':'';
   openModal('end',`<h2>Run complete</h2>
     <div class="end-score"><span>Final score</span><strong>${format(s.score)}</strong>${badge?`<div class="best-badge">${badge}</div>`:''}</div>
-    <div class="end-stats"><div><strong>${format(s.distance)} m</strong><span>Distance</span></div><div><strong>${format(s.coins)}</strong><span>Coins</span></div><div><strong>${format(s.flips)}</strong><span>Kickflips</span></div></div>
+    <div class="end-stats"><div><strong>${format(s.distance)} m</strong><span>Distance</span></div><div><strong>${format(s.coins)}</strong><span>Coins</span></div><div><strong>${format(s.flips)}</strong><span>Kickflips</span></div><div><strong>${format(s.line.completed)}</strong><span>Lines cleared</span></div></div>
+    <div class="end-record"><span>Line bonuses <strong>+${format(s.line.bonus)}</strong></span><span>Best line streak this ride <strong>${format(s.line.bestStreak)}</strong></span></div>
+    <div class="end-record"><span>Record lines <strong>${format(best.lines)}</strong></span><span>Record streak <strong>${format(best.lineStreak)}</strong></span></div>
     <div class="end-record"><span>Personal best <strong>${format(best.score)}</strong></span><span>Best distance <strong>${format(best.distance)} m</strong></span></div>
     <div class="modal-actions">${modalAction('restart','Ride again',true)}${modalAction('home','Main menu')}</div>`);
 }
 function handleEvent(event) {
+  if (event.type.startsWith('line-')) {
+    // The card is its own result display; never override a trick or hit toast.
+    updateLineHud(game.state);
+    return;
+  }
   scene?.event(event); audio?.play(event.type);
   if(event.type==='ramp') toast('Big air',app.dataset.input==='gamepad'?'Press A / ✕ again to flip':touchDevice()?'Tap Ollie again to flip':'Press Space again to flip');
   if(event.type==='trick') toast('Kickflip','Land it for style points');

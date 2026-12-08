@@ -5,6 +5,7 @@
 import { ROAD_ANGLE, RAMP, RAMP_SURFACE_ANGLE, rampDeckHeight, CAR_STYLE_COUNT } from './geometry.js';
 import { COLLISION, footprint, obstacleHeight, sweepBox } from './collision.js';
 import { canPlaceSolid, stepTraffic } from './traffic.js';
+import { createLineState, advanceLine } from './line-challenges.js';
 
 export const GAME_CONFIG = Object.freeze({
   roadHalfWidth: 6.5,
@@ -107,6 +108,8 @@ export class SkateGame {
     this.hasFlipped = false;
     this.airOrigin = '';
     this.impactSlowdown = 0;
+    this.airDamaged = false;
+    this.lineEvents = [];
     this._state = {
       phase: 'ready',
       x: 0,
@@ -131,6 +134,7 @@ export class SkateGame {
       ramps: 0,
       flips: 0,
       elapsed: 0,
+      line: createLineState(),
       objects: [],
     };
     this._openingRun();
@@ -178,7 +182,9 @@ export class SkateGame {
 
   _emit(type, details = {}) {
     const s = this._state;
-    this.onEvent({ type, x: s.x, z: s.z, y: s.y, ...details });
+    const event = { type, x: s.x, z: s.z, y: s.y, ...details };
+    if (type === 'coin' || type === 'land' || type === 'near-miss' || type === 'hit') this.lineEvents.push(event);
+    this.onEvent(event);
   }
 
   _add(type, x, z, details = {}) {
@@ -259,6 +265,7 @@ export class SkateGame {
       s.trick = 'OLLIE';
       this.hasFlipped = false;
       this.airOrigin = 'ollie';
+      this.airDamaged = false;
       this._emit('jump', { label: 'OLLIE' });
     } else if (!this.hasFlipped && s.y > 0.3 && s.vy > -5.5) {
       this.hasFlipped = true;
@@ -280,6 +287,7 @@ export class SkateGame {
     s.trick = 'BIG AIR';
     this.hasFlipped = false;
     this.airOrigin = 'ramp';
+    this.airDamaged = false;
     this._emit('ramp', { label: 'BIG AIR', objectId: ramp.id });
   }
 
@@ -293,7 +301,8 @@ export class SkateGame {
     // Rolling off the side of a ramp is a physical fall, not a scored ollie.
     if (base) {
       const points = this._reward(base, this.hasFlipped ? 4 : 2);
-      this._emit('land', { label, points, airTime: s.airTime, kickflip: this.hasFlipped });
+      this._emit('land', { label, points, airTime: s.airTime, kickflip: this.hasFlipped,
+        origin: this.airOrigin, clean: !this.airDamaged });
     }
     s.airTime = 0;
     s.trick = '';
@@ -316,6 +325,7 @@ export class SkateGame {
   _hit(object) {
     const s = this._state;
     object.hit = true;
+    if (!s.grounded) this.airDamaged = true;
     s.lives--;
     s.invincible = GAME_CONFIG.invincibility;
     s.speed = Math.max(3.5, s.speed * 0.4);
@@ -421,6 +431,7 @@ export class SkateGame {
 
   _step(dt, input) {
     const s = this._state;
+    this.lineEvents.length = 0;
     const previous = { x: s.x, z: s.z, y: s.y };
     s.elapsed += dt;
     s.invincible = Math.max(0, s.invincible - dt);
@@ -497,6 +508,7 @@ export class SkateGame {
           s.airTime = 0;
           this.hasFlipped = false;
           this.airOrigin = 'drop';
+          this.airDamaged = false;
         } else {
           s.y = 0;
         }
@@ -547,6 +559,16 @@ export class SkateGame {
         }
       }
       if (s.phase === 'crashed') break;
+    }
+
+    const lineEvent = advanceLine(s.line, s.distance, this.lineEvents);
+    if (lineEvent) {
+      if (lineEvent.type === 'line-complete') {
+        this.bonusScore += lineEvent.points;
+        s.score = Math.floor(s.distance * 2 + this.bonusScore);
+      }
+      const { type, ...details } = lineEvent;
+      this._emit(type, details);
     }
   }
 }

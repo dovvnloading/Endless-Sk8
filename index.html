@@ -40,7 +40,7 @@
 
         <h1 id="welcome-title">Skate<br> <em>downhill.</em></h1>
       </div>
-      <p class="welcome-intro">Own the descent. Thread traffic, land tricks and chase your personal best.</p>
+      <p class="welcome-intro">Own the descent. Thread traffic, land tricks, complete lines and chase your personal best.</p>
       <div class="welcome-actions">
         <button class="primary-button" id="play-button">Start ride <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
         <button class="secondary-button help-button" id="help-button">How to play</button>
@@ -70,7 +70,14 @@
     <div class="hud-stat hud-coins"><span class="stat-label">Coins</span><strong id="coins-value">0</strong></div>
     <div class="hud-stat hud-speed"><span class="stat-label">Speed</span><div class="speed-number"><strong id="speed-value">0</strong><span>km/h</span></div><div class="speed-track" aria-hidden="true"><i id="speed-meter"></i></div></div>
     <div class="hud-stat hud-health"><span class="stat-label">Hearts</span><div class="lives" id="lives" role="img" aria-label="3 hearts remaining"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div></div>
-    <div id="combo" class="combo" hidden><span>Combo</span><strong id="combo-value">×1</strong></div>
+    <section id="line-card" class="line-card" aria-label="Line challenge">
+      <div class="line-heading"><span id="line-number">LINE 01</span><div id="combo" class="combo" hidden><span>Combo</span><strong id="combo-value">×1</strong></div></div>
+      <div class="line-title-row"><strong id="line-title">Sun trail</strong><span id="line-reward">+350 pts</span></div>
+      <div id="line-goals" class="line-goals"></div>
+      <progress id="line-meter" max="1" value="0" aria-label="Challenge progress"></progress>
+      <div class="line-footer"><span id="line-distance">135 m left</span><span id="line-streak">0 cleared</span></div>
+      <span id="line-announcement" class="line-sr" role="status" aria-live="polite" aria-atomic="true"></span>
+    </section>
   </section>
   <button class="conditions-button" id="conditions-button" aria-label="Open ride conditions" title="Ride conditions">
     <svg id="conditions-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
