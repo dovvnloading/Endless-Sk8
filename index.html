@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#203c37">
+  <meta name="theme-color" content="#101514">
   <meta name="description" content="Endless Sk8 — carve through changing seasons, glowing nights and rainy streets. Dodge traffic, catch air, and beat your best run.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>Endless Sk8 — Downhill free ride</title>
@@ -13,7 +13,7 @@
   <div id="game-view" tabindex="-1" aria-label="Downhill skating course"></div>
   <header class="topbar" id="topbar">
     <a class="brand" href="#" id="home-button" aria-label="Endless Sk8 home">
-      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="12" y="2" width="16" height="36" rx="8" transform="rotate(35 20 20)" fill="currentColor"/><path d="M13 29 27 11" stroke="#f4f0e4" stroke-width="2.4" stroke-linecap="round"/><circle cx="13" cy="28" r="2" fill="#f4f0e4"/><circle cx="27" cy="12" r="2" fill="#f4f0e4"/></svg>
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="12" y="2" width="16" height="36" rx="8" transform="rotate(35 20 20)" fill="currentColor"/><path d="M13 29 27 11" stroke="#101514" stroke-width="2.4" stroke-linecap="round"/><circle cx="13" cy="28" r="2" fill="#101514"/><circle cx="27" cy="12" r="2" fill="#101514"/></svg>
       <span>endless<span class="brand-accent">sk8</span><span class="brand-dot">.</span></span>
     </a>
     <div class="topbar-actions">
@@ -37,17 +37,18 @@
     <div class="welcome-content">
       <div class="eyebrow"><span class="status-dot"></span> SUNSHINE HILLS <span class="eyebrow-sep">/</span> FREE RIDE</div>
       <div class="welcome-heading">
-        <svg class="sun-sketch" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="19"/><circle cx="52" cy="52" r="28" stroke-dasharray="1 7"/><path d="M52 7v12m0 66v12M7 52h12m66 0h12M20 20l9 9m46 46 9 9M20 84l9-9m46-46 9-9"/><path d="M10 66c23-5 31 7 51 3s25-2 36-5"/></svg>
+
         <h1 id="welcome-title">Skate<br> <em>downhill.</em></h1>
       </div>
-      <p class="welcome-intro">A little board. A beautiful world.<br>Chase the light, catch some air, and find your line.</p>
+      <p class="welcome-intro">Own the descent. Thread traffic, land tricks and chase your personal best.</p>
       <div class="welcome-actions">
-        <button class="primary-button" id="play-button">Let's roll <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7Z"/></svg></button>
+        <button class="primary-button" id="play-button">Start ride <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
         <button class="secondary-button help-button" id="help-button">How to play</button>
       </div>
-      <p class="keyboard-hint">Press <kbd>Space</kbd> to start</p>
+      <p class="keyboard-hint"><kbd>Space</kbd> Start ride</p>
+      <p class="pad-hint"><kbd>A / ✕</kbd> Select &nbsp; <kbd>Start</kbd> Ride &nbsp; <kbd>↑ ↓</kbd> Navigate</p>
       <div class="rider-picker">
-        <span id="rider-color-label">Rider color</span>
+        <span id="rider-color-label">Rider style</span>
         <div class="swatches" role="group" aria-labelledby="rider-color-label">
           <button class="color-dot" data-color="#ec846b" style="--swatch:#ec846b" aria-label="Coral rider" aria-pressed="true" title="Coral"></button>
           <button class="color-dot" data-color="#87c9ba" style="--swatch:#87c9ba" aria-label="Mint rider" aria-pressed="false" title="Mint"></button>
@@ -59,10 +60,10 @@
         <div><span>Best distance</span><strong id="best-distance">—</strong></div>
         <div><span>Best score</span><strong id="best-score">—</strong></div>
       </div>
-      <div class="welcome-signoff" aria-hidden="true"><span class="signoff-line"></span><span>GOOD DAYS ROLL DOWNHILL</span><svg viewBox="0 0 24 24"><path d="M4 13c3-5 5-5 8 0s5 5 8 0M4 13c3 5 5 5 8 0s5-5 8 0"/></svg></div>
+      <div class="welcome-signoff" aria-hidden="true"><span class="signoff-line"></span><span>FIND YOUR LINE // FREE RIDE</span><svg viewBox="0 0 24 24"><path d="M4 13c3-5 5-5 8 0s5 5 8 0M4 13c3 5 5 5 8 0s5-5 8 0"/></svg></div>
     </div>
   </section>
-  <div class="scene-caption" aria-hidden="true"><span class="caption-rule"></span><div><span>THE SCENIC ROUTE</span><strong>Sunshine Hills</strong></div></div>
+  <div class="scene-caption" aria-hidden="true"><span class="caption-rule"></span><div><span>01 / LIVE COURSE</span><strong>Sunshine Hills</strong></div></div>
   <section class="hud" id="hud" aria-label="Run statistics" hidden>
     <div class="hud-stat hud-score"><span class="stat-label">Score</span><strong id="score-value">0</strong></div>
     <div class="hud-stat hud-distance"><span class="stat-label">Distance</span><strong id="distance-value">0 m</strong></div>
@@ -73,13 +74,14 @@
   </section>
   <button class="conditions-button" id="conditions-button" aria-label="Open ride conditions" title="Ride conditions">
     <svg id="conditions-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-    <span><strong id="conditions-title">Summer · 15:30</strong><small id="conditions-detail">Clear · Dry road</small></span>
+    <span><small class="conditions-kicker">Ride conditions</small><strong id="conditions-title">Summer · 15:30</strong><small id="conditions-detail">Clear · Dry road</small></span>
     <svg class="conditions-adjust" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 17h14M9 4v6m6 4v6"/></svg>
   </button>
   <div id="trick-toast" class="trick-toast" role="status" aria-live="polite" aria-atomic="true" hidden><span id="trick-label"></span><strong id="trick-points" hidden></strong></div>
   <div class="player-tag" id="player-tag" aria-hidden="true" hidden><span>YOU</span><i></i></div>
-  <footer class="controls-hint" id="controls-hint" hidden aria-label="Keyboard controls">
-    <span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Ollie / flip</span><span><kbd>S</kbd> Brake</span><span><kbd>Shift</kbd> Tuck</span><span><kbd>P</kbd> Pause</span>
+  <footer class="controls-hint" id="controls-hint" hidden aria-label="Ride controls">
+    <span class="keyboard-controls"><kbd>A</kbd><kbd>D</kbd> Steer</span><span class="keyboard-controls"><kbd>Space</kbd> Ollie / flip</span><span class="keyboard-controls"><kbd>S</kbd> Brake</span><span class="keyboard-controls"><kbd>Shift</kbd> Tuck</span><span class="keyboard-controls"><kbd>P</kbd> Pause</span>
+    <span class="pad-controls"><kbd>LS</kbd> Steer</span><span class="pad-controls"><kbd>A / ✕</kbd> Ollie / flip</span><span class="pad-controls"><kbd>LT</kbd> Brake</span><span class="pad-controls"><kbd>RT</kbd> Tuck</span><span class="pad-controls"><kbd>Start</kbd> Pause</span>
   </footer>
   <div class="mobile-controls" id="mobile-controls" hidden aria-label="Touch controls">
     <div class="steering-controls">
