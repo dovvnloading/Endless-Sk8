@@ -95,6 +95,10 @@ async function assertLayout(page,phase) {
       if(intersects(lineCard,conditionsBox))issues.push('Line card overlaps ride conditions');
       for(const action of actions)if(intersects(lineCard,rect(action)))issues.push('Line card overlaps '+action.id);
       for(const goal of document.querySelectorAll('.line-goal'))if(!inside(rect(goal),lineCard)||goal.scrollWidth>goal.clientWidth+2)issues.push('Clipped line goal');
+      for(const selector of ['.line-meta','.line-title-row','.line-guide','.line-footer']){
+        const element=document.querySelector(selector);
+        if(!inside(rect(element),lineCard)||element.scrollWidth>element.clientWidth+2)issues.push('Clipped line detail: '+selector);
+      }
       for(const action of actions)if(intersects(hud,rect(action)))issues.push('HUD overlaps '+action.id);
       if(intersects(hud,conditionsBox))issues.push('Ride conditions overlaps HUD');
       if(innerWidth<=570&&innerHeight<=650&&innerHeight>innerWidth){
@@ -108,7 +112,7 @@ async function assertLayout(page,phase) {
         const element=document.querySelector(selector);
         if(visible(element)&&intersects(conditionsBox,rect(element)))issues.push('Ride conditions overlaps '+selector);
       }
-      for(const stat of document.querySelectorAll('.hud-stat')){
+      for(const stat of [...document.querySelectorAll('.hud-stat')].filter(visible)){
         if(!inside(rect(stat),hud)||stat.scrollWidth>stat.clientWidth+2)issues.push('Clipped HUD stat: '+stat.className);
       }
       const touch=document.querySelector('#mobile-controls');
@@ -274,6 +278,34 @@ try {
   }
 
   if(suite!=='fixtures') {
+  // Exercise the worst-case three-goal/large-score HUD using the actual
+  // app markup, stylesheet and HUD renderer, without a WebGL timing race.
+  const uiFixture=await browser.newPage({viewport:{width:1000,height:700}});
+  activePage=uiFixture;
+  await prepare(uiFixture);
+  await uiFixture.goto(origin+'/tests/ride-ui-preview.html');
+  await uiFixture.waitForFunction(()=>typeof window.renderRideUi==='function');
+  for(const [width,height,touch] of [[1000,700,false],[390,844,true],[320,568,true],[844,390,true]]){
+    await uiFixture.setViewportSize({width,height});
+    await uiFixture.evaluate(touch=>window.renderRideUi({touch,feedback:true}),touch);
+    await assertLayout(uiFixture,'playing');
+    const before=await uiFixture.locator('#line-card').boundingBox();
+    assert.ok(await uiFixture.locator('#line-result').isVisible());
+    assert.equal(await uiFixture.locator('.line-goal').count(),3);
+    assert.ok((await uiFixture.locator('#score-value').getAttribute('aria-label')).includes('points'));
+    if(width<=570&&height>width){
+      assert.ok(await uiFixture.locator('.hud-coins').isHidden());
+      assert.ok(await uiFixture.locator('.hud-speed').isHidden());
+      assert.ok(before.y+before.height<height*.40,'compact telemetry must leave the road clear');
+    }
+    await capture(uiFixture,'line-ui-stress-'+width+'x'+height);
+    await uiFixture.evaluate(touch=>window.renderRideUi({touch,feedback:false}),touch);
+    assert.ok(await uiFixture.locator('#line-result').isHidden());
+    const after=await uiFixture.locator('#line-card').boundingBox();
+    assert.ok(Math.abs(before.height-after.height)<=1,'result ribbon must not resize the HUD');
+    await assertLayout(uiFixture,'playing');
+  }
+  await uiFixture.close();
   const page=await browser.newPage({viewport:{width:1000,height:700},deviceScaleFactor:1});
   activePage=page;
   await prepareGame(page);
@@ -429,6 +461,18 @@ try {
   assert.equal(await mobile.locator('[data-control]').count(),5);
   assert.ok(await mobile.locator('#controls-hint').isHidden(),'Touch must not display keyboard hints');
   await capture(mobile,'mobile-playing');
+  // A connected controller must not leave touch buttons covering the road.
+  await mobile.evaluate(()=>{
+    window.qaTouchPad={axes:[0,0],buttons:Array.from({length:17},()=>({pressed:false}))};
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[window.qaTouchPad]});
+    window.qaTouchPad.buttons[6].pressed=true;
+  });
+  await mobile.waitForFunction(()=>document.querySelector('#app').dataset.input==='gamepad');
+  assert.ok(await mobile.locator('#mobile-controls').isHidden());
+  assert.ok(await mobile.locator('#controls-hint').isVisible());
+  await mobile.evaluate(()=>delete navigator.getGamepads);
+  await mobile.waitForFunction(()=>document.querySelector('#app').dataset.input==='touch');
+  assert.ok(await mobile.locator('#mobile-controls').isVisible());
   await mobile.locator('#conditions-button').tap();
   await checkModal(mobile,'Ride conditions');
   assert.ok(await mobile.locator('#app').evaluate(el=>el.classList.contains('is-paused')),'mobile conditions must pause an active ride');
@@ -448,8 +492,13 @@ try {
   await mobile.locator('[data-action="help"]').tap();
   await checkModal(mobile,'How to play');
   assert.ok((await mobile.locator('#modal-content').textContent()).includes('Tap again while airborne'));
+  await mobile.locator('#modal-content').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  assert.ok(await mobile.locator('#modal-close').isVisible(),'close must remain visible after help scroll');
+  const closeBox=await mobile.locator('#modal-close').boundingBox();
+  assert.ok(closeBox.y>=0&&closeBox.y+closeBox.height<=390,'close must stay inside the viewport');
   await mobile.locator('#modal-close').tap();
   await checkModal(mobile,'Paused');
+  assert.ok(await mobile.locator('[data-action="help"]').evaluate(el=>document.activeElement===el),'Back must restore the originating pause action');
   await mobile.locator('[data-action="home"]').tap();
   await mobile.locator('#welcome').waitFor({state:'visible'});
   await assertLayout(mobile,'ready');

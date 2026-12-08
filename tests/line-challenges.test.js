@@ -216,3 +216,16 @@ test('opening flow works across seeded routes and both slow and tucked riding', 
     }
   }
 });
+
+
+test('route guidance rejects unreachable lateral cuts and does not distract during ramp airtime',()=>{
+  const line=createLineState();
+  const course={z:5,distance:5,x:-3,speed:24,grounded:true,objects:[
+    {id:1,type:'coin',x:3,z:7,y:.85},{id:2,type:'coin',x:-3,z:17,y:.85},
+    {id:3,type:'ramp',x:0,z:35}]};
+  assert.equal(lineCue(line,course).objectId,2);
+  advanceLine(line,5,coins(4));
+  assert.equal(lineCue(line,course).objectId,3);
+  course.grounded=false;
+  assert.equal(lineCue(line,course),null);
+});

@@ -178,6 +178,7 @@ export function lineProgress(line, distance) {
 export function lineCue(line, course) {
   if (!line?.active) return null;
   const needed = kind => line.active.goals.some(g => g.kind === kind && g.value < g.target);
+  if (course.grounded === false && needed('ramp-land')) return null;
   const types = needed('ramp-land') ? ['ramp', ...(needed('coin') ? ['coin'] : [])] :
     needed('coin') ? ['coin'] : [];
   for (const type of types) {
@@ -192,6 +193,14 @@ export function lineCue(line, course) {
       const landing = type === 'ramp' ? 4 + Math.max(6, course.speed || 10) * 1.45 : 0;
       const budget = line.active.deadline - (course.distance ?? course.z);
       if (ahead < -1 || ahead > 68 || ahead + landing > budget) continue;
+      // Don't advertise a last-second lateral cut that the rider cannot make.
+      // Align with the static pickup tolerance and reserve reaction distance.
+      if (Number.isFinite(course.x)) {
+        const speed = Math.max(6, course.speed || 10);
+        const steerTime = Math.max(0, ahead / speed - .15);
+        const tolerance = type === 'ramp' ? 1.4 : .88;
+        if (Math.abs(o.x - course.x) > tolerance + steerTime * 7) continue;
+      }
       if (!nearest || z < nearest.z) nearest = { kind: type, x: o.x, z, objectId: o.id };
     }
     if (nearest) return nearest;
