@@ -186,19 +186,24 @@ try {
   await fixture.waitForFunction(()=>typeof window.renderGeometryCase==='function');
   let daylightOverview;
   const renderBudgets=[];
-  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','fleet','ai-traffic','recycled','harbor-landmark','ridge-landmark','district-mosaic']){
+  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','street-macro','street-macro-rain','street-macro-recycled','sidewalk-frontage','yard-gardens','materials','fleet','ai-traffic','recycled','harbor-landmark','ridge-landmark','district-mosaic']){
     const info=await fixture.evaluate(name=>window.renderGeometryCase(name,'performance'),name);
     assert.equal(info.blocks,6);
     assert.equal(info.shaderErrors,0);
     assert.equal(info.aoEnabled,false);
     const image=await capture(fixture,'mesh-'+name);
+    if(name.startsWith('street-macro')){
+      assert.ok(info.renderBudget.calls<450,name+': render call budget');
+      assert.ok(info.renderBudget.triangles>0,name+': missing geometry');
+      if(name==='street-macro-rain')assert.ok(info.environment.wetness>.95,'rain fixture not wet');
+    }
     if(name==='overview')daylightOverview=image;
     renderBudgets.push(info);
   }
   // Software WebGL is intentionally bounded: only two views per enhanced
   // tier, with no animation loop. These exercise environment reflections,
   // postprocessing and orthographic AO that Performance cannot verify.
-  for(const quality of ['balanced','high']) for(const name of ['overview','materials','fleet']){
+  for(const quality of ['balanced','high']) for(const name of ['overview','materials','fleet','street-macro']){
     const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
     assert.equal(info.quality,quality);
     assert.equal(info.shaderErrors,0);

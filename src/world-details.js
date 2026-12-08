@@ -1,6 +1,7 @@
 import {
   CITY_BLOCK_LENGTH, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT,
 } from './geometry.js';
+import { addSidewalkEdge } from './frontage.js';
 
 // A second, independent scenery layer. It never consumes the architecture,
 // traffic or landscape RNG and uses the existing two Batch meshes.
@@ -62,30 +63,22 @@ export function addWorldDetails(b, index, bank=0) {
     for(let i=0;i<4;i++){
       const z=5.6+i*8.0+between(-.5,.5), x=side*between(4.0,4.6);
       const w=between(.65,1.05), d=between(1.1,2.2);
-      decal(x,ROAD_SURFACE_HEIGHT+.002,z,w,d,pick(['#596163','#62696a','#687171']),'asphalt');
-      decal(x-side*w*.48,ROAD_SURFACE_HEIGHT+.007,z,.045,d*.92,'#4d5658','asphalt');
-      decal(x,ROAD_SURFACE_HEIGHT+.007,z+d*.46,w,.045,'#52595b','asphalt');
+      // The macro street pass supplies the larger repairs now. Keep two
+      // small shoulder cuts per side and consume the old random choices so
+      // the rest of this district's garden/coast/park recipes stay identical.
+      const tone=pick(['#596163','#62696a','#687171']);
+      if(i%2===0){
+        decal(x,ROAD_SURFACE_HEIGHT+.002,z,w,d,tone,'asphalt');
+        decal(x-side*w*.48,ROAD_SURFACE_HEIGHT+.007,z,.045,d*.92,'#4d5658','asphalt');
+        decal(x,ROAD_SURFACE_HEIGHT+.007,z+d*.46,w,.045,'#52595b','asphalt');
+      }
     }
     for(let z=5;z<L-1;z+=6){
       decal(side*5.97,ROAD_SURFACE_HEIGHT+.016,z,.15,.38,'#e3d8b7','paint');
       decal(side*6.58,.409,z,.16,.92,accent,'paint');
       decal(side*6.58,.409,z+1.02,.16,.92,cream,'paint');
     }
-    // Outer sidewalk mosaic bands stay flat and leave the entire dog and
-    // pedestrian envelope unchanged. Broad enough to read overhead.
-    const y=SIDEWALK_SURFACE_HEIGHT+.015;
-    decal(side*8.19,y,18,.11,L,pale);
-    for(let z=1.0;z<L-.7;z+=2.0){
-      decal(side*8.19,y+.002,z,.34,.34,accent);
-      decal(side*8.19,y+.004,z,.16,.16,cream);
-    }
-    for(let z=6;z<L;z+=12){
-      // Utility access covers use an inset-looking frame and slots.
-      decal(side*8.05,y+.006,z,.52,.76,dark,'metal');
-      decal(side*8.05,y+.008,z,.40,.60,'#a0aaa0','metal');
-      for(let k=0;k<3;k++)
-        decal(side*8.05,y+.010,z+(k-1)*.16,.32,.045,dark,'metal');
-    }
+    addSidewalkEdge(b,index,bank,side);
 
     // RESIDENTIAL ALLEYS: narrow paved passages through the actual spaces
     // between 11.7 m lots, connecting the gardens to the service lane.

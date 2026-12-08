@@ -73,22 +73,43 @@ export function createColumnCanopyGeometry(columns, cellSize, originX = 0, origi
 // Paint, paving joints and water highlights are decals, not cuboids. Build
 // just the road-facing surface: no hidden bottom or four useless side faces.
 // Elevation is measured vertically above the same grade used by the terrain.
-export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone) {
-  if (!(width > 0 && depth > 0)) throw new RangeError('Decal dimensions must be positive');
-  const x0 = x - width / 2, x1 = x + width / 2;
-  const z0 = z - depth / 2, z1 = z + depth / 2;
-  const y0 = y - z0 * grade, y1 = y - z1 * grade;
-  const normal = new THREE.Vector3(0, 1, grade).normalize();
+export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone, {rotation = 0, segments, chamfer = 0, crossfall = 0} = {}) {
+  if (![x,y,z,width,depth,grade,rotation,crossfall].every(Number.isFinite) || !(width > 0 && depth > 0))
+    throw new RangeError('Decal coordinates, dimensions, grade and rotation must be finite and valid');
+  if (!Number.isFinite(chamfer) || chamfer < 0 || chamfer > .4 || (chamfer && segments !== undefined))
+    throw new RangeError('Chamfer must be 0 to .4 and is only valid for rectangular decals');
+  if (segments !== undefined && (!Number.isInteger(segments) || segments < 6 || segments > 32))
+    throw new RangeError('Round decals require 6 to 32 segments');
+  const cs = Math.cos(rotation), sn = Math.sin(rotation);
+  // Asymmetric clipped corners give old saw-cut asphalt repairs a less
+  // uniform silhouette. Like rectangles and discs, the outline is convex.
+  const c=chamfer;
+  const clipped=[[-.5,-.5+c],[-.5,.5-c*.65],[-.5+c*.65,.5],
+    [.5-c*1.2,.5],[.5,.5-c*1.2],[.5,-.5+c*.8],[.5-c*.8,-.5],[-.5+c,-.5]];
+  const corners = segments === undefined
+    ? (c ? clipped : [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]])
+    : Array.from({length:segments}, (_,i)=>{
+      const angle = i * Math.PI * 2 / segments;
+      return [Math.sin(angle)*.5, Math.cos(angle)*.5];
+    });
+  const positions=[], uvs=[], indices=[];
+  for (const [u,v] of corners) {
+    const px = x + u*width*cs + v*depth*sn;
+    const pz = z - u*width*sn + v*depth*cs;
+    positions.push(px,y-pz*grade+crossfall*(px-x),pz);
+    uvs.push(u+.5,v+.5);
+  }
+  // Convex, clockwise-in-XZ rim: upward-facing triangles, no hidden faces.
+  for(let i=1;i<corners.length-1;i++) indices.push(0,i,i+1);
+  const normal = new THREE.Vector3(-crossfall, 1, grade).normalize();
   const color = new THREE.Color(tone);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-    x0,y0,z0, x0,y1,z1, x1,y1,z1, x1,y0,z0
-  ], 3));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(
-    Array.from({length:4}, () => normal.toArray()).flat(), 3));
+    Array.from({length:corners.length}, () => normal.toArray()).flat(),3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(
-    Array.from({length:4}, () => color.toArray()).flat(), 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0,0,0,1,1,1,1,0],2));
-  geometry.setIndex([0,1,2,0,2,3]);
+    Array.from({length:corners.length}, () => color.toArray()).flat(),3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs,2));
+  geometry.setIndex(indices);
   return geometry;
 }
