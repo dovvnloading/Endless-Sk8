@@ -87,3 +87,27 @@ test('light, weather and particle teardown releases instance buffers as well as 
     assert.equal(released.get(resource),1,`${resource.constructor.name} must be disposed exactly once`);
   }
 });
+
+test('cinematic headlamp and tail halos and wet streaks follow autonomous steering',()=>{
+  const scene=new THREE.Scene(),lights=new NightLights(scene);
+  const car={type:'car',x:1.3,z:18,direction:1,braking:true,autonomous:true,driver:{yaw:.15,signal:-1}};
+  const world={getStreetLights:()=>[]};
+  const matrix=new THREE.Matrix4(),actual=new THREE.Vector3();
+  try{
+    lights.update({night:1,wetness:1},world,[car],18,'high',.1);
+    assert.equal(lights.beams.count,2);
+    assert.equal(lights.halos.count,4);
+    assert.equal(lights.reflections.count,2);
+    assert.equal(lights.brakes.count,4);
+    const yaw=car.driver.yaw;
+    for(const [i,distance] of [[0,3.6],[1,-2.6]]){
+      lights.reflections.getMatrixAt(i,matrix);actual.setFromMatrixPosition(matrix);
+      assert.ok(Math.abs(actual.x-(car.x+distance*Math.sin(yaw)))<1e-6);
+      assert.ok(Math.abs(actual.z-(car.z+distance*Math.cos(yaw)))<1e-6);
+    }
+    lights.update({night:1,wetness:1},world,[car],18,'high',.52);
+    assert.equal(lights.brakes.count,2);
+    lights.update({night:1,wetness:1},world,[car],18,'performance');
+    assert.equal(lights.reflections.count,0);
+  }finally{lights.dispose();}
+});

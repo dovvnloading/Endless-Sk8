@@ -2,7 +2,7 @@
 
 ## Cinematic lighting and visual QA — December 4, 2026
 
-The current work is in [PR #6](https://github.com/dovvnloading/Endless-Sk8/pull/6). It preserves the overhead voxel city and adds a coordinated optical finish: source-driven glare and dispersed lens reflections, warm highlight halation, finer bloom, a subtle coastal grade, luminance-aware film grain, and bounded backlit dust. The existing HDR bloom pyramid supplies the optical pass; no second scene render or downloaded visual assets are required.
+The original cinematic-lighting work is recorded in [PR #6](https://github.com/dovvnloading/Endless-Sk8/pull/6). It preserves the overhead voxel city and adds a coordinated optical finish: source-driven glare and dispersed lens reflections, warm highlight halation, finer bloom, a subtle coastal grade, luminance-aware film grain, and bounded backlit dust. The existing HDR bloom pyramid supplies the optical pass; no second scene render or downloaded visual assets are required.
 
 Material refinements add filtered mineral flecks to asphalt, small pores and speckles to concrete/plaster, more varied paint and water response, and smoother reflective wet surfaces. Night lamps and headlights gain depth-tested halos and small diffraction stars. Wet roads carry amber, cool-white, and red reflections in a fixed instanced batch. Only the original four nearby street lamps use real point lights.
 
@@ -23,7 +23,7 @@ The interface uses warmer paper texture, etched sun artwork, a quieter serif acc
 - **The production build passes**, and the compiled HTML, JavaScript, CSS, and favicon pass the project-subpath smoke check used for GitHub Pages.
 - The first Chromium run passed all scene fixtures and shader diagnostics. Visual inspection found the golden-hour and night-readability issues above; its UI run caught the reduced-motion layout issue.
 - [Geometry QA 47348572277](https://github.com/dovvnloading/Endless-Sk8/actions/runs/47348572277) passed the test/build job, all **39 scene captures**, and all **11 UI/recovery captures**. Inspection confirmed the golden-hour refinement, clear small-screen layouts, working touch ollies, and recovery to a playable state.
-- The last visual refinement preserves the embossed sun and amber rim within glowing coins. Final source verification **passed all three jobs** in [Geometry QA 47350108488](https://github.com/dovvnloading/Endless-Sk8/actions/runs/47350108488) against `d57707048f1ced0dbc553e4c7a085156493defca`: 87 Node tests, the production build, 39 scene captures with zero shader errors, and 11 UI/recovery captures. The gallery below comes from that run. Subsequent documentation and screenshot additions leave the verified runtime source unchanged.
+- The last visual refinement preserves the embossed sun and amber rim within glowing coins. Final source verification **passed all three jobs** in [Geometry QA 47350108488](https://github.com/dovvnloading/Endless-Sk8/actions/runs/47350108488) against `d57707048f1ced0dbc553e4c7a085156493defca`: 87 Node tests, the production build, 39 scene captures with zero shader errors, and 11 UI/recovery captures. The gallery below comes from that run. The subsequent original documentation and screenshot additions left that verified runtime source unchanged. These captures and metrics are historical evidence for the original revision; the later integration with autonomous traffic and expanded city scenery requires its own QA run.
 
 Measured full-frame rendering work, including shadows and postprocessing, stays bounded:
 

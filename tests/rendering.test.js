@@ -1,3 +1,4 @@
+import { carYaw } from '../src/collision.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -26,7 +27,7 @@ test('world and actor batching preserves complete, physically valid surface data
   const world = new CityWorld(new THREE.Scene());
   const actors = [createSkater(), createRamp(), createCoin(), createDog(),
     ...Array.from({ length: 4 }, (_, i) => createPedestrian(i)),
-    ...Array.from({ length: 3 }, (_, i) => createCar('#e9b95e', i))];
+    ...Array.from({ length: 4 }, (_, i) => createCar('#e9b95e', i))];
   const kinds = new Set(Object.values(SURFACE_TYPES));
   try {
     for (const root of [...world.blocks.values(), ...actors]) root.traverse(mesh => {
@@ -73,7 +74,7 @@ test('street, pavement and sea keep their material identity after distant recycl
 });
 
 test('each single-batch car separates glass, paint, rubber and metal responses', () => {
-  for (let variant = 0; variant < 3; variant++) {
+  for (let variant = 0; variant < 4; variant++) {
     const car = createCar('#87aaa7', variant);
     try {
       assert.equal(car.children.length, 1, 'material detail must not multiply vehicle draw calls');
@@ -284,4 +285,70 @@ test('night lights disappear from the performance shader budget and brake lamps 
     }
   } finally { lights.dispose(); }
   assert.equal(scene.children.length,0);
+});
+
+test('paired headlight beams follow both traffic directions and braking is brighter than tail lights',()=>{
+  const scene=new THREE.Scene(),lights=new NightLights(scene);
+  const cars=[{type:'car',x:3.25,z:24,direction:1,braking:true},{type:'car',x:-3.25,z:32,direction:-1,braking:false}];
+  try {
+    lights.update({night:1}, {getStreetLights:()=>[]},cars,24,'balanced');
+    assert.equal(lights.beams.count,4);
+    assert.equal(lights.brakes.count,4);
+    const matrix=new THREE.Matrix4();
+    for(let i=0;i<cars.length;i++){
+      for(let j=0;j<2;j++){
+        lights.beams.getMatrixAt(i*2+j,matrix);
+        const center=new THREE.Vector3().setFromMatrixPosition(matrix);
+        const car=cars[i],side=j===0?-1:1;
+        assert.ok(Math.abs(center.x-(car.x+side*.67))<2e-6);
+        assert.ok(Math.abs(center.z-(car.z+car.direction*6.15))<3e-6);
+      }
+    }
+    const bright=new THREE.Color(),dim=new THREE.Color();
+    lights.brakes.getColorAt(0,bright);lights.brakes.getColorAt(2,dim);
+    assert.ok(bright.r>dim.r&&bright.g>dim.g);
+    lights.update({night:0}, {getStreetLights:()=>[]},cars,24,'balanced');
+    assert.equal(lights.beams.count,0);
+    assert.equal(lights.brakes.count,2);
+    const many=Array.from({length:40},(_,i)=>({...cars[i%2],z:24+i}));
+    lights.update({night:1}, {getStreetLights:()=>[]},many,24,'balanced');
+    assert.equal(lights.beams.count,48);
+    assert.ok(lights.brakes.count<=48);
+  }finally{lights.dispose();}
+});
+
+test('brake lamps, headlights and turn indicators rotate with autonomous steering and blink while signalling',()=>{
+  const scene=new THREE.Scene(),lights=new NightLights(scene);
+  const car={type:'car',x:1.6,z:24,direction:1,braking:true,driver:{yaw:-.14,signal:-1}};
+  const world={getStreetLights:()=>[]};
+  try{
+    lights.update({night:1},world,[car],24,'balanced',.1);
+    assert.equal(lights.beams.count,2);
+    assert.equal(lights.brakes.count,4);
+    const matrix=new THREE.Matrix4(),yaw=carYaw(car);
+    for(let i=0;i<2;i++){
+      const side=i===0?-1:1;
+      lights.beams.getMatrixAt(i,matrix);
+      const center=new THREE.Vector3().setFromMatrixPosition(matrix);
+      assert.ok(Math.abs(center.x-(car.x+side*.67*Math.cos(yaw)+6.15*Math.sin(yaw)))<3e-6);
+      assert.ok(Math.abs(center.z-(car.z+6.15*Math.cos(yaw)-side*.67*Math.sin(yaw)))<3e-6);
+      lights.brakes.getMatrixAt(i,matrix);
+      const lens=new THREE.Vector3().setFromMatrixPosition(matrix);
+      const expected=new THREE.Vector3(side*.67,.74,-1.742).applyEuler(new THREE.Euler(ROAD_ANGLE,yaw,0));
+      expected.add(new THREE.Vector3(car.x,groundHeight(car.z)+ROAD_SURFACE_HEIGHT,car.z));
+      assert.ok(lens.distanceTo(expected)<3e-6);
+    }
+    lights.brakes.getColorAt(2,new THREE.Color()); // amber instances follow brake lamps
+    const amber=new THREE.Color();lights.brakes.getColorAt(2,amber);
+    assert.ok(amber.r>amber.g&&amber.g>amber.b);
+    lights.update({night:1},world,[car],24,'balanced',.52);
+    assert.equal(lights.brakes.count,2,'indicator off phase');
+    lights.update({night:1},world,[car],24,'balanced',0);
+    assert.equal(lights.brakes.count,2,'paused signal phase');
+    lights.update({night:1},world,[car],24,'balanced',.50);
+    assert.equal(lights.brakes.count,4,'indicator on phase');
+    car.driver.signal=0;
+    lights.update({night:1},world,[car],24,'balanced',0);
+    assert.equal(lights.brakes.count,2,'signal clears on completing manoeuvre');
+  }finally{lights.dispose();}
 });

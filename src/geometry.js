@@ -12,6 +12,11 @@ export const STREET_TREE_X = 8.9;
 export const STREET_TREE_SCALE = 0.69;
 export const STREET_FURNITURE_X = 8.6;
 export const CITY_BLOCK_LENGTH = 36;
+// Shared by the original scored pavement and the replacement slab decals.
+export function sidewalkJointPitch(index,side){
+  const phase=((index*5+(side<0?2:0)+3)%3+3)%3;
+  return [1.2,.9,1.5][phase];
+}
 export const groundHeight = (z) => -z * ROAD_GRADE;
 
 export const SKATER_SCALE = 1.1;
@@ -44,6 +49,8 @@ export function rampDeckHeight(localZ) {
 
 // Collision heights conservatively include roof accessories relative to the
 // sloped road plane. Horizontal mesh envelopes are shared in collision.js.
-const CAR_CLEARANCE_HEIGHTS = [1.49, 1.71, 1.69];
-export const carClearanceHeight = (variant = 0) => CAR_CLEARANCE_HEIGHTS[Math.abs(Math.trunc(variant)) % 3];
+const CAR_CLEARANCE_HEIGHTS = [1.49, 1.71, 1.69, 1.55];
+export const CAR_STYLE_COUNT = CAR_CLEARANCE_HEIGHTS.length;
+export const carStyleIndex = (variant = 0) => Math.abs(Math.trunc(variant)) % CAR_STYLE_COUNT;
+export const carClearanceHeight = (variant = 0) => CAR_CLEARANCE_HEIGHTS[carStyleIndex(variant)];
 export const CONE_CLEARANCE_HEIGHT = 0.83;

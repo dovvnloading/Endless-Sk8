@@ -190,19 +190,24 @@ try {
   await fixture.waitForFunction(()=>typeof window.renderGeometryCase==='function');
   let daylightOverview;
   const renderBudgets=[];
-  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','materials','recycled']){
+  for(const name of ['overview','ramp','kickflip','roof','waterfront','street','street-macro','street-macro-rain','street-macro-recycled','sidewalk-frontage','yard-gardens','materials','fleet','ai-traffic','recycled','harbor-landmark','ridge-landmark','district-mosaic']){
     const info=await fixture.evaluate(name=>window.renderGeometryCase(name,'performance'),name);
     assert.equal(info.blocks,6);
     assert.equal(info.shaderErrors,0);
     assert.equal(info.aoEnabled,false);
     const image=await capture(fixture,'mesh-'+name);
+    if(name.startsWith('street-macro')){
+      assert.ok(info.renderBudget.calls<450,name+': render call budget');
+      assert.ok(info.renderBudget.triangles>0,name+': missing geometry');
+      if(name==='street-macro-rain')assert.ok(info.environment.wetness>.95,'rain fixture not wet');
+    }
     if(name==='overview')daylightOverview=image;
     renderBudgets.push(info);
   }
   // Software WebGL is intentionally bounded: only two views per enhanced
   // tier, with no animation loop. These exercise environment reflections,
   // postprocessing and orthographic AO that Performance cannot verify.
-  for(const quality of ['balanced','high']) for(const name of ['overview','materials']){
+  for(const quality of ['balanced','high']) for(const name of ['overview','materials','fleet','street-macro']){
     const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
     assert.equal(info.quality,quality);
     assert.equal(info.shaderErrors,0);
@@ -216,7 +221,7 @@ try {
   // Exercise every new lighting/material path on all tiers. The diagnostic
   // page has no animation loop, keeping software WebGL cost predictable.
   for(const quality of ['performance','balanced','high']) {
-    const names=quality==='performance'?['night','night-street','rain','rainy-night','winter','autumn','spring','fog','sunset','sunset-street']:['night','night-street','rain','rainy-night','winter','autumn','sunset','sunset-street'];
+    const names=quality==='performance'?['night','night-street','fleet-night','rain','rainy-night','winter','autumn','spring','fog','sunset','sunset-street']:['night','night-street','rain','rainy-night','ai-traffic-rain','winter','autumn','sunset','sunset-street'];
     for(const name of names){
       const info=await fixture.evaluate(({name,quality})=>window.renderGeometryCase(name,quality),{name,quality});
       assert.equal(info.shaderErrors,0,`${quality}/${name}: shader diagnostics`);
@@ -227,7 +232,7 @@ try {
       assert.ok(info.motes<=opticsPreset(quality).motes);
       assert.ok(info.lightBudget.halos<=NIGHT_LIGHT_BUDGET.halos);
       assert.ok(info.lightBudget.reflections<=NIGHT_LIGHT_BUDGET.reflections);
-      if(name==='rainy-night'&&quality!=='performance')assert.ok(info.lightBudget.reflections>0,'wet night must produce light reflections');
+      if((name==='rainy-night'||name==='ai-traffic-rain')&&quality!=='performance')assert.ok(info.lightBudget.reflections>0,'wet night must produce light reflections');
       const budget=WEATHER_BUDGETS[quality];
       for(const field of ['rain','snow','drift','splashes']){
         assert.ok(info.weatherBudget[field]<=budget[field],`${quality}/${name}: exceeded ${field} budget`);

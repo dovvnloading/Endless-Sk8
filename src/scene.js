@@ -1,3 +1,4 @@
+import { carYaw } from './collision.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -8,14 +9,15 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CityWorld } from './world.js';
 import { createSurfaceMaterial, setSurfaceTime, setSurfaceEnvironment, setSurfaceSky, disposeSurfaceResources } from './materials.js';
 import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture, skyBlendForEnvironment, orientSkyToLight } from './lighting.js';
-import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X } from './geometry.js';
-import { createSkater, poseSkater, createCar, createRamp, createCoin, setCoinLighting, createPedestrian, createDog, ParticleSystem } from './actors.js';
+import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, SKATER_SCALE, skaterContactOffset, SIDEWALK_WALK_X, SIDEWALK_DOG_X, CAR_STYLE_COUNT } from './geometry.js';
+import { createSkater, poseSkater, createCar, setCarVisuals, createRamp, createCoin, setCoinLighting, createPedestrian, createDog, ParticleSystem } from './actors.js';
 
 import { EnvironmentController } from './environment.js';
 import { WeatherEffects } from './weather.js';
 import { NeighborhoodLife } from './neighborhood.js';
 import { NightLights } from './night-lights.js';
 import { BirdFlight } from './bird-flight.js';
+import { HarborTraffic } from './harbor.js';
 import { createBirds, poseBirds } from './birds.js';
 import { createOpticsShader, filmShader, updateCinematicUniforms } from './cinematic.js';
 import { AtmosphericMotes } from './atmosphere-fx.js';
@@ -74,7 +76,8 @@ export class SkateScene {
     base.receiveShadow = true;
     this.scene.add(base);
     this.base = base;
-    this.world = new CityWorld(this.scene);
+    this.world = new CityWorld(this.scene,{layoutCycles:2,mixDistricts:true});
+    this.harbor = new HarborTraffic(this.scene);
     this.weather=new WeatherEffects(this.scene);
     this.nightLights=new NightLights(this.scene);
     this.motes=new AtmosphericMotes(this.scene);
@@ -100,13 +103,13 @@ export class SkateScene {
     this.templates.set('cone',cone);
     this.neighbors=[];
     for(let i=0;i<this.neighborhood.pedestrians.length;i++){
-      const neighbor=createPedestrian(i%4);
+      const neighbor=createPedestrian(i);
       this.scene.add(neighbor);this.neighbors.push(neighbor);
     }
     this.dog=createDog();this.scene.add(this.dog);
     this.parkedCars=[];
     for(let i=0;i<this.neighborhood.parkedCars.length;i++){
-      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6'][i%4],i%3);
+      const car=createCar(['#87aaa7','#dca195','#e6be6e','#b5a6c6','#7590a8','#e5d9b9','#a6b595','#b97565'][i%8],i%CAR_STYLE_COUNT);
       car.rotation.y=i%2?Math.PI:0;this.scene.add(car);this.parkedCars.push(car);
     }
     this.birdFlight = new BirdFlight();
@@ -200,7 +203,7 @@ export class SkateScene {
 
   reset() {
     this.cameraZ=0;this.flipTime=0;this.landing=0;this.shake=0;
-    this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();
+    this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();this.harbor.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
     for(const particle of this.particles.particles){particle.age=particle.life;}
@@ -250,7 +253,7 @@ export class SkateScene {
       if(obj.collected||obj.z<state.z-55||obj.z>state.z+100)continue;
       active.add(obj.id);let mesh=this.objects.get(obj.id);
       if(!mesh){let key=obj.type;
-        if(obj.type==='car'){key=`car-${obj.color}-${obj.variant}`;if(!this.templates.has(key))this.templates.set(key,createCar(obj.color,obj.variant));}
+        if(obj.type==='car'){key=`car-${obj.color}-${obj.variant}`;if(!this.templates.has(key))this.templates.set(key,createCar(obj.color,obj.variant,{rolling:true}));}
         mesh=this.templates.get(key)?.clone(true);if(!mesh)continue;
         this.objects.set(obj.id,mesh);this.scene.add(mesh);
       }
@@ -258,7 +261,7 @@ export class SkateScene {
       if(obj.type==='coin'){
         mesh.position.y+=obj.y??.85;mesh.position.y+=this.settings.motion?Math.sin(this.time*3.4+obj.id*.42)*.13:0;
         mesh.rotation.y=(this.settings.motion?this.time*.7:0)+obj.id;
-      }else {mesh.rotation.x=obj.type==='ramp'?0:ROAD_ANGLE;mesh.rotation.y=obj.type==='car'&&obj.direction<0?Math.PI:0;}
+      }else {mesh.rotation.x=obj.type==='ramp'?0:ROAD_ANGLE;mesh.rotation.y=obj.type==='car'?carYaw(obj):0;}
     }
     for(const [id,mesh] of this.objects){if(!active.has(id)){this.scene.remove(mesh);this.objects.delete(id);}}
     if(moving&&state.grounded&&this.settings.motion){
@@ -290,9 +293,10 @@ export class SkateScene {
     }
     this.weather.update(animdt,atmosphere,state.z,{motion:this.settings.motion,quality:this.settings.quality,
       active:state.phase!=='paused'&&state.phase!=='crashed',objects:state.objects,pixelRatio:this.renderer.getPixelRatio()});
-    this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality);
+    this.nightLights.update(atmosphere,this.world,state.objects,state.z,this.settings.quality,moving?animdt:0);
     this.motes.update(this.time,atmosphere,state.z,this.settings,this.renderer.getPixelRatio());
     poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
+    this.harbor.update(animdt,state.z,this.settings.motion!==false,atmosphere);
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
     const drift=state.phase==='ready'&&this.settings.motion?Math.sin(this.time*.13)*.5:0;
     const z=this.cameraZ+12;
@@ -348,6 +352,7 @@ export class SkateScene {
     this.renderer.toneMappingExposure=.88+night*.14;
     this.bloom.strength=.23+night*.12+dusk*.025;
     setCoinLighting(night);
+    setCarVisuals(this.settings.motion !== false,e);
     setSurfaceEnvironment({wetness:e.wetness||0,snow:e.snowCover||0,night,season:e.season||'summer',seasonWeights:e.seasonWeights});
   }
 

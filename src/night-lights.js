@@ -1,7 +1,8 @@
+import { carYaw } from './collision.js';
 import * as THREE from 'three';
 import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT } from './geometry.js';
 
-export const NIGHT_LIGHT_BUDGET = Object.freeze({ pools: 48, beams: 24, brakes: 48, halos: 144, reflections: 96, points: 4 });
+export const NIGHT_LIGHT_BUDGET = Object.freeze({ pools: 48, beams: 48, brakes: 48, halos: 144, reflections: 96, points: 4 });
 
 // Illumination and optical spill use fixed-capacity instance batches. Only
 // the nearest four street lights use actual point lights; a longer run never
@@ -31,15 +32,12 @@ export class NightLights {
       transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
       uniforms:{strength:{value:0}},
       vertexShader:this.material.vertexShader,
-      fragmentShader:`uniform float strength;varying vec2 vUv;void main(){
-        float w=mix(.46,.09,vUv.y);
-        float a=(1.-smoothstep(w*.15,w,abs(vUv.x-.5)))*pow(max(0.,sin(vUv.y*3.14159)),1.25);
-        gl_FragColor=vec4(.72,.84,1.,a*strength);}`,
+      fragmentShader:`uniform float strength;varying vec2 vUv;void main(){float w=mix(.50,.105,vUv.y);float edge=1.-smoothstep(w*.27,w,abs(vUv.x-.5));float fade=smoothstep(0.,.26,vUv.y)*(1.-smoothstep(.86,1.,vUv.y));float a=edge*fade*mix(.40,1.,vUv.y);gl_FragColor=vec4(.88,.94,1.,a*strength);}`,
     });
     this.beams=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),this.beamMaterial,NIGHT_LIGHT_BUDGET.beams);
     this.beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.beams.frustumCulled=false;this.beams.count=0;this.beams.visible=false;scene.add(this.beams);
-    this.brakes=new THREE.InstancedMesh(new THREE.BoxGeometry(.3,.16,.025),new THREE.MeshBasicMaterial({color:'#ff4934',toneMapped:false}),NIGHT_LIGHT_BUDGET.brakes);
+    this.brakes=new THREE.InstancedMesh(new THREE.BoxGeometry(.3,.16,.025),new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false}),NIGHT_LIGHT_BUDGET.brakes);
     this.brakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.brakes.frustumCulled=false;this.brakes.count=0;this.brakes.visible=false;scene.add(this.brakes);
     this.haloMaterial=new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,depthTest:true,blending:THREE.AdditiveBlending,
@@ -80,6 +78,10 @@ export class NightLights {
     this.points=Array.from({length:NIGHT_LIGHT_BUDGET.points},()=>{
       const light=new THREE.PointLight('#ffce8c',0,10,2);light.visible=false;scene.add(light);return light;
     });
+    this.brakeColor=new THREE.Color('#ff5942');
+    this.tailColor=new THREE.Color('#a92725');
+    this.signalColor=new THREE.Color('#ffc14c');
+    this.signalTime=0;
     this.overlays=[this.pools,this.beams,this.halos,this.reflections];
     this.haloCount=0;this.reflectionCount=0;
   }
@@ -91,15 +93,16 @@ export class NightLights {
     this.halos.setColorAt(this.haloCount++,color);
   }
 
-  addReflection(x,z,width,length,color) {
+  addReflection(x,z,width,length,color,yaw=0) {
     if(this.reflectionCount>=NIGHT_LIGHT_BUDGET.reflections)return;
     this.pivot.position.set(x,groundHeight(z)+ROAD_SURFACE_HEIGHT+.018,z);
-    this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,0);this.pivot.scale.set(width,length,1);
+    this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,yaw);this.pivot.scale.set(width,length,1);
     this.pivot.updateMatrix();this.reflections.setMatrixAt(this.reflectionCount,this.pivot.matrix);
     this.reflections.setColorAt(this.reflectionCount++,color);
   }
 
-  update(environment,world,objects,playerZ,quality) {
+  update(environment,world,objects,playerZ,quality,dt=0) {
+    this.signalTime=(this.signalTime+Math.max(0,dt))%1.0;
     const level=Math.max(environment.night || 0,(environment.fog || 0)*.3,(environment.rain || 0)*.18);
     const strength=THREE.MathUtils.clamp((level-.02)/.98,0,1);
     const lamps=strength>0?(world.getStreetLights?.(playerZ,110) || []):[];
@@ -123,41 +126,60 @@ export class NightLights {
     this.pools.count=count;this.pools.visible=count>0;this.pools.instanceMatrix.needsUpdate=count>0;
     count=0;
     for(const car of objects) {
-      if(strength===0||car.type!=='car'||Math.abs(car.z-playerZ)>85||count>=NIGHT_LIGHT_BUDGET.beams)continue;
-      const direction=car.direction || 1,z=car.z+direction*6.3;
-      this.pivot.position.set(car.x,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
-      this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,direction>0?0:Math.PI);
-      this.pivot.scale.set(3.6,9,1);this.pivot.updateMatrix();
-      this.beams.setMatrixAt(count++,this.pivot.matrix);
+      if(strength===0||car.type!=='car'||Math.abs(car.z-playerZ)>85||count+2>NIGHT_LIGHT_BUDGET.beams)continue;
+      const yaw=carYaw(car),sin=Math.sin(yaw),cos=Math.cos(yaw),direction=car.direction<0?-1:1;
       for(const side of [-1,1]){
-        this.pivot.rotation.set(ROAD_ANGLE,direction<0?Math.PI:0,0);
+        const localSide=side*direction;
+        const z=car.z+6.15*cos-localSide*.67*sin;
+        this.pivot.position.set(car.x+localSide*.67*cos+6.15*sin,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
+        this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,yaw);
+        this.pivot.scale.set(2.5,9,1);this.pivot.updateMatrix();
+        this.beams.setMatrixAt(count++,this.pivot.matrix);
+      }
+      for(const side of [-1,1]){
+        this.pivot.rotation.set(ROAD_ANGLE,yaw,0);
         this.pivot.position.set(side*.67,.84,1.747).applyQuaternion(this.pivot.quaternion);
         this.pivot.position.x+=car.x;
         this.pivot.position.y+=groundHeight(car.z)+ROAD_SURFACE_HEIGHT;
         this.pivot.position.z+=car.z;
         this.addHalo(this.pivot.position.x,this.pivot.position.y,this.pivot.position.z,1.2+mist*.6,this.cool);
       }
-      if(wetReflections)this.addReflection(car.x,car.z+direction*3.6,2.4,5.8,this.cool);
+      if(wetReflections)this.addReflection(car.x+3.6*sin,car.z+3.6*cos,2.4,5.8,this.cool,yaw);
     }
     this.beams.count=count;this.beams.visible=count>0;this.beams.instanceMatrix.needsUpdate=count>0;
     count=0;
     for(const car of objects) {
-      if(car.type!=='car'||Math.abs(car.z-playerZ)>85||(!car.braking&&strength<.35)||count>=NIGHT_LIGHT_BUDGET.brakes)continue;
-      const direction=car.direction||1;
+      if(car.type!=='car'||Math.abs(car.z-playerZ)>85||(!car.braking&&strength<.35)||count+2>NIGHT_LIGHT_BUDGET.brakes)continue;
+      const yaw=carYaw(car),sin=Math.sin(yaw),cos=Math.cos(yaw);
       for(const side of [-1,1]){
-        this.pivot.rotation.set(ROAD_ANGLE,direction<0?Math.PI:0,0);
-        // Use the car's exact pitch/yaw transform, keeping each glowing insert
-        // attached to the rear lens in either direction on the sloping road.
+        this.pivot.rotation.set(ROAD_ANGLE,yaw,0);
         this.pivot.position.set(side*.67,.74,-1.742).applyQuaternion(this.pivot.quaternion);
         this.pivot.position.x+=car.x;
         this.pivot.position.y+=groundHeight(car.z)+ROAD_SURFACE_HEIGHT;
         this.pivot.position.z+=car.z;
-        this.pivot.scale.setScalar(car.braking?1:.72);this.pivot.updateMatrix();this.brakes.setMatrixAt(count++,this.pivot.matrix);
+        this.pivot.scale.setScalar(car.braking?1:.82);this.pivot.updateMatrix();
+        this.brakes.setColorAt(count,car.braking?this.brakeColor:this.tailColor);
+        this.brakes.setMatrixAt(count++,this.pivot.matrix);
         if(strength>0)this.addHalo(this.pivot.position.x,this.pivot.position.y,this.pivot.position.z,car.braking?1.1:.7,this.red);
       }
-      if(wetReflections)this.addReflection(car.x,car.z-direction*2.6,1.7,car.braking?4.2:2.8,this.red);
+      if(wetReflections)this.addReflection(car.x-2.6*sin,car.z-2.6*cos,1.7,car.braking?4.2:2.8,this.red,yaw);
+    }
+    // Reuse the existing bounded lens batch for turn indicators. Brake
+    // lights retain priority if the visible traffic pool is unusually full.
+    if(this.signalTime<.55)for(const car of objects){
+      const side=car.driver?.signal;
+      if(car.type!=='car'||!side||Math.abs(car.z-playerZ)>85||count+2>NIGHT_LIGHT_BUDGET.brakes)continue;
+      for(const [x,y,z,w,h] of [[side*.84,.73,1.765,.25,.45],[side*.67,.795,-1.77,.60,.21]]){
+        this.pivot.rotation.set(ROAD_ANGLE,carYaw(car),0);
+        this.pivot.position.set(x,y,z).applyQuaternion(this.pivot.quaternion);
+        this.pivot.position.x+=car.x;this.pivot.position.y+=groundHeight(car.z)+ROAD_SURFACE_HEIGHT;
+        this.pivot.position.z+=car.z;
+        this.pivot.scale.set(w,h,1);this.pivot.updateMatrix();
+        this.brakes.setColorAt(count,this.signalColor);this.brakes.setMatrixAt(count++,this.pivot.matrix);
+      }
     }
     this.brakes.count=count;this.brakes.visible=count>0;this.brakes.instanceMatrix.needsUpdate=count>0;
+    if(this.brakes.instanceColor)this.brakes.instanceColor.needsUpdate=count>0;
     for(const [mesh,size] of [[this.halos,this.haloCount],[this.reflections,this.reflectionCount]]){
       mesh.count=size;mesh.visible=size>0;mesh.instanceMatrix.needsUpdate=size>0;
       if(mesh.instanceColor){mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);mesh.instanceColor.needsUpdate=size>0;}

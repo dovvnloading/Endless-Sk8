@@ -1,13 +1,17 @@
 # Endless Sk8
 
 
-![Golden hour in Sunshine Hills — an actual Cinematic-quality game render](docs/visual-golden-hour.png)
+![Golden hour in Sunshine Hills — Cinematic-quality render from the original lighting QA](docs/visual-golden-hour.png)
 
 [View the visual gallery and QA record](docs/QA.md#cinematic-lighting-and-visual-qa--december-4-2026)
 
 **Good days roll downhill.**
 
 An endless downhill skating game set in Sunshine Hills, a miniature neighborhood with changing weather, day and night, and four seasons, built from procedural voxel geometry. A distant, high overhead orthographic camera keeps the route and surrounding city in view: pastel homes, tiled roofs, balconies, storefront awnings, flower boxes, trees, bicycles, pocket parks, and a seaside promenade.
+
+The city uses two prebuilt banks of six recyclable blocks, recombined in sixteen deterministic district tours. The full arrangement sequence repeats after 3,456 metres while only six blocks and twelve city meshes are attached to the scene. Across the two banks, 44 landscape layouts and 12 shoreline destinations add parks, basketball courts, music pavilions, gardens, botanical markets, cafés, bathing pools and other coastal landmarks. Five independently moving boats travel offshore with compact animated wakes and wind- and rain-responsive motion; reduced-motion mode freezes the ambient movement.
+
+Each block also has a seeded street-detail layer: worn asphalt, repaired sidewalk slabs, tactile crossing landings, entrance paths, front and rear planting beds, garden alleys with planted herb beds, service-lane verge furniture, tiled promenade edges, beach umbrellas and board racks, nearshore foam, and a continuous inland ridge trail with seating. Cottage backs and uphill elevations now have windows and downpipes. Six named district mosaics accompany six small park-side landmarks (sundial, sail sculpture, book exchange, outdoor art, pollinator arbor and birdbath), while a second coastal scene adds moored sailing dinghies, oyster rafts, rescue floats, stone islets, breakwater markers and fishing skiffs. Both banks choose different landmark combinations without adding runtime meshes or changing the race. The details share the existing world batches, do not consume the layout RNG, and keep the original road, pedestrian, parked-car and offshore traffic corridors open.
 
 The world is rendered in real time with Three.js. The skater, vehicles, ramps, scenery, particles, music, and sound effects are generated in code; the game does not depend on downloaded models, texture packs, or audio files.
 
@@ -53,7 +57,7 @@ Wet and snowy pavement slightly reduces steering response and braking grip. Traf
 
 ## Solid traffic and neighborhood movement
 
-Cars use shared dimensions that contain their bodies, mirrors and pitched geometry. Drivers keep following distance, brake behind slower traffic, ramps and cones, and use swept separation to prevent crossing through an obstacle during a stalled frame. Generation reserves the full footprint before placing a solid object. Recovery after a hit prevents repeated heart loss without turning obstacles into ghosts.
+Cars have local autonomous driver AI rather than fixed-lane motion. Each has a deterministic cautious, commuter or assertive driving personality, perceives nearby traffic and the skater, predicts closing gaps in both directions, signals before a manoeuvre, overtakes through the middle only when there is room, and returns to its travel lane. Drivers brake for ramps, cones, oncoming traffic and skaters, reduce speed at marked pedestrian crossings, and leave more space in rain, snow and fog. Steering and lights follow the actual movement; conservative swept two-axis constraints keep vehicle bodies separate during a stalled frame. Generation reserves the full footprint before placing a solid object. Recovery after a hit prevents repeated heart loss without turning obstacles into ghosts.
 
 Neighbors keep world-space positions, walk in a consistent direction on each narrow sidewalk, and match the pace of the person ahead. The dog has separate walking space in front of its owner. Actors recycle outside the visible neighborhood, choosing a clear position rather than stacking onto one another. Full pedestrian, dog and parked-car corridors are checked against actual world geometry; crossing signs sit in the street-furniture strip.
 
@@ -133,7 +137,8 @@ Personal-best distance, personal-best score, and preferences are saved in this b
 | `src/neighborhood.js` | Pedestrian following, dog spacing and parked-car recycling |
 | `src/night-lights.js` | Bounded street illumination, headlight pools and brake lamps |
 | `src/geometry.js` | Shared geometry dimensions, road grade, actor ground heights, ramp deck and clearance contracts |
-| `src/world.js` | Recycled voxel neighborhood chunks, buildings, vegetation, street furniture, parks, and waterfront |
+| `src/world.js` | Two prebuilt banks of recycled voxel neighborhoods, 16 mixed district tours, parks and shoreline landmarks |
+| `src/harbor.js` | Bounded offshore boat movement, animated wakes, weather-responsive chop and reduced-motion behavior |
 | `src/actors.js` | Skater, vehicle variants, wooden ramps, sun coins, and instanced particles |
 | `src/mesh.js` | Connected beams and exposed-face voxel column mesh construction |
 | `src/scene.js` | Three.js scene, overhead camera, lighting, postprocessing, model animation, and quality presets |

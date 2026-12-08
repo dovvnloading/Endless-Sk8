@@ -1,3 +1,4 @@
+import { stepTraffic } from '../src/traffic.js';
 import { SkateGame } from '../src/game.js';
 import { SkateScene } from '../src/scene.js';
 import { EnvironmentController } from '../src/environment.js';
@@ -31,13 +32,28 @@ view.renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
 };
 const cases = {
   overview: {z:0},
+  fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:12.5,fleet:true,motion:true},
+  'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:12.5,fleet:true,motion:true,environment:{timeOfDay:'night'}},
+  'ai-traffic': {z:12,target:[1.4,.8,19],offset:[7,11,9],height:17,aiTraffic:true,environment:{timeOfDay:'night'}},
+  'ai-traffic-rain': {z:12,target:[1.4,.8,19],offset:[7,11,9],height:17,aiTraffic:true,environment:{timeOfDay:'night',weather:'rain'}},
   ramp: {z:28, y:rampDeckHeight(-1), pitch:RAMP_SURFACE_ANGLE,
     target:[0,1.1,29], offset:[8,9,-8], height:7.2},
   kickflip: {z:40, y:2.4, airborne:true, flip:0.45,
     target:[0,3.2,40], offset:[7,4,8], height:4.8},
   roof: {z:18.4, target:[-14.8,5.1,18.4], offset:[-9,12,13], height:11.5},
   waterfront: {z:14, target:[40,3.1,14], offset:[10,9,10], height:15},
+  'harbor-landmark': {z:5.9,target:[48.8,.1,5.9],offset:[9,10,8],height:9},
+  'ridge-landmark': {z:11.1,target:[-56.3,.9,11.1],offset:[8,10,9],height:8.5},
+  'district-mosaic': {z:23.7,target:[-56.35,.2,23.7],offset:[4,13,3],height:5.8},
   street: {z:6.7, target:[-11,1.9,6.7], offset:[8,5,8], height:8},
+  // Fixed cameras show the full asphalt width and both sidewalks instead
+  // of leaving the street outside the facade-oriented fixture.
+  'street-macro': {z:18,target:[0,.1,18],offset:[9,24,12],height:24},
+  'sidewalk-frontage': {z:6.7,target:[-9.8,.5,6.7],offset:[10,16,9],height:12},
+  'yard-gardens': {z:18.4,target:[-21.0,.6,18.4],offset:[8,18,9],height:13},
+  'street-macro-rain': {z:18,target:[0,.1,18],offset:[9,24,12],height:24,
+    environment:{weather:'rain'}},
+  'street-macro-recycled': {z:360018,target:[0,.1,360018],offset:[9,24,12],height:24},
   // A single real facade exposes plaster, roof tiles, glazing, wood and
   // foliage together; use identical framing when comparing quality tiers.
   materials: {z:18.4, target:[-13.1,3.25,18.4], offset:[8,6,8], height:8.6},
@@ -75,6 +91,15 @@ window.renderGeometryCase = (name, quality = initialQuality, {lensEffects=true} 
   view.cameraZ = spec.z;
   view.resize();
   game.state.z = spec.z;
+  if(spec.fleet)game.state.objects=[0,1,2,3].map((variant)=>({id:900+variant,type:'car',x:(variant-1.5)*3.3,z:20,direction:1,speed:0,variant,color:['#e9b95e','#87aaa7','#e6a49b','#7590a8'][variant],braking:true}));
+  if(spec.aiTraffic){
+    const follower={id:902,type:'car',x:3.25,z:0,speed:5.2,autonomous:true,variant:1,color:'#e9b95e'};
+    const leader={id:903,type:'car',x:3.25,z:24,speed:1.3,autonomous:true,variant:2,color:'#87aaa7'};
+    game.state.objects=[leader,follower];
+    for(let i=0;i<240;i++)stepTraffic(game.state.objects,1/60);
+    if(!(follower.x<3.05&&Math.abs(follower.driver.yaw)>.01&&follower.driver.signal))
+      throw new Error('AI traffic fixture did not reach a live turning manoeuvre');
+  }
   game.state.y = spec.y ?? 0;
   game.state.grounded = !spec.airborne;
   game.state.surfacePitch = spec.pitch ?? ROAD_ANGLE;
