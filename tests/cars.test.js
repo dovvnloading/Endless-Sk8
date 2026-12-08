@@ -132,6 +132,10 @@ test('rolling hubs are isolated from the vehicle silhouette and keep a single me
       assert.match(shader.vertexShader,/wheelRotation \* objectNormal.yz/);
       assert.match(shader.vertexShader,/wheelRotation \* \(transformed.yz - carWheelPivot.xy\)/);
       assert.match(shader.fragmentShader,/diffuseColor.rgb \* carLightLevel \* carActive/);
+      assert.ok(Object.hasOwn(traffic.children[0].material.defines,'USE_VEHICLE_LAMP'));
+      assert.ok(Object.hasOwn(parked.children[0].material.defines,'USE_VEHICLE_LAMP'));
+      assert.match(shader.fragmentShader,/#ifdef USE_VEHICLE_LAMP\s+totalEmissiveRadiance \+= diffuseColor.rgb \* carLightLevel \* carActive/);
+      assert.match(shader.fragmentShader,/#else\s+totalEmissiveRadiance \+= vec3\(1\.0, \.65, \.28\) \* surfaceWeather.z \* 3\.6/);
       assert.equal(shader.uniforms.carActive.value,1);
       setCarVisuals(false,{night:1});
       assert.equal(shader.uniforms.carMotion.value,0);

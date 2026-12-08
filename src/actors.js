@@ -46,14 +46,12 @@ function carSurface(active) {
             transformed.yz = carWheelPivot.xy + wheelRotation * (transformed.yz - carWheelPivot.xy);
           }
         `);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float carLightLevel;\nuniform float carActive;')
-        .replace('totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 2.8;',
-          'totalEmissiveRadiance += diffuseColor.rgb * carLightLevel * carActive * 3.1;');
+      // Vehicle lamp emission is selected by a material define, independently of architectural lamp tuning.
     },
   });
   material.name = active ? 'Traffic paint and rolling hubs' : 'Parked vehicle surfaces';
-  material.customProgramCacheKey = () => 'voxel-vehicle-v1';
+  material.defines = {...material.defines, USE_VEHICLE_LAMP: ''};
+  material.customProgramCacheKey = () => 'voxel-vehicle-v2';
   return material;
 }
 const movingCarMaterial = carSurface(true);

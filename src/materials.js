@@ -126,6 +126,10 @@ const fragmentDeclarations = /* glsl */`
   uniform vec3 surfaceWeather;
   uniform float surfaceNightFill;
   uniform float surfaceEmissionDetail;
+  #ifdef USE_VEHICLE_LAMP
+    uniform float carLightLevel;
+    uniform float carActive;
+  #endif
   uniform vec4 surfaceSeasons;
   uniform sampler2D surfaceSkySecondary;
   uniform float surfaceSkyBlend;
@@ -393,7 +397,11 @@ const surfaceEmission = /* glsl */`
   totalEmissiveRadiance += diffuseColor.rgb * vec3(.83, .9, 1.)
     * surfaceNightFill * surfaceWeather.z * nightFillShape;
   if (surfaceId == 15) {
-    totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 3.6;
+    #ifdef USE_VEHICLE_LAMP
+      totalEmissiveRadiance += diffuseColor.rgb * carLightLevel * carActive * 3.1;
+    #else
+      totalEmissiveRadiance += vec3(1.0, .65, .28) * surfaceWeather.z * 3.6;
+    #endif
   }
   if (surfaceId == 16 && surfaceWorldSpace > .5 && vSurfaceElevation > .9) {
     // Irregular lit windows avoid a uniformly glowing building. The field
@@ -460,6 +468,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v8-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v9-${mixed ? 'mixed' : 'single'}`;
   return material;
 }
