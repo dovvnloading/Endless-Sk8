@@ -5,7 +5,7 @@ import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
 import { addWorldDetails, districtStyle } from './world-details.js';
 import { addStreetMacroDetails } from './street-macro.js';
 import { addDistrictLandmarks, buildInlandLandmark, buildCoastalLandmark, buildDistrictPlaque } from './world-landmarks.js';
-import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
+import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH, sidewalkJointPitch } from './geometry.js';
 
 // Everything is built as real geometry. Each city block is merged into two
 // meshes, so little roof tiles, flowers and window frames do not cost draw calls.
@@ -1664,7 +1664,7 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
     b.box(side * 6.58, 0.24, 18, 0.22, 0.33, BLOCK, C.curb, {slope: true, flat: true});
     b.box(side * 9.25, 0.17, 18, 0.2, 0.24, BLOCK, '#e0d7bc', {slope: true, flat: true});
     // Fine paving joints, not a large checkerboard texture.
-    const jointPitch=[1.2,.9,1.5][sceneryVariant(index,0,side,3,3)];
+    const jointPitch=sidewalkJointPitch(index,side);
     for(let z=jointPitch/2;z<BLOCK;z+=jointPitch)
       b.surface(side*7.9,SIDEWALK_SURFACE_HEIGHT+.006,z,2.5,.024,'#abae9d',{surface:'concrete'});
     b.surface(side * 7.82, SIDEWALK_SURFACE_HEIGHT + 0.009, 18, 0.023, BLOCK, '#bebea8');

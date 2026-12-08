@@ -1,4 +1,4 @@
-import { CITY_BLOCK_LENGTH, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT } from './geometry.js';
+import { CITY_BLOCK_LENGTH, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, sidewalkJointPitch } from './geometry.js';
 
 // Macro-scale wear replaces the former random road speckles. All geometry
 // is decoration in the existing flat batch; nothing can collide with actors.
@@ -15,9 +15,10 @@ export function addStreetMacroDetails(b, index, bank = 0) {
   const between=(a,c)=>a+(c-a)*r();
   const pick=a=>a[Math.floor(r()*a.length)];
   const L=CITY_BLOCK_LENGTH, R=ROAD_SURFACE_HEIGHT, W=SIDEWALK_SURFACE_HEIGHT, S=SERVICE_LANE_SURFACE_HEIGHT;
-  function detail(x,y,z,w,d,tone,surface='asphalt',rotation=0,segments) {
+  function detail(x,y,z,w,d,tone,surface='asphalt',rotation=0,segments,chamfer=0) {
     const options={surface,rotation};
     if(segments) options.segments=segments;
+    if(chamfer) options.chamfer=chamfer;
     if(surface==='paint') Object.assign(options,{roughness:.82,metalness:0});
     if(surface==='metal') Object.assign(options,{roughness:.65,metalness:.45});
     b.surface(x,y,z,w,d,tone,options);
@@ -34,17 +35,20 @@ export function addStreetMacroDetails(b, index, bank = 0) {
   for(const side of [-1,1]){
     // Wide, slightly crooked resurfacing and saw-cut repair islands. Their
     // several-metre silhouettes survive the distant isometric camera.
-    const bandZ=between(13.6,16.1);
-    detail(side*2.95,R+.0022,bandZ,2.65,between(4.5,6.1),
-      pick(['#585f61','#697072','#686d6e']),'asphalt',side*between(-.07,.07));
+    const bandZ=between(13.2,16.6);
+    detail(side*between(2.8,3.1),R+.0022,bandZ,between(2.2,3.15),between(4.5,6.1),
+      pick(['#585f61','#697072','#686d6e']),'asphalt',side*between(-.10,.10));
     for(const base of [7.5,25.5]){
-      const x=side*between(1.65,2.65), z=base+between(-.65,.65);
-      const w=between(1.65,2.55), d=between(2.0,3.8), angle=between(-.17,.17);
-      detail(x,R+.0042,z,w,d,'#50585a','asphalt',angle);
+      const x=side*between(1.65,2.65), z=base+between(-1.25,1.25);
+      const w=between(1.65,2.55), d=between(2.0,3.8), angle=between(-.24,.24);
+      const chamfer=between(.12,.30);
+      detail(x,R+.0042,z,w,d,'#50585a','asphalt',angle,undefined,chamfer);
       detail(x,R+.0054,z,w-.12,d-.15,
-        pick(['#6b7273','#62696b','#737879','#565e60']),'asphalt',angle);
-      // The lighter edge is the old cut in the surrounding wearing course.
-      detail(x,R+.0064,z+d*.36,w*.62,.085,'#848886','asphalt',angle);
+        pick(['#6b7273','#62696b','#737879','#565e60']),'asphalt',angle,undefined,chamfer);
+      // Position the old cut in the same rotated local frame as its patch.
+      const edge=d*.29;
+      detail(x+edge*Math.sin(angle),R+.0064,z+edge*Math.cos(angle),
+        w*.48,.075,'#848886','asphalt',angle);
     }
 
     // Paired tyre polish/scuff marks, broken into two lengths rather than
@@ -61,17 +65,18 @@ export function addStreetMacroDetails(b, index, bank = 0) {
     // and direction read like actual sealing work, not road markings.
     for(const base of [11,30]){
       const z=base+between(-.75,.75);
-      const points=[[side*.48,z-.65],[side*1.05,z-.28],[side*1.55,z-.37],
-        [side*2.12,z+.19],[side*2.82,z+.13],[side*3.36,z+.70]];
+      const points=[[side*.48,z+between(-.8,-.5)],[side*1.05,z+between(-.35,-.15)],
+        [side*1.55,z+between(-.55,-.25)],[side*2.12,z+between(.05,.35)],
+        [side*2.82,z+between(-.08,.24)],[side*3.36,z+between(.48,.88)]];
       seam(points,R+.0092,between(.048,.083),'#41494b');
-      seam([points[2],[side*1.83,z-1.06],[side*2.18,z-1.33]],R+.0105,.040,'#4a5152');
+      seam([points[2],[side*1.83,z-1.06],[side*2.18,z-1.33]],R+.0112,.040,'#4a5152');
     }
 
     // Old oil/standing-water stains are irregular darkened asphalt, not
     // glossy blue puddles; the existing weather shader handles actual rain.
     const oilZ=between(20.0,22.7), oilX=side*between(2.85,3.3);
-    detail(oilX,R+.0067,oilZ,.68,1.30,'#51595a','asphalt',.23,8);
-    detail(oilX+side*.08,R+.0081,oilZ+.09,.35,.67,'#474f50','asphalt',-.16,8);
+    detail(oilX,R+.0067,oilZ,.68,1.30,'#51595a','asphalt',.23,6);
+    detail(oilX+side*.08,R+.0081,oilZ+.09,.35,.67,'#474f50','asphalt',-.16,6);
 
     // A rectangular utility hatch near the edge: steel frame, cast lid,
     // raised-looking rib pattern, all represented by flat layered decals.
@@ -83,25 +88,22 @@ export function addStreetMacroDetails(b, index, bank = 0) {
 
     // Silt, leaf-like fragments and bleached paper collect at the gutter,
     // well away from the racing line. Existing drain grates remain exposed.
-    for(const base of [7.5,14,23,34]){
-      const z=base+between(-.55,.55);
+    for(const base of [7.5,14,23,L-1.1]){
+      const z=base+between(-.30,.30);
       detail(side*6.20,R+.0101,z,between(.15,.28),between(.55,1.16),
         pick(['#77776a','#74766c','#696f67']),'asphalt',between(-.05,.05));
       detail(side*between(6.16,6.30),R+.0128,z+.17,between(.07,.12),between(.12,.22),
         pick(['#9b8562','#b39e77','#c4b89f','#9b956e']),'ground',between(-.75,.75));
     }
-    // Scrapes remove portions of existing centre dashes and shoulder paint.
-    for(const k of [1,3,5]){
-      detail(side*.12,R+.0151,1.5+k*6+between(-.8,.8),.075,between(.12,.32),'#656a6a');
-    }
-    for(const base of [8.5,20.5,32.5])
-      detail(side*5.82,R+.0151,base+between(-.4,.4),.082,between(.17,.36),'#676c6c');
+    // Paint wear is now evaluated on the paint itself in the material
+    // shader: no mismatched asphalt overlays on the yellow/white lines.
 
-    // Replaced concrete slabs, diagonal fractures and patched sidewalk
-    // edges. The original scored joints stay visible above the slab layer.
+    // Replace whole sidewalk slabs exactly between the original joints.
+    // Existing inlays and joint lines remain visible on top.
+    const pitch=sidewalkJointPitch(index,side);
     for(const base of [9.4,21.4,30.4]){
-      const z=base+between(-.45,.45);
-      detail(side*7.43,W+.0031,z,1.54,between(.7,1.25),
+      const z=Math.round((base+between(-.45,.45))/pitch)*pitch;
+      detail(side*7.90,W+.0031,z,2.38,pitch-.035,
         pick(['#aaa99f','#c9c3b5','#b2b7ae','#d0c9ba']),'concrete');
       seam([[side*6.87,z-.32],[side*7.22,z-.08],[side*7.67,z+.27]],
         W+.0121,.026,'#858980','concrete');

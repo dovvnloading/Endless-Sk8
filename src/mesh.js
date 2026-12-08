@@ -73,13 +73,21 @@ export function createColumnCanopyGeometry(columns, cellSize, originX = 0, origi
 // Paint, paving joints and water highlights are decals, not cuboids. Build
 // just the road-facing surface: no hidden bottom or four useless side faces.
 // Elevation is measured vertically above the same grade used by the terrain.
-export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone, {rotation = 0, segments} = {}) {
-  if (!(width > 0 && depth > 0 && Number.isFinite(rotation))) throw new RangeError('Decal dimensions and rotation must be valid');
+export function createSlopeDecalGeometry(x, y, z, width, depth, grade, tone, {rotation = 0, segments, chamfer = 0} = {}) {
+  if (![x,y,z,width,depth,grade,rotation].every(Number.isFinite) || !(width > 0 && depth > 0))
+    throw new RangeError('Decal coordinates, dimensions, grade and rotation must be finite and valid');
+  if (!Number.isFinite(chamfer) || chamfer < 0 || chamfer > .4 || (chamfer && segments !== undefined))
+    throw new RangeError('Chamfer must be 0 to .4 and is only valid for rectangular decals');
   if (segments !== undefined && (!Number.isInteger(segments) || segments < 6 || segments > 32))
     throw new RangeError('Round decals require 6 to 32 segments');
   const cs = Math.cos(rotation), sn = Math.sin(rotation);
+  // Asymmetric clipped corners give old saw-cut asphalt repairs a less
+  // uniform silhouette. Like rectangles and discs, the outline is convex.
+  const c=chamfer;
+  const clipped=[[-.5,-.5+c],[-.5,.5-c*.65],[-.5+c*.65,.5],
+    [.5-c*1.2,.5],[.5,.5-c*1.2],[.5,-.5+c*.8],[.5-c*.8,-.5],[-.5+c,-.5]];
   const corners = segments === undefined
-    ? [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]]
+    ? (c ? clipped : [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]])
     : Array.from({length:segments}, (_,i)=>{
       const angle = i * Math.PI * 2 / segments;
       return [Math.sin(angle)*.5, Math.cos(angle)*.5];

@@ -230,13 +230,17 @@ const surfaceColour = /* glsl */`
       surfaceRoughnessShift += walkway * dirt * .045 * detail;
     }
   }
-  if (surfaceId == 10 && surfaceWorldSpace > .5 && surfaceNormal.y > .8) {
+  if (surfaceId == ${SURFACE_TYPES.paint} && surfaceWorldSpace > .5 && surfaceNormal.y > .8) {
     // Weathered road paint only, not vehicle paint or building trim.
     float roadPaint = (1.0 - smoothstep(6.1, 6.5, abs(vSurfacePosition.x)))
       * (1.0 - smoothstep(.025, .07, abs(vSurfaceElevation - .07)));
-    float scuffs = smoothstep(.52, .76, grain.g + (weather.b - .5) * .25);
-    diffuseColor.rgb *= 1.0 - roadPaint * scuffs * .32 * detail;
-    surfaceRoughnessShift += roadPaint * scuffs * .09 * detail;
+    float scuffs = smoothstep(.52, .73, grain.g + (weather.b - .5) * .32);
+    // Blend locally towards the existing road's linear asphalt colour.
+    // Irregular worn-through paint follows the material instead of laying
+    // mismatched strips over the road; no extra textures or draw calls.
+    float paintLoss = clamp(roadPaint * scuffs * .78 * detail, 0.0, .88);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.119, .136, .144), paintLoss);
+    surfaceRoughnessShift += paintLoss * .18;
   }
   if (masonryWall) {
     float rainStains = smoothstep(.46, .75, weather.g) * .075;
@@ -407,6 +411,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v5-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v6-${mixed ? 'mixed' : 'single'}`;
   return material;
 }
