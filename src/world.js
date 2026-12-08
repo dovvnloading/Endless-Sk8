@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBeamGeometry, createColumnCanopyGeometry, createSlopeDecalGeometry } from './mesh.js';
 import { applySurfaceAttributes, createSurfaceMaterial } from './materials.js';
 import { addWorldDetails, districtStyle } from './world-details.js';
+import { addStreetMacroDetails } from './street-macro.js';
 import { addDistrictLandmarks, buildInlandLandmark, buildCoastalLandmark, buildDistrictPlaque } from './world-landmarks.js';
 import { groundHeight, ROAD_GRADE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT, SERVICE_LANE_SURFACE_HEIGHT, STREET_TREE_X, STREET_TREE_SCALE, STREET_FURNITURE_X, CITY_BLOCK_LENGTH } from './geometry.js';
 
@@ -118,7 +119,7 @@ class Batch {
     this.solid.push(geo);
   }
   surface(x, y, z, width, depth, tone, options = {}) {
-    const geo = createSlopeDecalGeometry(x, y + this.levelY, z, width, depth, ROAD_GRADE, tone);
+    const geo = createSlopeDecalGeometry(x, y + this.levelY, z, width, depth, ROAD_GRADE, tone, options);
     this.flat.push(applySurfaceAttributes(geo, options.surface || surfaceForTone(tone), options));
   }
   canopy(columns, cellSize, x, z) {
@@ -1682,27 +1683,11 @@ function makeBlock(index, material, flatMaterial, layoutSeed = 0) {
     b.surface(-0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991', {surface: 'paint', roughness: .79, metalness: 0});
     b.surface(0.12, ROAD_SURFACE_HEIGHT + 0.012, z + 1.5, 0.10, 2.65, '#e5c991', {surface: 'paint', roughness: .79, metalness: 0});
   }
-  for (let i = 0; i < 135; i++) {
-    const x = between(r, -5.6, 5.6), z = between(r, 0.1, 35.9);
-    const width = between(r, 0.025, 0.09), depth = between(r, 0.04, 0.13);
-    const light = r() > 0.4;
-    b.surface(x, ROAD_SURFACE_HEIGHT + (light ? 0.006 : 0.003), z, width, depth, light ? C.roadLight : C.roadDark);
-  }
-  // Flush utility covers and patched asphalt add human-scale wear without
-  // adding obstacles, new draw calls or a repeating oversized texture.
-  const detailRandom = rng((index + 4013) * 3571);
-  const coverX = detailRandom() < .5 ? -4.9 : 4.9;
-  const coverZ = 8 + detailRandom() * 18;
-  b.surface(coverX, ROAD_SURFACE_HEIGHT + .009, coverZ, .93, 1.12, '#536b73', {roughness: .74});
-  b.surface(coverX, ROAD_SURFACE_HEIGHT + .011, coverZ, .79, .98, '#899e9b', {roughness: .79});
-  for (let i = 0; i < 6; i++) b.surface(coverX, ROAD_SURFACE_HEIGHT + .013, coverZ - .37 + i * .15,
-    .62, .025, '#536b73', {roughness: .74});
-  for (let i = 0; i < 3; i++) {
-    const patchX = (detailRandom() < .5 ? -1 : 1) * (4.6 + detailRandom() * .8);
-    const patchZ = 3 + detailRandom() * 30;
-    b.surface(patchX, ROAD_SURFACE_HEIGHT + .004, patchZ, .36 + detailRandom() * .68,
-      .6 + detailRandom() * 1.3, C.roadDark, {roughness: .86});
-  }
+  // Retain the exact old RNG advancement so existing buildings and trees
+  // keep their seed-dependent positions and choices. The new wear layer
+  // has its own stream and replaces the old 135 speckles and utility cuts.
+  for (let i = 0; i < 135 * 5; i++) r();
+  addStreetMacroDetails(b, index, layoutSeed);
   // Flush directional chevrons and small lane-edge inlays distinguish
   // neighborhoods without distracting from obstacle silhouettes.
   for(const side of [-1,1]){

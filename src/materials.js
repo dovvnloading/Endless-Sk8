@@ -201,8 +201,18 @@ const surfaceColour = /* glsl */`
       float laneOffset = (acrossStreet - 3.15) * .85;
       float trafficWear = exp(-laneOffset * laneOffset) * mainRoad;
       float gutterDirt = smoothstep(5.2, 6.45, acrossStreet) * mainRoad;
-      diffuseColor.rgb *= 1.0 + trafficWear * .045 - gutterDirt * (.07 + weather.g * .07);
-      surfaceRoughnessShift -= trafficWear * .07;
+      // Paired tyre paths, broad uneven oxidation and silt along the curb.
+      // Reuse the filtered grain/weather samples: no extra texture reads.
+      float wheelA = (acrossStreet - 2.36) * 3.25;
+      float wheelB = (acrossStreet - 3.91) * 3.25;
+      float wheelPolish = (exp(-wheelA * wheelA) + exp(-wheelB * wheelB)) * mainRoad;
+      wheelPolish *= .35 + .65 * weather.g;
+      float oxidation = (weather.b - .5) * .27 + (grain.g - .5) * .10;
+      float oilWear = smoothstep(.56, .77, weather.g) * smoothstep(.47, .73, weather.b);
+      diffuseColor.rgb *= 1.0 + (oxidation * mainRoad + trafficWear * .035
+        - wheelPolish * .12 - gutterDirt * (.11 + weather.g * .10)
+        - oilWear * mainRoad * .10) * detail;
+      surfaceRoughnessShift -= (trafficWear * .045 + wheelPolish * .07) * detail;
     }
   }
   if (surfaceId == 1) {
@@ -210,6 +220,23 @@ const surfaceColour = /* glsl */`
     float pores = 1.0 - smoothstep(.14, .32, grain.r);
     diffuseColor.rgb *= 1.0 - pores * .13 * detail;
     surfaceHeight -= pores * .004 * detail;
+    if (surfaceWorldSpace > .5 && surfaceNormal.y > .8) {
+      float across = abs(vSurfacePosition.x);
+      float walkway = smoothstep(6.45, 6.72, across) * (1.0 - smoothstep(9.0, 9.3, across));
+      walkway *= 1.0 - smoothstep(.035, .10, abs(vSurfaceElevation - .275));
+      float dirt = smoothstep(.48, .74, weather.g);
+      float outerEdge = smoothstep(8.0, 9.15, across);
+      diffuseColor.rgb *= 1.0 - walkway * (.10 * dirt + .10 * outerEdge * weather.b) * detail;
+      surfaceRoughnessShift += walkway * dirt * .045 * detail;
+    }
+  }
+  if (surfaceId == 10 && surfaceWorldSpace > .5 && surfaceNormal.y > .8) {
+    // Weathered road paint only, not vehicle paint or building trim.
+    float roadPaint = (1.0 - smoothstep(6.1, 6.5, abs(vSurfacePosition.x)))
+      * (1.0 - smoothstep(.025, .07, abs(vSurfaceElevation - .07)));
+    float scuffs = smoothstep(.52, .76, grain.g + (weather.b - .5) * .25);
+    diffuseColor.rgb *= 1.0 - roadPaint * scuffs * .32 * detail;
+    surfaceRoughnessShift += roadPaint * scuffs * .09 * detail;
   }
   if (masonryWall) {
     float rainStains = smoothstep(.46, .75, weather.g) * .075;
@@ -380,6 +407,6 @@ export function createSurfaceMaterial(kind, options = {}) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + surfaceEmission);
     previousCompile?.(shader);
   };
-  material.customProgramCacheKey = () => `voxel-surface-v4-${mixed ? 'mixed' : 'single'}`;
+  material.customProgramCacheKey = () => `voxel-surface-v5-${mixed ? 'mixed' : 'single'}`;
   return material;
 }

@@ -62,9 +62,15 @@ export function addWorldDetails(b, index, bank=0) {
     for(let i=0;i<4;i++){
       const z=5.6+i*8.0+between(-.5,.5), x=side*between(4.0,4.6);
       const w=between(.65,1.05), d=between(1.1,2.2);
-      decal(x,ROAD_SURFACE_HEIGHT+.002,z,w,d,pick(['#596163','#62696a','#687171']),'asphalt');
-      decal(x-side*w*.48,ROAD_SURFACE_HEIGHT+.007,z,.045,d*.92,'#4d5658','asphalt');
-      decal(x,ROAD_SURFACE_HEIGHT+.007,z+d*.46,w,.045,'#52595b','asphalt');
+      // The macro street pass supplies the larger repairs now. Keep two
+      // small shoulder cuts per side and consume the old random choices so
+      // the rest of this district's garden/coast/park recipes stay identical.
+      const tone=pick(['#596163','#62696a','#687171']);
+      if(i%2===0){
+        decal(x,ROAD_SURFACE_HEIGHT+.002,z,w,d,tone,'asphalt');
+        decal(x-side*w*.48,ROAD_SURFACE_HEIGHT+.007,z,.045,d*.92,'#4d5658','asphalt');
+        decal(x,ROAD_SURFACE_HEIGHT+.007,z+d*.46,w,.045,'#52595b','asphalt');
+      }
     }
     for(let z=5;z<L-1;z+=6){
       decal(side*5.97,ROAD_SURFACE_HEIGHT+.016,z,.15,.38,'#e3d8b7','paint');
