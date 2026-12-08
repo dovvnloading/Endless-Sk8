@@ -13,7 +13,15 @@ export const COLLISION = Object.freeze({
   spawnGap: 1.1,
 });
 
+// Cars turn on the sloping road. Reserve a conservative box covering every
+// permitted yaw, including mirrors and front/rear corners, from spawn time.
+export const MAX_DRIVER_YAW = .17;
+export const AUTONOMOUS_CAR = Object.freeze({halfWidth:1.50,halfLength:2.15});
+export function carYaw(car) {
+  return (car.direction<0?Math.PI:0)+Math.min(MAX_DRIVER_YAW,Math.max(-MAX_DRIVER_YAW,car.driver?.yaw||0));
+}
 export function footprint(object) {
+  if(object.type==='car'&&object.autonomous)return AUTONOMOUS_CAR;
   return COLLISION[object.type] ?? null;
 }
 

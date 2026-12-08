@@ -1,3 +1,4 @@
+import { carYaw } from '../src/collision.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -313,5 +314,41 @@ test('paired headlight beams follow both traffic directions and braking is brigh
     lights.update({night:1}, {getStreetLights:()=>[]},many,24,'balanced');
     assert.equal(lights.beams.count,48);
     assert.ok(lights.brakes.count<=48);
+  }finally{lights.dispose();}
+});
+
+test('brake lamps, headlights and turn indicators rotate with autonomous steering and blink while signalling',()=>{
+  const scene=new THREE.Scene(),lights=new NightLights(scene);
+  const car={type:'car',x:1.6,z:24,direction:1,braking:true,driver:{yaw:-.14,signal:-1}};
+  const world={getStreetLights:()=>[]};
+  try{
+    lights.update({night:1},world,[car],24,'balanced',.1);
+    assert.equal(lights.beams.count,2);
+    assert.equal(lights.brakes.count,4);
+    const matrix=new THREE.Matrix4(),yaw=carYaw(car);
+    for(let i=0;i<2;i++){
+      const side=i===0?-1:1;
+      lights.beams.getMatrixAt(i,matrix);
+      const center=new THREE.Vector3().setFromMatrixPosition(matrix);
+      assert.ok(Math.abs(center.x-(car.x+side*.67*Math.cos(yaw)+6.15*Math.sin(yaw)))<3e-6);
+      assert.ok(Math.abs(center.z-(car.z+6.15*Math.cos(yaw)-side*.67*Math.sin(yaw)))<3e-6);
+      lights.brakes.getMatrixAt(i,matrix);
+      const lens=new THREE.Vector3().setFromMatrixPosition(matrix);
+      const expected=new THREE.Vector3(side*.67,.74,-1.742).applyEuler(new THREE.Euler(ROAD_ANGLE,yaw,0));
+      expected.add(new THREE.Vector3(car.x,groundHeight(car.z)+ROAD_SURFACE_HEIGHT,car.z));
+      assert.ok(lens.distanceTo(expected)<3e-6);
+    }
+    lights.brakes.getColorAt(2,new THREE.Color()); // amber instances follow brake lamps
+    const amber=new THREE.Color();lights.brakes.getColorAt(2,amber);
+    assert.ok(amber.r>amber.g&&amber.g>amber.b);
+    lights.update({night:1},world,[car],24,'balanced',.52);
+    assert.equal(lights.brakes.count,2,'indicator off phase');
+    lights.update({night:1},world,[car],24,'balanced',0);
+    assert.equal(lights.brakes.count,2,'paused signal phase');
+    lights.update({night:1},world,[car],24,'balanced',.50);
+    assert.equal(lights.brakes.count,4,'indicator on phase');
+    car.driver.signal=0;
+    lights.update({night:1},world,[car],24,'balanced',0);
+    assert.equal(lights.brakes.count,2,'signal clears on completing manoeuvre');
   }finally{lights.dispose();}
 });

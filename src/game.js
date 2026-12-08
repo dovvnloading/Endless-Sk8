@@ -182,7 +182,7 @@ export class SkateGame {
   }
 
   _add(type, x, z, details = {}) {
-    const object = { id: this.nextId++, type, x, z, variant: 0, ...details };
+    const object = { id: this.nextId++, type, x, z, variant: 0, ...(type==='car'?{autonomous:true}:{}), ...details };
     // The moving queue may have reached a future row before it is generated.
     // Reserve full visible footprints rather than spawning inside traffic.
     if (!canPlaceSolid(object, this._state.objects)) return null;
@@ -344,7 +344,7 @@ export class SkateGame {
         const body = footprint(object);
         const halfWidth = body.halfWidth + COLLISION.rider.halfWidth;
         const halfLength = body.halfLength + COLLISION.rider.halfLength;
-        const contact = sweepBox(previous.x - object.x, previous.z - object.previousZ,
+        const contact = sweepBox(previous.x - (object.previousX ?? object.x), previous.z - object.previousZ,
           s.x - object.x, s.z - object.z, halfWidth, halfLength);
         if (!contact) continue;
         const height = obstacleHeight(object);
@@ -504,14 +504,14 @@ export class SkateGame {
       }
     }
 
-    stepTraffic(s.objects, dt, this.environment, s);
+    stepTraffic(s.objects, dt, this.environment, s, previous);
     this._resolveSolidContacts(previous);
     s.distance = Math.max(s.distance, s.z);
     s.score = Math.floor(s.distance * 2 + this.bonusScore);
 
     for (const object of s.objects) {
       if (object.collected || object.type === 'ramp') continue;
-      const x0 = previous.x - object.x;
+      const x0 = previous.x - (object.previousX ?? object.x);
       const x1 = s.x - object.x;
       const z0 = previous.z - object.previousZ;
       const z1 = s.z - object.z;
@@ -534,7 +534,7 @@ export class SkateGame {
         object.passed = true;
         const t = clamp(-z0 / (z1 - z0 || 1), 0, 1);
         const clearance = Math.abs(mix(x0, x1, t));
-        if (!object.hit && s.invincible <= 0 && clearance > COLLISION.car.halfWidth + COLLISION.rider.halfWidth + 0.04 && clearance < COLLISION.car.halfWidth + COLLISION.rider.halfWidth + 0.85 && s.y < 1.2) {
+        if (!object.hit && s.invincible <= 0 && clearance > footprint(object).halfWidth + COLLISION.rider.halfWidth + 0.04 && clearance < footprint(object).halfWidth + COLLISION.rider.halfWidth + 0.85 && s.y < 1.2) {
           s.nearMisses++;
           const points = this._reward(75, 2);
           this._emit('near-miss', { label: 'CLOSE CALL', points, objectId: object.id });

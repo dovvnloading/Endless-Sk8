@@ -1,3 +1,4 @@
+import { carYaw } from './collision.js';
 import * as THREE from 'three';
 import { groundHeight, ROAD_ANGLE, ROAD_SURFACE_HEIGHT, SIDEWALK_SURFACE_HEIGHT } from './geometry.js';
 
@@ -32,10 +33,13 @@ export class NightLights {
     });
     this.brakeColor=new THREE.Color('#ff5942');
     this.tailColor=new THREE.Color('#a92725');
+    this.signalColor=new THREE.Color('#ffc14c');
+    this.signalTime=0;
     this.overlays=[this.pools,this.beams];
   }
 
-  update(environment,world,objects,playerZ,quality) {
+  update(environment,world,objects,playerZ,quality,dt=0) {
+    this.signalTime=(this.signalTime+Math.max(0,dt))%1.0;
     const level=Math.max(environment.night || 0,(environment.fog || 0)*.3,(environment.rain || 0)*.18);
     const strength=THREE.MathUtils.clamp((level-.02)/.98,0,1);
     const lamps=strength>0?(world.getStreetLights?.(playerZ,110) || []):[];
@@ -52,11 +56,13 @@ export class NightLights {
     count=0;
     for(const car of objects) {
       if(strength===0||car.type!=='car'||Math.abs(car.z-playerZ)>85||count>=48)continue;
-      const direction=car.direction || 1,z=car.z+direction*6.15;
+      const yaw=carYaw(car),sin=Math.sin(yaw),cos=Math.cos(yaw),direction=car.direction<0?-1:1;
       // Two optical cones, each starting in front of its own headlamp.
       for(const side of [-1,1]){
-        this.pivot.position.set(car.x+side*.67,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
-        this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,direction>0?0:Math.PI);
+        const localSide=side*direction;
+        const z=car.z+6.15*cos-localSide*.67*sin;
+        this.pivot.position.set(car.x+localSide*.67*cos+6.15*sin,groundHeight(z)+ROAD_SURFACE_HEIGHT+.025,z);
+        this.pivot.rotation.set(-Math.PI/2+ROAD_ANGLE,0,yaw);
         this.pivot.scale.set(2.5,9,1);this.pivot.updateMatrix();
         this.beams.setMatrixAt(count++,this.pivot.matrix);
       }
@@ -65,9 +71,8 @@ export class NightLights {
     count=0;
     for(const car of objects) {
       if(car.type!=='car'||Math.abs(car.z-playerZ)>85||(!car.braking&&strength<.35)||count>=46)continue;
-      const direction=car.direction||1;
       for(const side of [-1,1]){
-        this.pivot.rotation.set(ROAD_ANGLE,direction<0?Math.PI:0,0);
+        this.pivot.rotation.set(ROAD_ANGLE,carYaw(car),0);
         // Use the car's exact pitch/yaw transform, keeping each glowing insert
         // attached to the rear lens in either direction on the sloping road.
         this.pivot.position.set(side*.67,.74,-1.742).applyQuaternion(this.pivot.quaternion);
@@ -77,6 +82,20 @@ export class NightLights {
         this.pivot.scale.setScalar(car.braking?1:.82);this.pivot.updateMatrix();
         this.brakes.setColorAt(count,car.braking?this.brakeColor:this.tailColor);
         this.brakes.setMatrixAt(count++,this.pivot.matrix);
+      }
+    }
+    // Reuse the existing bounded lens batch for turn indicators. Brake
+    // lights retain priority if the visible traffic pool is unusually full.
+    if(this.signalTime<.55)for(const car of objects){
+      const side=car.driver?.signal;
+      if(car.type!=='car'||!side||Math.abs(car.z-playerZ)>85||count>=47)continue;
+      for(const [x,y,z,w,h] of [[side*.84,.73,1.765,.25,.45],[side*.67,.795,-1.77,.60,.21]]){
+        this.pivot.rotation.set(ROAD_ANGLE,carYaw(car),0);
+        this.pivot.position.set(x,y,z).applyQuaternion(this.pivot.quaternion);
+        this.pivot.position.x+=car.x;this.pivot.position.y+=groundHeight(car.z)+ROAD_SURFACE_HEIGHT;
+        this.pivot.position.z+=car.z;
+        this.pivot.scale.set(w,h,1);this.pivot.updateMatrix();
+        this.brakes.setColorAt(count,this.signalColor);this.brakes.setMatrixAt(count++,this.pivot.matrix);
       }
     }
     this.brakes.count=count;this.brakes.visible=count>0;this.brakes.instanceMatrix.needsUpdate=count>0;

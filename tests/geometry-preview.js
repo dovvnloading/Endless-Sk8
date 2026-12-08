@@ -1,3 +1,4 @@
+import { stepTraffic } from '../src/traffic.js';
 import { SkateGame } from '../src/game.js';
 import { SkateScene } from '../src/scene.js';
 import { EnvironmentController } from '../src/environment.js';
@@ -33,6 +34,7 @@ const cases = {
   overview: {z:0},
   fleet: {z:12,target:[0,.85,20],offset:[5,8,10],height:12.5,fleet:true,motion:true},
   'fleet-night': {z:12,target:[0,.85,20],offset:[5,8,-10],height:12.5,fleet:true,motion:true,environment:{timeOfDay:'night'}},
+  'ai-traffic': {z:12,target:[1.4,.8,19],offset:[7,11,9],height:17,aiTraffic:true,environment:{timeOfDay:'night'}},
   ramp: {z:28, y:rampDeckHeight(-1), pitch:RAMP_SURFACE_ANGLE,
     target:[0,1.1,29], offset:[8,9,-8], height:7.2},
   kickflip: {z:40, y:2.4, airborne:true, flip:0.45,
@@ -84,6 +86,14 @@ window.renderGeometryCase = (name, quality = initialQuality) => {
   view.resize();
   game.state.z = spec.z;
   if(spec.fleet)game.state.objects=[0,1,2,3].map((variant)=>({id:900+variant,type:'car',x:(variant-1.5)*3.3,z:20,direction:1,speed:0,variant,color:['#e9b95e','#87aaa7','#e6a49b','#7590a8'][variant],braking:true}));
+  if(spec.aiTraffic){
+    const follower={id:902,type:'car',x:3.25,z:0,speed:5.2,autonomous:true,variant:1,color:'#e9b95e'};
+    const leader={id:903,type:'car',x:3.25,z:24,speed:1.3,autonomous:true,variant:2,color:'#87aaa7'};
+    game.state.objects=[leader,follower];
+    for(let i=0;i<240;i++)stepTraffic(game.state.objects,1/60);
+    if(!(follower.x<3.05&&Math.abs(follower.driver.yaw)>.01&&follower.driver.signal))
+      throw new Error('AI traffic fixture did not reach a live turning manoeuvre');
+  }
   game.state.y = spec.y ?? 0;
   game.state.grounded = !spec.airborne;
   game.state.surfacePitch = spec.pitch ?? ROAD_ANGLE;
