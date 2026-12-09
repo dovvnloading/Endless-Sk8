@@ -305,6 +305,12 @@ export class GameAudio {
         this.noise(time, 0.21, 0.075, 2200, 'bandpass');
         this.tone(622.25, time + 0.025, 0.13, 0.065);
         break;
+      case 'line-complete':
+        [523.25, 659.25, 783.99].forEach((note, i) => this.tone(note, time + .09 * i, .28, .065, 'sine'));
+        break;
+      case 'line-gold':
+        [523.25, 659.25, 783.99, 1046.5].forEach((note, i) => this.tone(note, time + .085 * i, .32, .07, 'sine'));
+        break;
       case 'gameover':
         [523.25, 440, 349.23, 261.63].forEach((note, i) => this.tone(note, time + i * 0.12, 0.4, 0.1, 'triangle'));
         break;

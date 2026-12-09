@@ -1,4 +1,5 @@
 import { carYaw } from './collision.js';
+import { lineCue } from './line-challenges.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -88,6 +89,12 @@ export class SkateScene {
     this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.halo.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.halo);
+    // One reused, depth-tested road marker; no meshes per coin or ramp.
+    this.lineMarker = new THREE.Mesh(new THREE.RingGeometry(.85, 1.06, 24),
+      new THREE.MeshBasicMaterial({ color: '#dcff52', transparent: true, opacity: .85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.lineMarker.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
+    this.lineMarker.visible = false;
+    this.scene.add(this.lineMarker);
     this.contactTexture = createContactTexture();
     this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.5), new THREE.MeshBasicMaterial({ map: this.contactTexture, color: '#172227', opacity: .3, transparent: true, depthWrite: false }));
     this.contactShadow.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
@@ -206,6 +213,7 @@ export class SkateScene {
     this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();this.harbor.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
+    this.lineMarker.visible=false;
     for(const particle of this.particles.particles){particle.age=particle.life;}
     this.particles.update(.001);
   }
@@ -219,6 +227,7 @@ export class SkateScene {
     if(event.type==='ramp'){this.particles.burst(p,'#e4f2cc',25,3);this.landing=.15;}
     if(event.type==='land'){this.particles.burst(p,event.kickflip?'#d1f3bb':'#e4d8bc',event.kickflip?30:16,2.4);this.landing=.25;}
     if(event.type==='near-miss')this.particles.burst(p,'#fff0b0',15,3);
+    if(event.type==='line-complete')this.particles.burst(p,event.gold?'#f5cf78':'#dcff52',event.gold?22:12,2.5);
     if(event.type==='hit'){this.particles.burst(p,'#f2af8d',28,4.1);this.shake=.35;}
   }
 
@@ -248,6 +257,12 @@ export class SkateScene {
     this.halo.position.set(state.x,groundHeight(state.z)+.105,state.z);
     this.halo.material.opacity=moving?.46:.7;
     this.halo.scale.setScalar(1+(this.settings.motion?Math.sin(this.time*2)*.035:0));
+    const cue = moving ? lineCue(state.line, state) : null;
+    this.lineMarker.visible=Boolean(cue);
+    if(cue){
+      this.lineMarker.position.set(cue.x,groundHeight(cue.z)+ROAD_SURFACE_HEIGHT+.035,cue.z);
+      this.lineMarker.scale.setScalar(cue.kind==='ramp'?1.35:.9);
+    }
     const active=new Set();
     for(const obj of state.objects){
       if(obj.collected||obj.z<state.z-55||obj.z>state.z+100)continue;
