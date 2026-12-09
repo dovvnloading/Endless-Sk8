@@ -3,6 +3,7 @@ import './session-ui.css';
 import { addSession, normalizeHistory, durationLabel } from './session-data.js';
 import { menuDirection, nextMenuIndex, MenuRepeat } from './menu-input.js';
 import { SkateGame, GAME_CONFIG } from './game.js';
+import { createRideHud, formatNumber } from './ride-ui.js';
 import { SkateScene } from './scene.js';
 import { GameAudio } from './audio.js';
 import { FrameMeter } from './frame-meter.js';
@@ -32,7 +33,9 @@ const settings = {
 const storedBest = read('endless-sk8-best', {});
 let history=normalizeHistory(read('endless-sk8-history',[]));
 const validRecord = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
-let best = {distance: validRecord(storedBest.distance), score: validRecord(storedBest.score)};
+let best = {distance: validRecord(storedBest.distance), score: validRecord(storedBest.score),
+  lines: validRecord(storedBest.lines), lineStreak: validRecord(storedBest.lineStreak),
+  lineScore: validRecord(storedBest.lineScore), golds: validRecord(storedBest.golds)};
 let scene, game, audio, environment;
 const keys = new Set();
 const pointers = new Map(['left','right','jump','brake','tuck'].map(key => [key,new Set()]));
@@ -48,9 +51,13 @@ const frameMeter = new FrameMeter();
 const perf = document.createElement('div');
 perf.id = 'performance-meter'; perf.hidden = true; app.appendChild(perf);
 const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('debug');
-const format = n => Math.floor(n).toLocaleString();
-const setInputMode = mode => { if(app.dataset.input!==mode) app.dataset.input=mode; };
-const modalKickers = {pause:'Session / on hold',help:'Rider guide',settings:'Game / preferences',conditions:'Course / customize',end:'Session / results',history:'Rider / session log'};
+const format = formatNumber;
+const rideHud = createRideHud(document, GAME_CONFIG.maxSpeed);
+const setInputMode = mode => {
+  if(app.dataset.input===mode) return;
+  app.dataset.input=mode;
+  if(game) syncInputControls();
+};
 const modalAction = (action, label, primary = false) => `<button class="${primary?'primary-button':'secondary-button'}" data-action="${action}">${label}</button>`;
 const backgroundIds = ['topbar','welcome','hud','controls-hint','mobile-controls','game-view','conditions-button'];
 const conditionPresets = Object.freeze({
@@ -134,6 +141,7 @@ function clearToast() {
   $('trick-toast').hidden = true;
 }
 function toast(label, detail = '', duration = 1250, kind = 'trick') {
+  if(kind!=='hit' && !$('trick-toast').hidden && $('trick-toast').dataset.kind==='hit') return;
   clearTimeout(toastTimer);
   $('trick-label').textContent = label;
   $('trick-points').textContent = detail;
@@ -164,7 +172,14 @@ function syncPreferences() {
   audio?.setMuted(settings.muted);
   perf.hidden = !(settings.showFps || debug);
   $('best-distance').textContent = best.distance > 0 ? `${format(best.distance)} m` : '—';
-  $('best-score').textContent = best.score > 0 ? format(best.score) : '—';
+  $('best-score-label').textContent = !best.lineScore && best.score ? 'Classic best' : 'Best score';
+  $('best-score').textContent = best.lineScore || best.score ? format(best.lineScore || best.score) : '—';
+}
+function syncInputControls() {
+  const playing = game.state.phase === 'playing';
+  const touch = touchDevice() && app.dataset.input !== 'gamepad';
+  $('controls-hint').hidden = !playing || touch;
+  $('mobile-controls').hidden = !playing || !touch;
 }
 function syncPhase() {
   const phase = game.state.phase, ready = phase === 'ready', playing = phase === 'playing', touch = touchDevice();
@@ -175,8 +190,7 @@ function syncPhase() {
   $('welcome').hidden = !ready;
   $('hud').hidden = ready;
   $('pause-button').hidden = !playing && phase!=='paused';
-  $('controls-hint').hidden = !playing || touch;
-  $('mobile-controls').hidden = !playing || !touch;
+  syncInputControls();
   $('player-tag').hidden = !!modalKind || !(ready || (playing && game.state.distance < 10));
   if (!playing) clearToast();
   audio?.setPlaying(playing);
@@ -188,24 +202,20 @@ function syncPhase() {
 }
 function updateHud() {
   const s = game.state;
-  $('score-value').textContent = format(s.score);
-  $('distance-value').textContent = `${format(s.distance)} m`;
-  $('coins-value').textContent = format(s.coins);
-  $('speed-value').textContent = Math.round(s.speed*3.6);
-  $('speed-meter').style.width = `${Math.min(100,s.speed/GAME_CONFIG.maxSpeed*100)}%`;
-  $('lives').setAttribute('aria-label',`${s.lives} hearts remaining`);
-  Array.from($('lives').children).forEach((heart,i)=>heart.classList.toggle('lost',i>=s.lives));
-  $('combo').hidden = s.combo < 2 || s.phase !== 'playing';
-  $('combo-value').textContent = `×${s.combo}`;
-  $('combo-meter').style.transform=`scaleX(${game.comboRemaining})`;
+  rideHud.update(s,game.comboRemaining);
   if(s.distance >= 10) $('player-tag').hidden = true;
 }
+
 function recordRun() {
-  if(runRecorded || game.state.phase==='ready') return {distance:false,score:false};
+  if(runRecorded || game.state.phase==='ready') return {};
   runRecorded = true;
   const s=game.state;
-  const records={distance:s.distance>best.distance,score:s.score>best.score};
-  best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,s.score)};
+  const classicScore = s.score - s.line.bonus;
+  const records={distance:s.distance>best.distance,score:s.score>best.lineScore,classic:classicScore>best.score,
+    lines:s.line.completed>best.lines,golds:s.line.golds>best.golds,streak:s.line.bestStreak>best.lineStreak};
+  best={distance:Math.max(best.distance,s.distance),score:Math.max(best.score,classicScore),
+    lineScore:Math.max(best.lineScore,s.score), lines:Math.max(best.lines,s.line.completed),
+    lineStreak:Math.max(best.lineStreak,s.line.bestStreak), golds:Math.max(best.golds,s.line.golds)};
   save('endless-sk8-best',best);
   history=addSession(history,s);save('endless-sk8-history',history);
   syncPreferences();
@@ -237,12 +247,15 @@ function openModal(kind,html,fromPause=false) {
   modalKind=kind;
   modalFromPause=fromPause;
   conditionsReturn=null;
-  $('modal-content').innerHTML=`<span class="modal-kicker">${modalKickers[kind]||'Session'}</span>${html}<p class="pad-hint"><kbd>A / ✕</kbd> Select &nbsp; <kbd>B / ○</kbd> Back &nbsp; <kbd>← →</kbd> Adjust</p>`;
-  $('modal-content').querySelector('h2').id='modal-title';
+  $('modal').dataset.kind=kind;
+  $('modal-content').innerHTML=`${html}<p class="pad-hint"><kbd>A / ✕</kbd> Select &nbsp; <kbd>B / ○</kbd> Back &nbsp; <kbd>← →</kbd> Adjust</p>`;
+  const heading=$('modal-content').querySelector('h2');
+  $('modal-title').textContent=heading.textContent;
+  heading.remove();
   $('modal-close').setAttribute('aria-label',kind==='end'?'Return to menu':fromPause?'Back to pause menu':'Close dialog');
   $('modal-backdrop').hidden=false;
   setBackgroundInert(true); syncPhase(); updateHud();
-  $('modal').scrollTop=0; $('modal').focus({preventScroll:true});
+  $('modal-content').scrollTop=0; $('modal').focus({preventScroll:true});
   if(app.dataset.input==='gamepad') focusMenuPrimary();
 }
 function dismissModal(resume=true,restore=true) {
@@ -266,18 +279,26 @@ function closeModal() {
     $('modal').querySelector('[data-action="conditions"]').focus({preventScroll:true});
     return;
   }
-  if(modalFromPause) { showPause(); return; }
+  if(modalFromPause) {
+    const action=modalKind==='help'?'help':modalKind==='settings'?'settings':'conditions';
+    showPause();
+    $('modal').querySelector('[data-action="'+action+'"]')?.focus({preventScroll:true});
+    return;
+  }
   dismissModal();
 }
 function showPause() {
   const s=game.state;
-  openModal('pause',`<h2>Paused</h2><p>Take a break. Your current ride is on hold.</p>
+  const a=s.line.active;
+  openModal('pause',`<h2>Paused</h2>
+    <div class="pause-resume">${modalAction('resume','Resume ride',true)}</div>
     <div class="pause-summary" aria-label="Current run"><div><span>Score</span><strong>${format(s.score)}</strong></div><div><span>Distance</span><strong>${format(s.distance)} m</strong></div></div>
+    <p class="pause-secondary">${s.lives}/3 hearts · ${format(s.coins)} coins · ${Math.round(s.speed*3.6)} km/h</p>
+    <div class="pause-line"><div><strong>${a.title}</strong><span>${Math.max(0,Math.ceil(a.deadline-s.distance))} m left</span></div><p>${a.goals.map(g=>g.label+' '+format(g.value)+'/'+format(g.target)).join(' · ')}</p></div>
     <div class="modal-actions">
-      ${modalAction('resume','Resume ride',true)}
       <div class="modal-actions-row">${modalAction('settings','Settings')}${modalAction('help','Controls')}</div>
       ${modalAction('conditions','Ride conditions')}
-      ${modalAction('restart','Restart run')}${modalAction('home','Main menu')}
+      <div class="modal-actions-row">${modalAction('restart','Restart run')}${modalAction('home','End ride')}</div>
     </div>`);
 }
 function pauseRun() {
@@ -285,28 +306,38 @@ function pauseRun() {
   if(game.state.phase==='playing') showPause();
 }
 function showHelp(fromPause=false) {
-  const touch=touchDevice();
-  const items=touch?[
-    ['Left / Right','Steer','Hold either arrow to carve.'],
+  const pad=app.dataset.input==='gamepad', touch=!pad && touchDevice();
+  const items=pad?[
+    ['<kbd>LS</kbd>','Steer','Move the left stick.'],
+    ['<kbd>A / ✕</kbd>','Ollie / kickflip','Release and press again in the air.'],
+    ['<kbd>LT</kbd>','Brake','Hold to slow down.'],
+    ['<kbd>RT</kbd>','Tuck','Hold for extra speed.'],
+    ['<kbd>Start</kbd>','Pause','Open the pause menu.'],
+  ]:touch?[
+    ['Left / right','Steer','Hold either arrow to carve.'],
     ['Ollie','Jump / kickflip','Tap again while airborne for a kickflip.'],
     ['Brake','Slow down','Hold to reduce speed.'],
-    ['Tuck','Speed up','Hold to accelerate.'],
-    ['Pause','Pause','Tap the pause button at the top.'],
+    ['Tuck','Speed up','Hold for extra speed.'],
+    ['Pause','Pause','Tap the pause button.'],
   ]:[
     ['<kbd>A</kbd><kbd>D</kbd>','Steer','Arrow keys work too.'],
-    ['<kbd>Space</kbd>','Ollie / kickflip','Release and press again in the air to flip.'],
+    ['<kbd>Space</kbd>','Ollie / kickflip','Release and press again in the air.'],
     ['<kbd>S</kbd>','Brake','Hold to slow down.'],
     ['<kbd>Shift</kbd>','Tuck','Hold for extra speed.'],
     ['<kbd>P</kbd><kbd>Esc</kbd>','Pause','Press R to restart.'],
   ];
-  openModal('help',`<h2>How to play</h2><p>Roll downhill automatically. Avoid traffic, collect coins and ride ramps to build your combo.</p>
-    <div class="help-list">${items.map(([keys,title,detail])=>`<div class="help-item"><span>${keys}</span><div><strong>${title}</strong><small>${detail}</small></div></div>`).join('')}</div>
-    <p class="help-footnote">Three impacts end a run. Standard gamepads: left stick to steer, bottom face button to jump, triggers for speed, Start to pause. In menus, use the D-pad or left stick to navigate, bottom face button to select and right face button to go back.</p>
-    <div class="modal-actions">${modalAction(game.state.phase==='ready'?'start':'close',game.state.phase==='ready'?'Start ride':fromPause?'Back to pause':'Resume ride',true)}</div>`,fromPause);
+  openModal('help','<h2>How to play</h2><p>Gravity moves you downhill. Steer around traffic and use ramps to catch air.</p>'+
+    '<div class="help-list">'+items.map(([keys,title,detail])=>'<div class="help-item"><span>'+keys+'</span><div><strong>'+title+'</strong><small>'+detail+'</small></div></div>').join('')+'</div>'+
+    '<div class="help-rules"><h3>Scoring</h3><dl><div><dt>Combo</dt><dd>Link coins and clean tricks before the combo expires.</dd></div>'+
+    '<div><dt>Lines</dt><dd>Finish the goals before the distance runs out. The road ring marks a useful coin or ramp. A miss only ends your line streak.</dd></div>'+
+    '<div><dt>Gold</dt><dd>Finish early without contact for 20% extra points. The gold distance is shown below the goals.</dd></div>'+
+    '<div><dt>Hearts</dt><dd>Three hits end the ride. For clean passes, clear a car completely; keep your distance.</dd></div></dl></div>'+
+    '<div class="modal-actions">'+modalAction(game.state.phase==='ready'?'start':'close',game.state.phase==='ready'?'Start ride':fromPause?'Back to pause':'Resume ride',true)+'</div>',fromPause);
 }
+
 function showSettings(fromPause=false) {
   openModal('settings',`<h2>Settings</h2><p>Changes are saved on this device.</p>
-    <label class="settings-row"><span>Picture quality<small>Cinematic brings out the finest light and detail.</small></span><select class="setting-select" id="quality-setting"><option value="high">Cinematic</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>
+    <label class="settings-row"><span>Picture quality<small>Higher settings use more GPU power.</small></span><select class="setting-select" id="quality-setting"><option value="high">Cinematic</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>
     <label class="settings-row"><span>Camera<small>Choose how much of the city you see.</small></span><select class="setting-select" id="zoom-setting"><option value="extra">Extra wide</option><option value="wide">Wide</option></select></label>
     <label class="settings-row"><span>Sound &amp; music</span><input class="toggle" id="sound-setting" type="checkbox"></label>
     <label class="settings-row"><span>Lens &amp; film effects<small>Soft glare, lens flare and fine photographic grain.</small></span><input class="toggle" id="lens-setting" type="checkbox"></label>
@@ -353,21 +384,51 @@ function showHistory() {
 function showEnd() {
   const s=game.state;
   if(s.phase!=='crashed') return;
-  const records=recordRun();
-  const badge=records.score&&records.distance?'New score and distance records':records.score?'New best score':records.distance?'New best distance':'';
+  const records=recordRun(), labels=[];
+  if(records.score) labels.push('score');
+  if(records.distance) labels.push('distance');
+  if(records.lines) labels.push('lines');
+  if(records.golds) labels.push('gold clears');
+  if(records.streak) labels.push('streak');
+  if(records.classic && !records.score) labels.push('classic score');
+  const badge=labels.length ? 'New best: '+labels.join(' · ') : '';
+  const stat=(label,value)=>'<div><strong>'+value+'</strong><span>'+label+'</span></div>';
+  const record=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
   openModal('end',`<h2>Run complete</h2>
-    <div class="end-score"><span>Final score</span><strong>${format(s.score)}</strong>${badge?`<div class="best-badge">${badge}</div>`:''}</div>
-    <div class="end-stats"><div><strong>${format(s.distance)} m</strong><span>Distance</span></div><div><strong>${format(s.coins)}</strong><span>Coins</span></div><div><strong>${format(s.flips)}</strong><span>Kickflips</span></div></div>
-    <div class="end-stats end-telemetry"><div><strong>×${s.bestCombo}</strong><span>Best combo</span></div><div><strong>${Math.round(s.peakSpeed*3.6)} <small>km/h</small></strong><span>Top speed</span></div><div><strong>${durationLabel(s.elapsed)}</strong><span>Ride time</span></div><div><strong>${format(s.nearMisses)}</strong><span>Close calls</span></div><div><strong>${format(s.ramps)}</strong><span>Ramps</span></div><div><strong>${s.totalAirTime.toFixed(1)} <small>s</small></strong><span>Air time</span></div></div>
-    <div class="end-record"><span>Personal best <strong>${format(best.score)}</strong></span><span>Best distance <strong>${format(best.distance)} m</strong></span></div>
-    <div class="modal-actions">${modalAction('restart','Ride again',true)}${modalAction('home','Main menu')}</div>`);
+    <div class="end-score"><span>Final score</span><strong>${format(s.score)}</strong>${badge?`<div class="best-badge">${badge}</div>`:''}
+      <div class="score-breakdown"><span>Ride ${format(s.score-s.line.bonus)}</span><span>+ ${format(s.line.bonus)} line bonus</span></div>
+    </div>
+    <div class="end-stats">${stat('Distance',format(s.distance)+' m')}${stat('Lines cleared',format(s.line.completed))}${stat('Gold clears',format(s.line.golds))}${stat('Best streak',format(s.line.bestStreak))}</div>
+    <p class="result-secondary">${format(s.coins)} coins · ${format(s.flips)} flips attempted</p>
+    <div class="modal-actions modal-actions-row">${modalAction('restart','Ride again',true)}${modalAction('home','Main menu')}</div>
+    <details class="personal-records"><summary>Ride statistics</summary><dl>
+      ${record('Best combo','×'+s.bestCombo)}${record('Top speed',Math.round(s.peakSpeed*3.6)+' km/h')}
+      ${record('Ride time',durationLabel(s.elapsed))}${record('Close calls',format(s.nearMisses))}
+      ${record('Ramps',format(s.ramps))}${record('Air time',s.totalAirTime.toFixed(1)+' s')}
+    </dl></details>
+    <details class="personal-records"><summary>Personal bests</summary><dl>
+      ${record('Score',format(best.lineScore))}${record('Classic score',format(best.score))}
+      ${record('Distance',format(best.distance)+' m')}${record('Lines cleared',format(best.lines))}
+      ${record('Gold clears',format(best.golds))}${record('Line streak',format(best.lineStreak))}
+    </dl></details>`);
 }
+
 function handleEvent(event) {
+  if (event.type.startsWith('line-')) {
+    // The card is its own result display; never override a trick or hit toast.
+    rideHud.update(game.state,game.comboRemaining);
+    if (event.type === 'line-complete') {
+      audio?.play(event.gold ? 'line-gold' : 'line-complete');
+      scene?.event(event);
+      pulse($('score-value'));
+    }
+    return;
+  }
   scene?.event(event); audio?.play(event.type);
   if(['coin','land','near-miss'].includes(event.type))pulse($('score-value'));
   if(event.type==='hit')pulse($('lives'),'hit');
-  if(event.type==='ramp') toast('Big air',app.dataset.input==='gamepad'?'Press A / ✕ again to flip':touchDevice()?'Tap Ollie again to flip':'Press Space again to flip');
-  if(event.type==='trick') toast('Kickflip','Land it for style points');
+  if(event.type==='ramp') toast('Big air',game.state.flips ? '' : app.dataset.input==='gamepad'?'Press A / ✕ again to flip':touchDevice()?'Tap Ollie again to flip':'Press Space again to flip');
+  if(event.type==='trick') toast('Kickflip','Land cleanly');
   if(event.type==='near-miss'||event.type==='land') toast(event.label,event.points?`+${format(event.points)} points`:'');
   if(event.type==='hit' && event.lives) {updateHud();toast('Collision',`${event.lives} ${event.lives===1?'heart':'hearts'} remaining`,1400,'hit');}
   if(event.type==='gameover') {clearInputs();syncPhase();showEnd();}
@@ -375,7 +436,7 @@ function handleEvent(event) {
 // Menu focus stays in the visible, non-inert UI; the game view is never a menu target.
 function menuControls() {
   const root=modalKind?$('modal'):app;
-  return [...root.querySelectorAll('button:not(:disabled),a[href],select:not(:disabled),input:not(:disabled)')]
+  return [...root.querySelectorAll('button:not(:disabled),a[href],select:not(:disabled),input:not(:disabled),summary')]
     .filter(el=>!el.closest('[hidden],[inert]') && el.getClientRects().length && getComputedStyle(el).visibility!=='hidden');
 }
 function focusMenuPrimary() {
@@ -499,12 +560,12 @@ function bindKeyboard() {
   addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return;
     setInputMode('keyboard');
-    const interactive=e.target.closest?.('button,a,input,select,textarea,[contenteditable]');
+    const interactive=e.target.closest?.('button,a,input,select,textarea,summary,[contenteditable]');
     if(modalKind) {
       if(modalKind==='end'&&e.code==='KeyR'&&!e.repeat&&!interactive?.matches('input,select,textarea,[contenteditable]')) {e.preventDefault();startRun();return;}
       if(e.code==='Escape'||(e.code==='KeyP'&&modalKind==='pause')) {e.preventDefault();if(!e.repeat)closeModal();return;}
       if(e.code==='Tab'){
-        const focusables=[...$('modal').querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href]')].filter(el=>el.getClientRects().length);
+        const focusables=[...$('modal').querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href],summary')].filter(el=>el.getClientRects().length);
         const first=focusables[0],last=focusables.at(-1);
         if(e.shiftKey&&(document.activeElement===first||document.activeElement===$('modal'))) {e.preventDefault();last?.focus();}
         else if(!e.shiftKey&&document.activeElement===last) {e.preventDefault();first?.focus();}
@@ -564,7 +625,12 @@ async function init() {
     if(settings.color!==button.dataset.color){scene.setColor(button.dataset.color);syncPreferences();persistSettings();}
   });
   setInputMode(touchDevice()?'touch':'keyboard');
-  app.addEventListener('click',e=>{if(!e.target.closest('button:not(:disabled)')||settings.muted)return;audio.unlock().then(ok=>{if(ok&&!settings.muted)audio.play('ui-select');});});
+  // Capture before an action can remove its own modal button.
+  app.addEventListener('click',e=>{
+    const button=e.target.closest('button:not(:disabled)');
+    if(!button || button.closest('#mobile-controls') || settings.muted)return;
+    audio.unlock().then(ok=>{if(ok&&!settings.muted)audio.play('ui-select');});
+  },{capture:true});
   app.addEventListener('pointerdown',e=>setInputMode(e.pointerType==='touch'?'touch':'pointer'),{passive:true});
   bindTouch();bindKeyboard();
   addEventListener('resize',()=>{if(!fatalError){syncPhase();scene.resize();}});

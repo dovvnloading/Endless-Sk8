@@ -124,12 +124,8 @@ window.renderGeometryCase = (name, quality = initialQuality, {lensEffects=true} 
     view.ao.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(view.camera.projectionMatrixInverse);
   }
   // Count the complete final render, including shadows and postprocessing.
-  view.renderer.info.autoReset=false;
-  view.renderer.info.reset();
-  view.composer.render();
-  const renderBudget = {calls:view.renderer.info.render.calls,triangles:view.renderer.info.render.triangles,
-    geometries:view.renderer.info.memory.geometries,textures:view.renderer.info.memory.textures};
-  view.renderer.info.autoReset=true;
+  view.renderFrame();
+  const renderBudget = view.stats();
   if (view.renderer.getContext().isContextLost()) throw new Error('WebGL context lost');
   if (window.geometryShaderErrors.length || view.renderer.info.programs.some(program => program.diagnostics?.runnable === false)) {
     throw new Error('One or more geometry shaders did not compile');
@@ -138,6 +134,7 @@ window.renderGeometryCase = (name, quality = initialQuality, {lensEffects=true} 
     pixelRatio:view.renderer.getPixelRatio(), aoEnabled:view.ao.enabled,
     aoWidth:view.ao.width, aoHeight:view.ao.height,
     shadowSize:view.sun.shadow.mapSize.x,
+    samples:view.composer.renderTarget1.samples,fxaaEnabled:view.fxaa.enabled,
     opticsEnabled:view.optics.enabled, lensEffects:view.settings.lensEffects,
     motes:view.motes.geometry.drawRange.count,
     lightBudget:{halos:view.nightLights.halos.count,reflections:view.nightLights.reflections.count},

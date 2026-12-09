@@ -32,8 +32,8 @@ export function durationLabel(seconds) {
 // Slow menu-only dolly: bounded offsets preserve framing on narrow screens.
 // Start from the neutral gameplay camera and never alter the actual simulation.
 export function menuCameraOffset(time,aspect,enabled) {
-  if(!enabled)return {side:0,height:0,depth:0,target:0};
   const t=number(time);
+  if(!enabled || t===0)return {side:0,height:0,depth:0,target:0};
   const scale=aspect<.75?.35:1;
   return {side:Math.sin(t*.23)*5*scale,height:Math.sin(t*.17)*-3,
     depth:Math.sin(t*.19)*3*scale,target:Math.sin(t*.21)*1.5*scale};

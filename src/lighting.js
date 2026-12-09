@@ -4,13 +4,13 @@ import * as THREE from 'three';
 export const SUN_DIRECTION = new THREE.Vector3(-0.57, 0.7, 0.43).normalize();
 
 export const QUALITY_PRESETS = Object.freeze({
-  high: Object.freeze({ pixelRatio: 1.75, shadows: 4096, shadowBias: -.000035, normalBias: .035, aoScale: 1, bloom: true }),
-  balanced: Object.freeze({ pixelRatio: 1.3, shadows: 2048, shadowBias: -.00007, normalBias: .065, aoScale: .5, bloom: true }),
-  performance: Object.freeze({ pixelRatio: 1, shadows: 1024, shadowBias: -.00014, normalBias: .12, aoScale: 0, bloom: false }),
+  high: Object.freeze({ pixelRatio: 1.75, maxPixels: 8294400, samples: 4, shadows: 4096, shadowBias: -.000035, normalBias: .035, aoScale: 1, bloom: true }),
+  balanced: Object.freeze({ pixelRatio: 1.3, maxPixels: 4147200, samples: 2, shadows: 2048, shadowBias: -.00007, normalBias: .065, aoScale: .5, bloom: true }),
+  performance: Object.freeze({ pixelRatio: 1, maxPixels: 2073600, samples: 0, shadows: 1024, shadowBias: -.00014, normalBias: .12, aoScale: 0, bloom: false }),
 });
 
 export function qualityPreset(quality) {
-  return QUALITY_PRESETS[quality] || QUALITY_PRESETS.balanced;
+  return Object.hasOwn(QUALITY_PRESETS, quality) ? QUALITY_PRESETS[quality] : QUALITY_PRESETS.balanced;
 }
 
 /** Select two cached skies with a continuous handoff at the sunset boundary. */

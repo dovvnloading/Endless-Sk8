@@ -22,6 +22,8 @@ test('menu camera is neutral with reduced motion and bounded on every viewport',
   const neutral={side:0,height:0,depth:0,target:0};
   assert.deepEqual(menuCameraOffset(80,1.8,false),neutral);
   assert.deepEqual(menuCameraOffset(0,1.8,true),neutral);
+  assert.deepEqual(menuCameraOffset(-1,1.8,true),neutral);
+  assert.deepEqual(menuCameraOffset(NaN,1.8,true),neutral);
   for(let t=0;t<300;t+=.25){
     const wide=menuCameraOffset(t,1.8,true),narrow=menuCameraOffset(t,.6,true);
     assert.ok(Math.abs(wide.side)<=5&&Math.abs(wide.height)<=3&&Math.abs(wide.depth)<=3&&Math.abs(wide.target)<=1.5);

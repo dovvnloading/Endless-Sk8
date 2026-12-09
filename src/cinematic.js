@@ -17,7 +17,7 @@ export const OPTICS_PRESETS = Object.freeze({
 });
 
 export function opticsPreset(quality) {
-  return OPTICS_PRESETS[quality] || OPTICS_PRESETS.balanced;
+  return Object.hasOwn(OPTICS_PRESETS, quality) ? OPTICS_PRESETS[quality] : OPTICS_PRESETS.balanced;
 }
 
 /** Source-driven glare: an occluded lamp cannot generate a screen-space flare. */

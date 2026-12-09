@@ -1,5 +1,6 @@
 import { carYaw } from './collision.js';
 import { menuCameraOffset } from './session-data.js';
+import { lineCue } from './line-challenges.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -7,6 +8,8 @@ import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { renderPixelRatio, chooseRenderSamples } from './render-targets.js';
 import { CityWorld } from './world.js';
 import { createSurfaceMaterial, setSurfaceTime, setSurfaceEnvironment, setSurfaceSky, disposeSurfaceResources } from './materials.js';
 import { SUN_DIRECTION, qualityPreset, createDaylightEnvironment, createContactTexture, skyBlendForEnvironment, orientSkyToLight } from './lighting.js';
@@ -40,11 +43,21 @@ export class SkateScene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#b9cbd1');
     this.scene.fog = new THREE.Fog('#bdcbd0', 105, 255);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+    // The canvas only receives a fullscreen quad; antialias the scene target instead.
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
+    const gl = this.renderer.getContext();
+    this.maxRenderDimension = Math.min(this.renderer.capabilities.maxTextureSize,
+      gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+    this.hdrSamples = this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float')
+      ? Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || []) : [];
+    this.renderer.info.autoReset = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = .86;
     this.renderer.shadowMap.enabled = true;
+    // The RenderPass and SSAO normal pass share the same shadow map. Refresh
+    // it once per displayed frame, not for every renderer.render() call.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     container.appendChild(this.renderer.domElement);
@@ -90,6 +103,12 @@ export class SkateScene {
     this.halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.17, 20), new THREE.MeshBasicMaterial({ color: '#e4ffd0', transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
     this.halo.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
     this.scene.add(this.halo);
+    // One reused, depth-tested road marker; no meshes per coin or ramp.
+    this.lineMarker = new THREE.Mesh(new THREE.RingGeometry(.85, 1.06, 24),
+      new THREE.MeshBasicMaterial({ color: '#dcff52', transparent: true, opacity: .85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.lineMarker.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
+    this.lineMarker.visible = false;
+    this.scene.add(this.lineMarker);
     this.contactTexture = createContactTexture();
     this.contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.5), new THREE.MeshBasicMaterial({ map: this.contactTexture, color: '#172227', opacity: .3, transparent: true, depthWrite: false }));
     this.contactShadow.rotation.x = -Math.PI / 2 + ROAD_ANGLE;
@@ -116,7 +135,7 @@ export class SkateScene {
     }
     this.birdFlight = new BirdFlight();
     this.birds = createBirds(this.scene);
-    const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});target.samples=Math.min(4,this.renderer.capabilities.maxSamples);
+    const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
     this.composer = new EffectComposer(this.renderer,target);
     this.composer.addPass(new RenderPass(this.scene,this.camera));
     this.ao = new SSAOPass(this.scene,this.camera,1,1,24);
@@ -129,7 +148,7 @@ export class SkateScene {
       'vec3( 1.0 - occlusion )', 'vec3( 1.0 - occlusion * 0.64 )');
     // The normal override treats transparent meshes as opaque. Decorative
     // contact quads and particles must not become solid AO occluders.
-    const overlays=[this.halo,this.contactShadow,this.particles.mesh,this.motes.mesh,...this.weather.overlays,...this.nightLights.overlays];
+    const overlays=[this.halo,this.lineMarker,this.contactShadow,this.particles.mesh,this.motes.mesh,...this.weather.overlays,...this.nightLights.overlays];
     const overlayVisibility=new Array(overlays.length);
     const renderAO=this.ao.render.bind(this.ao);
     this.ao.render=(...args)=>{
@@ -148,20 +167,22 @@ export class SkateScene {
     this.optics=new ShaderPass(new THREE.ShaderMaterial(createOpticsShader(this.bloom)));
     this.composer.addPass(this.optics);
     this.composer.addPass(new OutputPass());
+    // FXAA operates on display-referred color and runs before film grain so
+    // the fallback smooths edges without smearing the grain pattern.
+    this.fxaa = new ShaderPass(FXAAShader);
+    this.composer.addPass(this.fxaa);
     this.film=new ShaderPass(filmShader);this.composer.addPass(this.film);
     this.projected = new THREE.Vector3();
     this.position = new THREE.Vector3();
     this.setQuality(settings.quality);
-    this.resize();
   }
 
   setQuality(quality) {
-    this.settings.quality=quality;
     const preset=qualityPreset(quality);
+    this.settings.quality=Object.hasOwn({ high: true, balanced: true, performance: true }, quality)?quality:'balanced';
     this.ao.enabled=preset.aoScale>0;
     this.bloom.enabled=preset.bloom;
     this.optics.enabled=preset.bloom&&this.settings.lensEffects!==false;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,preset.pixelRatio));
     this.renderer.shadowMap.enabled=true;
     const size=Math.min(preset.shadows,this.renderer.capabilities.maxTextureSize);
     // A 1024px map covers larger world-space texels than Cinematic. Bias
@@ -170,29 +191,66 @@ export class SkateScene {
     this.sun.shadow.bias=preset.shadowBias*shadowScale;
     this.sun.shadow.normalBias=preset.normalBias*shadowScale;
     if(this.sun.shadow.mapSize.x!==size){this.sun.shadow.mapSize.set(size,size);this.sun.shadow.map?.dispose();this.sun.shadow.map=null;}
-    if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.resize();}
+    if(this.composer)this.resize();
   }
 
   resize() {
-    this.width=Math.max(1,this.container.clientWidth);this.height=Math.max(1,this.container.clientHeight);
-    const aspect=this.width/this.height;
+    const width=Math.max(1,this.container.clientWidth),height=Math.max(1,this.container.clientHeight);
+    const preset=qualityPreset(this.settings.quality);
+    const ratio=renderPixelRatio(width,height,window.devicePixelRatio,preset,this.maxRenderDimension);
+    const sizeChanged=width!==this.width||height!==this.height||ratio!==this.renderRatio;
+    const aoChanged=this.aoScale!==preset.aoScale;
+    const bloomChanged=this.bloomActive!==preset.bloom;
+    const ratioChanged=ratio!==this.renderRatio;
+    this.width=width;this.height=height;this.renderRatio=ratio;
+    this.aoScale=preset.aoScale;this.bloomActive=preset.bloom;
+
+    const aspect=width/height;
     // Portrait play needs a readable rider and road, not the desktop shot
     // cropped into a narrow column. The preview still shows the city.
-    const compact=aspect<.75 || this.height<480;
+    const compact=aspect<.75 || height<480;
     this.viewHeight=compact?(this.settings.zoom==='extra'?52:42):(this.settings.zoom==='extra'?76:61);
     this.viewHeight=Math.max(this.viewHeight,18/aspect);
-    this.camera.left=-this.viewHeight*aspect/2;this.camera.right=this.viewHeight*aspect/2;
-    this.camera.top=this.viewHeight/2;this.camera.bottom=-this.viewHeight/2;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(this.width,this.height);
-    this.composer.setSize(this.width,this.height);
-    const ratio=this.renderer.getPixelRatio();
-    this.film.uniforms.resolution.value.set(Math.round(this.width*ratio),Math.round(this.height*ratio));
-    this.optics.uniforms.resolution.value.copy(this.film.uniforms.resolution.value);
-    const aoScale=qualityPreset(this.settings.quality).aoScale;
-    if(aoScale>0){
-      const ratio=this.renderer.getPixelRatio()*aoScale;
-      this.ao.setSize(Math.max(1,Math.round(this.width*ratio)),Math.max(1,Math.round(this.height*ratio)));
+    const halfWidth=this.viewHeight*aspect/2,halfHeight=this.viewHeight/2;
+    const projectionChanged=this.camera.left!==-halfWidth||this.camera.right!==halfWidth
+      ||this.camera.top!==halfHeight||this.camera.bottom!==-halfHeight;
+    if(projectionChanged){
+      Object.assign(this.camera,{left:-halfWidth,right:halfWidth,top:halfHeight,bottom:-halfHeight});
+      this.camera.updateProjectionMatrix();
+    }
+
+    const samples=chooseRenderSamples(preset.samples,this.hdrSamples);
+    for(const target of [this.composer.renderTarget1,this.composer.renderTarget2]){
+      if(target.samples!==samples){
+        target.samples=samples;
+        target.dispose(); // samples alone do not trigger WebGLRenderTarget.setSize()
+      }
+    }
+    this.fxaa.enabled=samples===0;
+
+    if(sizeChanged){
+      if(this.renderer.getPixelRatio()!==ratio)this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(width,height);
+      if(ratioChanged)this.composer.setPixelRatio(ratio);
+      this.composer.setSize(width,height);
+      this.renderer.getDrawingBufferSize(this.film.uniforms.resolution.value);
+      this.optics.uniforms.resolution.value.copy(this.film.uniforms.resolution.value);
+      const pixels=this.film.uniforms.resolution.value;
+      this.fxaa.uniforms.resolution.value.set(1/Math.max(1,pixels.x),1/Math.max(1,pixels.y));
+    }
+    // Disabled effects must not retain full-size targets after a quality
+    // change. Restore their intended sizes even when DPR stayed the same.
+    if(sizeChanged||aoChanged){
+      this.ao.setSize(Math.max(1,Math.round(width*ratio*preset.aoScale)),
+        Math.max(1,Math.round(height*ratio*preset.aoScale)));
+    }
+    if(sizeChanged||bloomChanged){
+      this.bloom.setSize(preset.bloom?width*ratio:1,preset.bloom?height*ratio:1);
+    }
+    // Zoom can change the projection without changing any GPU target size.
+    if(projectionChanged){
+      this.ao.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(this.camera.projectionMatrix);
+      this.ao.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(this.camera.projectionMatrixInverse);
     }
   }
 
@@ -208,6 +266,7 @@ export class SkateScene {
     this.neighborhood.reset();this.weather.reset();this.birdFlight.reset();this.harbor.reset();
     for(const mesh of this.objects.values())this.scene.remove(mesh);
     this.objects.clear();
+    this.lineMarker.visible=false;
     for(const particle of this.particles.particles){particle.age=particle.life;}
     this.particles.update(.001);
   }
@@ -221,6 +280,7 @@ export class SkateScene {
     if(event.type==='ramp'){this.particles.burst(p,'#e4f2cc',25,3);this.landing=.15;}
     if(event.type==='land'){this.particles.burst(p,event.kickflip?'#d1f3bb':'#e4d8bc',event.kickflip?30:16,2.4);this.landing=.25;}
     if(event.type==='near-miss')this.particles.burst(p,'#fff0b0',15,3);
+    if(event.type==='line-complete')this.particles.burst(p,event.gold?'#f5cf78':'#dcff52',event.gold?22:12,2.5);
     if(event.type==='hit'){this.particles.burst(p,'#f2af8d',28,4.1);this.shake=.35;}
   }
 
@@ -250,6 +310,12 @@ export class SkateScene {
     this.halo.position.set(state.x,groundHeight(state.z)+.105,state.z);
     this.halo.material.opacity=moving?.46:.7;
     this.halo.scale.setScalar(1+(this.settings.motion?Math.sin(this.time*2)*.035:0));
+    const cue = moving ? lineCue(state.line, state) : null;
+    this.lineMarker.visible=Boolean(cue);
+    if(cue){
+      this.lineMarker.position.set(cue.x,groundHeight(cue.z)+ROAD_SURFACE_HEIGHT+.035,cue.z);
+      this.lineMarker.scale.setScalar(cue.kind==='ramp'?1.35:.9);
+    }
     const active=new Set();
     for(const obj of state.objects){
       if(obj.collected||obj.z<state.z-55||obj.z>state.z+100)continue;
@@ -300,9 +366,10 @@ export class SkateScene {
     poseBirds(this.birds, this.birdFlight.update(animdt, state.z, this.settings.motion !== false));
     this.harbor.update(animdt,state.z,this.settings.motion!==false,atmosphere);
     this.cameraZ=THREE.MathUtils.lerp(this.cameraZ,state.z,1-Math.exp(-animdt*10));
-    if(state.phase==='ready'&&this.settings.motion)this.menuTime+=animdt;
+    const menuMotion=state.phase==='ready'&&this.settings.motion;
+    if(menuMotion)this.menuTime+=animdt;
     else this.menuTime=0;
-    const shot=menuCameraOffset(this.menuTime,this.width/this.height,state.phase==='ready'&&this.settings.motion);
+    const shot=menuCameraOffset(this.menuTime,this.width/this.height,menuMotion);
     const z=this.cameraZ+12;
     const y=groundHeight(z);
     this.shake=Math.max(0,this.shake-animdt);
@@ -327,6 +394,12 @@ export class SkateScene {
     this.sun.target.updateMatrixWorld();
     updateCinematicUniforms(this.optics,this.film,this.settings,atmosphere,this.time);
     setSurfaceTime(this.settings.motion?this.time:0);
+    this.renderFrame();
+  }
+
+  renderFrame() {
+    this.renderer.info.reset();
+    this.renderer.shadowMap.needsUpdate=true;
     this.composer.render();
   }
 
@@ -364,7 +437,7 @@ export class SkateScene {
     this.projected.set(state.x,groundHeight(state.z)+state.y+2.6,state.z).project(this.camera);
     return {x:(this.projected.x*.5+.5)*this.width,y:(-.5*this.projected.y+.5)*this.height};
   }
-  stats(){return {calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries};}
+  stats(){return {calls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles,geometries:this.renderer.info.memory.geometries,textures:this.renderer.info.memory.textures};}
   dispose(){
     this.world.dispose();this.particles.dispose();this.weather.dispose();this.nightLights.dispose();this.motes.dispose();
     const geometries=new Set(),materials=new Set();

@@ -35,12 +35,12 @@
   </header>
   <section class="welcome" id="welcome" aria-labelledby="welcome-title">
     <div class="welcome-content">
-      <div class="eyebrow"><span class="status-dot"></span> SUNSHINE HILLS <span class="eyebrow-sep">/</span> FREE RIDE</div>
+      <div class="eyebrow">SUNSHINE HILLS</div>
       <div class="welcome-heading">
 
         <h1 id="welcome-title">Skate<br> <em>downhill.</em></h1>
       </div>
-      <p class="welcome-intro">Own the descent. Thread traffic, land tricks and chase your personal best.</p>
+      <p class="welcome-intro">Carve through traffic, land tricks and link lines for a new best.</p>
       <div class="welcome-actions">
         <button class="primary-button" id="play-button">Start ride <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
         <button class="secondary-button help-button" id="help-button">How to play</button>
@@ -58,20 +58,25 @@
       </div>
       <div class="record-strip" aria-label="Personal records">
         <div><span>Best distance</span><strong id="best-distance">—</strong></div>
-        <div><span>Best score</span><strong id="best-score">—</strong></div>
+        <div><span id="best-score-label">Best score</span><strong id="best-score">—</strong></div>
         <button class="history-button" id="history-button" aria-label="Session history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 6v6h6m3-5v5l3 2"/></svg><span>History</span></button>
       </div>
-      <div class="welcome-signoff" aria-hidden="true"><span class="signoff-line"></span><span>FIND YOUR LINE // FREE RIDE</span><svg viewBox="0 0 24 24"><path d="M4 13c3-5 5-5 8 0s5 5 8 0M4 13c3 5 5 5 8 0s5-5 8 0"/></svg></div>
     </div>
   </section>
-  <div class="scene-caption" aria-hidden="true"><span class="caption-rule"></span><div><span>01 / LIVE COURSE</span><strong>Sunshine Hills</strong></div></div>
   <section class="hud" id="hud" aria-label="Run statistics" hidden>
-    <div class="hud-stat hud-score"><span class="stat-label">Score</span><strong id="score-value">0</strong></div>
+    <div class="hud-stat hud-score"><div class="score-label"><span class="stat-label">Score</span><span id="combo" class="score-combo" aria-label="Combo multiplier"><strong id="combo-value">×1</strong><span class="combo-track" aria-hidden="true"><i id="combo-meter"></i></span></span></div><strong id="score-value">0</strong></div>
     <div class="hud-stat hud-distance"><span class="stat-label">Distance</span><strong id="distance-value">0 m</strong></div>
     <div class="hud-stat hud-coins"><span class="stat-label">Coins</span><strong id="coins-value">0</strong></div>
     <div class="hud-stat hud-speed"><span class="stat-label">Speed</span><div class="speed-number"><strong id="speed-value">0</strong><span>km/h</span></div><div class="speed-track" aria-hidden="true"><i id="speed-meter"></i></div></div>
     <div class="hud-stat hud-health"><span class="stat-label">Hearts</span><div class="lives" id="lives" role="img" aria-label="3 hearts remaining"><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span><span aria-hidden="true">♥</span></div></div>
-    <div id="combo" class="combo" hidden><span>Combo</span><strong id="combo-value">×1</strong><div class="combo-track" aria-hidden="true"><i id="combo-meter"></i></div></div>
+    <section id="line-card" class="line-card" aria-label="Line challenge">
+      <div class="line-meta"><div class="line-meta-slot"><span id="line-number">LINE 01 · TIER 1</span><span class="line-result" id="line-result" hidden></span></div><span id="line-streak">0 cleared</span></div>
+      <div class="line-title-row"><strong id="line-title">Sun trail</strong><span id="line-distance">95 m left</span></div>
+      <div id="line-goals" class="line-goals"></div>
+      <div id="line-guide" class="line-guide"></div>
+      <div class="line-footer"><span id="line-reward">+250 pts</span><span id="line-gold"></span></div>
+      <span id="line-announcement" class="line-sr" role="status" aria-live="polite" aria-atomic="true"></span>
+    </section>
   </section>
   <button class="conditions-button" id="conditions-button" aria-label="Open ride conditions" title="Ride conditions">
     <svg id="conditions-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
@@ -96,7 +101,10 @@
   </div>
   <div class="modal-backdrop" id="modal-backdrop" hidden>
     <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
-      <button class="icon-button modal-close" id="modal-close" aria-label="Close dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <header class="modal-header">
+        <h2 id="modal-title"></h2>
+        <button class="icon-button modal-close" id="modal-close" aria-label="Close dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </header>
       <div id="modal-content"></div>
     </section>
   </div>
