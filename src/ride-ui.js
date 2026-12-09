@@ -71,7 +71,7 @@ const setData = (el, name, value) => {
 
 export function createRideHud(doc, maxSpeed) {
   const $ = id => doc.getElementById(id);
-  const e = Object.fromEntries(['score-value','distance-value','coins-value','speed-value','speed-meter','lives','combo','combo-value',
+  const e = Object.fromEntries(['score-value','distance-value','coins-value','speed-value','speed-meter','lives','combo','combo-value','combo-meter',
     'line-card','line-number','line-title','line-distance','line-streak','line-reward','line-gold','line-guide','line-result','line-goals','line-announcement']
     .map(id => [id, $(id)]));
   let goalSignature = '', announcedLine = null, announcedNumber = 0;
@@ -119,7 +119,7 @@ export function createRideHud(doc, maxSpeed) {
       setText(e['line-announcement'],v.announcement);
     }
   }
-  function update(s) {
+  function update(s, comboRemaining = 0) {
     setText(e['score-value'],compactNumber(s.score));
     setAttribute(e['score-value'],'aria-label',formatNumber(s.score) + ' points');
     setText(e['distance-value'],compactDistance(s.distance));
@@ -134,6 +134,8 @@ export function createRideHud(doc, maxSpeed) {
     setText(e['combo-value'],'×' + s.combo);
     setAttribute(e.combo,'aria-label','Combo multiplier ' + s.combo);
     setData(e.combo,'active',s.combo > 1);
+    const comboScale = 'scaleX(' + Math.max(0,Math.min(1,Number.isFinite(comboRemaining)?comboRemaining:0)) + ')';
+    if (e['combo-meter'].style.transform !== comboScale) e['combo-meter'].style.transform = comboScale;
     updateLine(s);
   }
   return { update, updateLine };

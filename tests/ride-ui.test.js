@@ -50,6 +50,11 @@ function fakeElement(){
 test('DOM adapter keeps goal nodes stable and does not repeat announcements on pause',()=>{
   const elements=new Map(), doc={getElementById(id){if(!elements.has(id))elements.set(id,fakeElement());return elements.get(id)},createElement:fakeElement};
   const hud=createRideHud(doc,24),s=state(); hud.update(s);
+  assert.equal(elements.get('combo-meter').style.transform,'scaleX(0)');
+  s.combo=3;hud.update(s,.6);
+  assert.equal(elements.get('combo-meter').style.transform,'scaleX(0.6)');
+  hud.update(s,2);assert.equal(elements.get('combo-meter').style.transform,'scaleX(1)');
+  hud.update(s,NaN);assert.equal(elements.get('combo-meter').style.transform,'scaleX(0)');
   const goal=elements.get('line-goals').children[0],ann=elements.get('line-announcement').textContent;
   s.line.active.goals[0].value=1;s.distance=3;hud.update(s);
   assert.equal(elements.get('line-goals').children[0],goal);

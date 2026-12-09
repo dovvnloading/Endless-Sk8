@@ -323,3 +323,28 @@ test('airborne lateral entry clears the ramp only when above its deck', () => {
     assert.ok(game.state.y < height && game.state.y > height - 0.1);
   }
 });
+
+test('session telemetry reports peak speed and remaining combo window without changing scoring', () => {
+  const objects=Array.from({length:6},(_,i)=>({id:i+1,type:'coin',x:0,z:1+i*2,y:.85}));
+  const {game}=isolatedGame(objects);
+  assert.equal(game.comboRemaining,0);
+  advance(game,1.3);
+  assert.equal(game.state.combo,2);
+  assert.ok(game.comboRemaining>0 && game.comboRemaining<=1);
+  const before=game.comboRemaining;
+  game.pause();
+  advance(game,2);
+  assert.equal(game.comboRemaining,before);
+  game.resume();
+  advance(game,1,{tuck:true});
+  assert.ok(game.comboRemaining<before);
+  const peak=game.state.peakSpeed;
+  assert.ok(peak>=game.state.speed && peak>10);
+  advance(game,8,{brake:true});
+  assert.equal(game.comboRemaining,0);
+  assert.equal(game.state.combo,1);
+  assert.equal(game.state.peakSpeed,peak);
+  game.reset();
+  assert.equal(game.state.peakSpeed,0);
+  assert.equal(game.comboRemaining,0);
+});

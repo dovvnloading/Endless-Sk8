@@ -25,6 +25,6 @@ window.renderRideUi=(options={})=>{
   const s={line,phase:'playing',distance:24115,z:24115,x:0,y:0,grounded:true,
     score:123456789,coins:12345,combo:8,lives:2,speed:24,elapsed:feedback?122:124,
     objects:[{id:1,type:'coin',x:3,z:24129,y:.85}]};
-  hud.update(s);
+  hud.update(s,.6);
 };
 window.renderRideUi();

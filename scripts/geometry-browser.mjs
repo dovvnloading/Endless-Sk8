@@ -78,7 +78,7 @@ async function assertLayout(page,phase) {
       const menu=document.querySelector('#welcome'),box=rect(menu);
       if(intersects(box,view))issues.push('Menu covers the actual game viewport');
       if(!inside(conditionsBox,view))issues.push('Ride conditions must remain in the world preview');
-      for(const id of ['#play-button','#help-button']){
+      for(const id of ['#play-button','#help-button','#history-button']){
         const button=document.querySelector(id),b=rect(button);
         if(b.left<box.left||b.right>box.right||b.height<44)issues.push('Menu action clipped/small: '+id);
       }
@@ -291,6 +291,7 @@ try {
     await assertLayout(uiFixture,'playing');
     const before=await uiFixture.locator('#line-card').boundingBox();
     assert.ok(await uiFixture.locator('#line-result').isVisible());
+    assert.equal(await uiFixture.locator('#combo-meter').evaluate(el=>el.style.transform),'scaleX(0.6)');
     assert.equal(await uiFixture.locator('.line-goal').count(),3);
     assert.ok((await uiFixture.locator('#score-value').getAttribute('aria-label')).includes('points'));
     if(width<=570&&height>width){
@@ -311,6 +312,11 @@ try {
   await prepareGame(page);
   await assertLayout(page,'ready');
   await capture(page,'desktop-ready');
+  await page.locator('#history-button').click();
+  await checkModal(page,'Session history');
+  assert.ok(await page.locator('.history-empty').isVisible(),'Fresh device should have no history');
+  await page.locator('#modal-close').click();
+  assert.ok(await page.locator('#history-button').evaluate(el=>document.activeElement===el),'History must restore menu focus');
   await page.locator('#help-button').focus();
   await page.keyboard.press('Space');
   await checkModal(page,'How to play');
@@ -424,9 +430,19 @@ try {
   await page.locator('[data-action="home"]').click();
   await page.locator('#welcome').waitFor({state:'visible'});
   await assertLayout(page,'ready');
+  await page.locator('#history-button').click();
+  await checkModal(page,'Session history');
+  assert.ok(await page.locator('.history-row').count()>=1,'Ended rides should appear in session history');
+  assert.ok((await page.locator('.history-row').first().textContent()).includes('Ended early'));
+  await capture(page,'desktop-history');
+  await page.locator('#modal-close').click();
   await page.reload({timeout:90000});
   await page.locator('#loading').waitFor({state:'hidden'});
   assert.ok(await page.locator('#error-panel').isHidden(),'game could not reload saved conditions');
+  await page.locator('#history-button').click();
+  await checkModal(page,'Session history');
+  assert.ok(await page.locator('.history-row').count()>=1,'Session history must survive reload');
+  await page.locator('#modal-close').click();
   await page.locator('#conditions-button').click();
   await checkModal(page,'Ride conditions');
   await checkConditionPreferences(page,presets['rainy-night']);
