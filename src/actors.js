@@ -946,7 +946,7 @@ export function createDog() {
   return root;
 }
 
-/** Allocation-free instance drawing; inactive particles are zero-scaled. */
+/** Fixed-capacity instance drawing; only live particles enter the draw range. */
 export class ParticleSystem {
   constructor(scene, maxParticles = 350) {
     this.maxParticles = Math.max(1, Math.floor(maxParticles));
@@ -965,14 +965,10 @@ export class ParticleSystem {
     this.mesh.receiveShadow = false;
     this.mesh.name = 'Voxel dust, sparks and confetti';
     this.dummy = new THREE.Object3D();
-    this.dummy.scale.setScalar(0);
-    this.dummy.updateMatrix();
-    for (let i = 0; i < this.maxParticles; i++) {
-      this.mesh.setMatrixAt(i, this.dummy.matrix);
-      this.mesh.setColorAt(i, new THREE.Color('#fff2bc'));
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.count = 0;
+    // Allocate the color buffer once; live colors are packed alongside matrices.
+    this.mesh.setColorAt(0, new THREE.Color('#fff2bc'));
+    this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
   }
 
@@ -989,8 +985,7 @@ export class ParticleSystem {
     particle.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     particle.spin.set(Math.random() * 6 - 3, Math.random() * 6 - 3, Math.random() * 6 - 3);
     particle.colour.set(colour);
-    this.mesh.setColorAt(i, particle.colour);
-    this.mesh.instanceColor.needsUpdate = true;
+
   }
 
   burst(position, colour = '#ffe7a3', count = 20, speed = 3) {
@@ -1013,29 +1008,37 @@ export class ParticleSystem {
 
   update(dt) {
     dt = Math.min(Math.max(dt, 0), 0.1);
-    let changed = false;
+    let count = 0;
     for (let i = 0; i < this.maxParticles; i++) {
       const particle = this.particles[i];
       if (!particle.active) continue;
-      changed = true;
       particle.age += dt;
       if (particle.age >= particle.life) {
         particle.active = false;
-        this.dummy.scale.setScalar(0);
-      } else {
-        particle.velocity.y -= particle.gravity * dt;
-        particle.position.addScaledVector(particle.velocity, dt);
-        particle.rotation.x += particle.spin.x * dt;
-        particle.rotation.y += particle.spin.y * dt;
-        particle.rotation.z += particle.spin.z * dt;
-        this.dummy.position.copy(particle.position);
-        this.dummy.rotation.copy(particle.rotation);
-        this.dummy.scale.setScalar(particle.size * Math.min(1, (1 - particle.age / particle.life) * 3));
+        continue;
       }
+      particle.velocity.y -= particle.gravity * dt;
+      particle.position.addScaledVector(particle.velocity, dt);
+      particle.rotation.x += particle.spin.x * dt;
+      particle.rotation.y += particle.spin.y * dt;
+      particle.rotation.z += particle.spin.z * dt;
+      this.dummy.position.copy(particle.position);
+      this.dummy.rotation.copy(particle.rotation);
+      this.dummy.scale.setScalar(particle.size * Math.min(1, (1 - particle.age / particle.life) * 3));
       this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(i, this.dummy.matrix);
+      this.mesh.setMatrixAt(count, this.dummy.matrix);
+      this.mesh.setColorAt(count, particle.colour);
+      count++;
     }
-    if (changed) this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = count;
+    if (count) {
+      // Only upload the packed live prefix, not the entire capacity.
+      for (const [attribute, stride] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor, 3]]) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * stride);
+        attribute.needsUpdate = true;
+      }
+    }
   }
 
   dispose() {
