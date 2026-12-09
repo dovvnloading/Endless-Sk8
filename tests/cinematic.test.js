@@ -43,7 +43,7 @@ test('quality and lens toggles never sample disabled or replaced bloom targets',
   const harness = {
     settings, bloom, optics, film, renderer, ao: {}, sun: new THREE.DirectionalLight(),
     composer: { setPixelRatio() {} },
-    resize() { bloom.setSize(Math.round(640 * renderer.pixelRatio), Math.round(360 * renderer.pixelRatio)); },
+    resize() { renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityPreset(settings.quality).pixelRatio)); bloom.setSize(Math.round(640 * renderer.pixelRatio), Math.round(360 * renderer.pixelRatio)); },
   };
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   Object.defineProperty(globalThis, 'window', { value: { devicePixelRatio: 2 }, configurable: true });
